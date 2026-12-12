@@ -468,7 +468,7 @@ test('chat creates and edits standalone images with separate approval and keeps 
   assert.match(gate.reason,/单独计费/);
   assert.match(gate.reason,/1K低分辨率预览/);
   assert.match(gate.reason,/蓝底蜜瓜海报/);
-  assert.match(gate.displayReason.zh,/用户图片需求：蓝底蜜瓜海报/);
+  assert.match(gate.displayReason.zh,/用户诉求摘要：蓝底蜜瓜海报/);
  }
  const original=await tool.execute(create,h.exec);
  assert.equal(original.reviewRequired,false);
@@ -488,6 +488,21 @@ test('chat creates and edits standalone images with separate approval and keeps 
  assert.equal(h.videos,0);
 }));
 
+test('image fee approval shows a short user-request summary while Seedream receives the full prompt',()=>fixture(async h=>{
+ const tool=api.prepareImageTool(h.config);
+ const prompt='商业农产品产品图，写实风格。主体为甘肃民勤金红宝甜瓜：完整瓜与切瓣对照，沙色台面右侧留白，暖色侧逆光，无文字。'.repeat(8);
+ const approvalSummary='民勤金红宝甜瓜横版商品图，展示整瓜和切面，右侧留白，无文字。';
+ const args={operation:'create_image',prompt,approvalSummary,ratio:'16:9',quality:'preview'};
+ const gate=await api.preflightGate(h.ctx,h.config,{...h.exec,name:'video_prepare_image',arguments:args});
+ assert.equal(gate.kind,'ask');
+ assert.match(gate.displayReason.zh,/用户诉求摘要：民勤金红宝甜瓜横版商品图/);
+ assert.ok(gate.displayReason.zh.length < 220, 'approval text should stay concise');
+ assert.doesNotMatch(gate.displayReason.zh,/细腻网纹|45度俯拍/);
+ await tool.execute(args,h.exec);
+ assert.equal(h.calls.find(call=>call.url.endsWith('/tasks/doubao')).body.prompt,prompt);
+ assert.doesNotMatch(h.calls.find(call=>call.url.endsWith('/tasks/doubao')).body.prompt,/用户诉求摘要/);
+}));
+
 test('same-session image versions persist lineage and an explicitly selected older task remains the edit base',()=>fixture(async h=>{
  const tool=api.prepareImageTool(h.config);
  const first=await tool.execute({operation:'create_image',prompt:'第一版人物，保留红色围巾',ratio:'1:1',quality:'preview'},h.exec);
@@ -496,7 +511,8 @@ test('same-session image versions persist lineage and an explicitly selected old
  const selectedArgs={operation:'edit_image',sourceTaskId:first.taskId,prompt:'回到第一版，只改成9:16构图',ratio:'9:16',quality:'preview'};
  const approval=await api.preflightGate(h.ctx,h.config,{...h.exec,name:'video_prepare_image',arguments:selectedArgs});
  assert.equal(approval.kind,'ask');assert.match(approval.displayReason.zh,new RegExp(`修改历史图片版本：taskId=${first.taskId}`));
- const third=await tool.execute({operation:'edit_image',sourceTaskId:first.taskId,prompt:'回到第一版，只改成9:16构图',ratio:'9:16',quality:'preview'},h.exec);
+ const resumedTool=api.prepareImageTool(h.config); // 重建工具实例，验证重启后从本地会话索引恢复历史版本。
+ const third=await resumedTool.execute({operation:'edit_image',sourceTaskId:first.taskId,prompt:'回到第一版，只改成9:16构图',ratio:'9:16',quality:'preview'},h.exec);
  assert.equal(third.parentTaskId,first.taskId);
  const posts=h.calls.filter(call=>call.url.endsWith('/tasks/doubao'));
  assert.deepEqual(posts[1].body.image,[first.imageUrl]);
@@ -511,7 +527,7 @@ test('same-session image versions persist lineage and an explicitly selected old
  const count=h.calls.filter(call=>call.url.endsWith('/tasks/doubao')).length;
  const gate=await api.preflightGate(h.ctx,h.config,{...h.exec,name:'video_prepare_image',arguments:{operation:'list_history'}});
  assert.deepEqual(gate,{kind:'allow'});
- const versions=await tool.execute({operation:'list_history'},h.exec);
+ const versions=await resumedTool.execute({operation:'list_history'},h.exec);
  assert.equal(versions.versions.length,3);assert.equal(versions.versions[0].taskId,third.taskId);
  assert.equal(versions.versions[2].taskId,first.taskId);
  assert.equal(h.calls.filter(call=>call.url.endsWith('/tasks/doubao')).length,count);
@@ -573,6 +589,19 @@ test('standalone image edits default to 1K preview and approval asks for preview
  const result=await tool.execute(args,h.exec);
  assert.equal(result.quality,'preview');
  assert.equal(h.calls.find(call=>call.url.endsWith('/tasks/doubao')).body.size,'1152x864');
+}));
+
+test('missing image ratio offers common choices and is blocked before submission',()=>fixture(async h=>{
+ const tool=api.prepareImageTool(h.config);
+ const args={operation:'create_image',prompt:'设计一张简洁的科技品牌Logo',quality:'preview'};
+ const gate=await api.preflightGate(h.ctx,h.config,{...h.exec,name:'video_prepare_image',arguments:args});
+ assert.equal(gate.kind,'deny');
+ assert.match(gate.reason,/1:1（方图）、16:9（横屏）、9:16（竖屏）/);
+ assert.equal(h.calls.filter(call=>call.url.endsWith('/tasks/doubao')).length,0);
+ await assert.rejects(()=>tool.execute(args,h.exec),/请先选择图片比例/);
+ const invalid=await api.preflightGate(h.ctx,h.config,{...h.exec,name:'video_prepare_image',arguments:{...args,ratio:'5:7'}});
+ assert.equal(invalid.kind,'deny');
+ assert.match(invalid.reason,/图片比例无效/);
 }));
 
 test('image creator preview can be upgraded only by a separate explicit high-quality call at the same ratio and seed',()=>fixture(async h=>{

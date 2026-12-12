@@ -210,9 +210,11 @@ export async function preflightGate(ctx, config, exec) {
     if (['create_character', 'convert_reference'].includes(operation) && exec.arguments?.subjectKind !== 'person') {
       return { kind: 'deny', reason: '人物角色生成和真人照片转换必须明确标记subjectKind:"person"；商品、场景和道具不能进入该流程。未提交图片任务，也不会产生费用。' };
     }
-    if (['create_image', 'edit_image'].includes(operation)
-      && !IMAGE_RATIOS.has(String(exec.arguments?.ratio || '').trim())) {
-      return { kind: 'deny', reason: '请先让用户选择图片比例：1:1、4:3、3:2、16:9、3:4、2:3或9:16，再提交图片任务。未提交任务，也不会产生费用。' };
+    const imageRatio = String(exec.arguments?.ratio || '').trim();
+    if (['create_image', 'edit_image'].includes(operation) && !IMAGE_RATIOS.has(imageRatio)) {
+      return { kind: 'deny', reason: imageRatio
+        ? '图片比例无效。请使用 1:1、4:3、3:2、16:9、3:4、2:3 或 9:16。未提交任务，也不会产生费用。'
+        : '图片比例尚未确认。请先让用户选择常用比例：1:1（方图）、16:9（横屏）、9:16（竖屏），也可选4:3、3:2、3:4或2:3。未提交任务，也不会产生费用。' };
     }
     if (approvalPolicy(ctx, exec) === 'never') return { kind: 'deny', reason: '当前权限模式无法进行图片调用确认。' };
     const creating = operation === 'create_character';
@@ -221,7 +223,7 @@ export async function preflightGate(ctx, config, exec) {
       const preview = exec.arguments?.quality === 'preview'
         || (exec.arguments?.quality == null && ['create_image', 'edit_image'].includes(operation));
       const qualityLabel = high ? '约2K高清' : preview ? '约1K预览' : '约2K图片';
-      const content = approvalExcerpt(exec.arguments?.prompt);
+      const content = approvalExcerpt(exec.arguments?.approvalSummary || exec.arguments?.prompt, 80);
       const source = operation === 'edit_image'
         ? exec.arguments?.sourceTaskId
           ? `\n修改历史图片版本：taskId=${String(exec.arguments.sourceTaskId)}`
@@ -238,8 +240,8 @@ export async function preflightGate(ctx, config, exec) {
           ? `调用 Seedream 根据指定原图修改图片：${content}。${detail}`
           : `调用 Seedream 按用户需求生成图片：${content}。${detail}`,
         displayReason: {
-          zh: `${operation === 'edit_image' ? '修改' : '生成'}1张图片（${qualityLabel}，${String(exec.arguments?.ratio || '默认比例')}）${source}\n用户图片需求：${content}\n${detail}`,
-          en: `${operation === 'edit_image' ? 'Edit' : 'Generate'} one image (${qualityLabel}, ${String(exec.arguments?.ratio || 'default ratio')})${source ? `\nSource: ${exec.arguments?.sourceTaskId ? `taskId=${String(exec.arguments.sourceTaskId)}` : approvalImageSource(exec.arguments?.image)}` : ''}\nImage prompt/instructions: ${content}\nBilled separately based on actual provider usage.`,
+          zh: `${operation === 'edit_image' ? '修改' : '生成'}1张图片（${qualityLabel}，${imageRatio}）${source}\n用户诉求摘要：${content}\n${detail}`,
+          en: `${operation === 'edit_image' ? 'Edit' : 'Generate'} one image (${qualityLabel}, ${imageRatio})${source ? `\nSource: ${exec.arguments?.sourceTaskId ? `taskId=${String(exec.arguments.sourceTaskId)}` : approvalImageSource(exec.arguments?.image)}` : ''}\nRequest summary: ${content}\nBilled separately based on actual provider usage.`,
         },
       };
     }

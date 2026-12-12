@@ -134,6 +134,7 @@ test('image prompt contract covers the requested visual creation regression scen
     ['保持商品，改光线构图', /商品尽量保留结构、包装和标识/],
     ['固定构图与指定光影', /用户明确指定的内容是必须遵守的约束/],
     ['简洁提示词', /简单任务保持简洁，复杂任务再展开/],
+    ['approval shows a brief request summary, not the full image prompt', /approvalSummary.*最多60字.*完整视觉提示词只放在 prompt 中提交图片模型/],
   ];
   for (const [name, contract] of cases) assert.ok(contract.test(prompt), name);
 });

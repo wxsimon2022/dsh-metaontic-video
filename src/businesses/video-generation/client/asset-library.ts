@@ -110,13 +110,16 @@ export function createAssetLibrary({ React, h, MediaPreview, t }: any) {
     function actions(item: any) {
       if (!canWrite || !item.localPath && !item.url) return null;
       const isSelected = selected.includes(item.id);
-      return h('details', { className: 'mov-asset-actions', key: 'actions' },
-        h('summary', null, t('assetMoreActions')),
-        h('div', { className: 'mov-library-tabs' },
-          item.kind === 'image' ? ['first', 'last'].map(role => h('button', { key: role, type: 'button', onClick: () => writeRequest(assetReferenceRequest(item, role)) }, t(`assetUse_${role}`))) : null,
+      return h('div', { className: 'mov-asset-actions', key: 'actions' }, [
+        item.kind === 'image' ? h('button', { key: 'first', type: 'button', onClick: () => writeRequest(assetReferenceRequest(item, 'first')) }, t('assetUse_videoFirst')) : null,
+        h('details', null,
+          h('summary', null, t('assetMoreActions')),
+          h('div', { className: 'mov-library-tabs' },
+          item.kind === 'image' ? h('button', { key: 'last', type: 'button', onClick: () => writeRequest(assetReferenceRequest(item, 'last')) }, t('assetUse_last')) : null,
           h('button', { type: 'button', onClick: () => writeRequest(assetReferenceRequest(item)) }, t(item.kind === 'video' ? 'assetUse_video' : 'assetUse_reference')),
           h('button', { type: 'button', 'aria-pressed': isSelected, onClick: () => setSelected(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current, item.id]) }, t(isSelected ? 'assetDeselect' : 'assetSelect')),
-          assetRemakeRequest(item) ? [false, true].map(changes => h('button', { key: String(changes), type: 'button', onClick: () => { setNote(''); setRemake({ item, changes }); } }, t(changes ? 'assetRemakeChange' : 'assetRemake'))) : null));
+          assetRemakeRequest(item) ? [false, true].map(changes => h('button', { key: String(changes), type: 'button', onClick: () => { setNote(''); setRemake({ item, changes }); } }, t(changes ? 'assetRemakeChange' : 'assetRemake'))) : null)),
+      ]);
     }
     React.useEffect(() => { setKind('all'); setSearch(''); setLimit(24); setError(false); setLoading(false); request.current++; return () => { request.current++; }; }, [sessionId]);
     const assets = React.useMemo(() => {

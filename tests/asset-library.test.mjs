@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { sourceOf } from './source.mjs';
 const c = vm.createContext({ URL });
-vm.runInContext(sourceOf('businesses/video-generation/client/media-preview', 'businesses/video-generation/assets/catalog', 'businesses/video-generation/client/asset-library', 'businesses/video-generation/client/workbench-theme', 'shared/constants/workbench', 'businesses/video-generation/client/workbench-projection', 'businesses/video-generation/client/workbench-markdown', 'businesses/video-generation/client/workbench-detail-style', 'businesses/video-generation/client/project-workbench'), c);
+vm.runInContext(sourceOf('businesses/video-generation/client/media-preview', 'businesses/video-generation/assets/catalog', 'businesses/video-generation/client/asset-actions', 'businesses/video-generation/client/asset-library', 'businesses/video-generation/client/workbench-theme', 'shared/constants/workbench', 'businesses/video-generation/client/workbench-projection', 'businesses/video-generation/client/workbench-markdown', 'businesses/video-generation/client/workbench-detail-style', 'businesses/video-generation/client/project-workbench'), c);
 const chat = (...nodes) => ({ nodes: new Map(nodes.map((node, i) => [i, node])) });
 const result = (media, args = {}, name = 'video_generate') => ({ kind: 'tool-call', data: { root: { kind: 'tool-result', call: { name, argsRaw: JSON.stringify(args) }, meta: { metaonticMedia: { version: 1, media } } } } });
 
@@ -46,6 +46,42 @@ test('library filters use labels and filenames, including historical markdown re
  assert.equal(assets.length, 2);
  assert.equal(c.filterLibraryAssets(assets, 'video', 'COFFEE').length, 1);
  assert.equal(c.filterLibraryAssets(assets, 'film', '').length, 0);
+});
+
+test('generated image has a direct first-frame action that drafts the local asset into the active chat', () => {
+ const h = (type, props, ...children) => ({ type, props: props || {}, children });
+ const React = {
+  useState: value => [value, () => {}], useRef: () => ({ current: null }),
+  useEffect: () => {}, useMemo: fn => fn(),
+ };
+ const copy = chat(result([{ kind:'image', localPath:'/work/generated image.png', label:'生成图片' }], {}, 'video_prepare_image'));
+ let draft = '请按这个方向继续'; let opened = '';
+ const inputActions = { setDraft: value => { draft = value; }, persistDraft() {} };
+ const MediaPreview = () => null;
+ const Library = c.createAssetLibrary({ React, h, MediaPreview, t: key => key });
+ const element = Library({
+  useChat: selector => selector(copy), useSessions: selector => selector({ byId:{ session:{ cwd:'/work' } } }),
+  useSession: selector => selector({ hasMore:false }), useInput: selector => selector({ draft, phase:'idle' }),
+  inputActions, openView: view => { opened = view; }, sessionId:'session', loadImage:undefined,
+ });
+ const tree = element.type(element.props);
+ const find = (node, predicate) => {
+  if (!node || typeof node !== 'object') return null;
+  if (predicate(node)) return node;
+  for (const child of node.children || []) {
+   const found = Array.isArray(child) ? child.map(item => find(item, predicate)).find(Boolean) : find(child, predicate);
+   if (found) return found;
+  }
+  return null;
+ };
+ const preview = find(tree, node => node.type === MediaPreview);
+ assert.ok(preview, 'asset library renders the shared media preview');
+ const actions = preview.props.renderActions({ id:'/work/generated image.png', kind:'image', category:'image', localPath:'/work/generated image.png', label:'生成图片' });
+ const firstFrame = find(actions, node => node.type === 'button' && node.children.includes('assetUse_videoFirst'));
+ assert.ok(firstFrame, 'first-frame action is visible outside the more-actions menu');
+ firstFrame.props.onClick();
+ assert.match(draft,/使用 @"\/work\/generated image\.png" 作为首帧。/);
+ assert.equal(opened,'chat');
 });
 
 test('host slot uses session-scoped attachment cache and explicit older-history loading', async () => {

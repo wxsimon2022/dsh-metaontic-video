@@ -223,17 +223,18 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
   }
   return {
     name: 'video_prepare_image',
-    description: 'MetaOntic AI 图片工具：list_history 只读列出当前会话已成功生成的图片版本，不产生模型请求或费用；create_image 按描述生成图片，edit_image 按要求修改指定原图。图片必须使用已由用户确认的 ratio（1:1、4:3、3:2、16:9、3:4、2:3、9:16）；未指定时先询问。修改本对话历史结果时可传 sourceTaskId，工具只会读取同一会话中成功登记的图片。quality 默认 preview，约1K低分辨率预览；用户确认预览效果后，再询问是否另行付费生成约2K高清版。只有用户明确同意后才能传 quality=high，并沿用相同提示词、比例和 seed；禁止自动调用高清版。人物角色定妆图才使用 create_character。convert_reference 仅在用户明确同意后将真人照片转换为非真人艺术风格。',
+    description: 'MetaOntic AI 图片工具：list_history 只读列出当前会话已成功生成的图片版本，不产生模型请求或费用；create_image 按描述生成图片，edit_image 按要求修改指定原图。图片比例必须由用户确认，未指定时先询问并提供常用比例选项；支持1:1、4:3、3:2、16:9、3:4、2:3、9:16。修改本对话历史结果时可传 sourceTaskId，工具只会读取同一会话中成功登记的图片。quality 默认 preview，约1K低分辨率预览；用户确认预览效果后，再询问是否另行付费生成约2K高清版。只有用户明确同意后才能传 quality=high，并沿用相同提示词、比例和 seed；禁止自动调用高清版。人物角色定妆图才使用 create_character。convert_reference 仅在用户明确同意后将真人照片转换为非真人艺术风格。',
     parameters: {
       type: 'object',
       properties: {
         operation: { type: 'string', enum: ['convert_reference', 'create_character', 'create_image', 'edit_image', 'list_history'], description: '必须显式指定：list_history只读列出当前会话成功版本；create_image生成商品/场景/道具等图片；edit_image修改指定原图；create_character仅生成视频人物角色图；convert_reference仅按用户明确授权转换其真人参考照片，无默认值。' },
         subjectKind: { type: 'string', enum: ['person', 'product', 'scene', 'prop'], description: '说明图片主体类别。create_character和convert_reference必须为person；商品参考图用product并配create_image/edit_image。' },
         prompt: { type: 'string', description: 'create_image填写画面描述，适用于商品/场景/道具等；edit_image填写要修改和保留的内容；create_character仅用于人物，填写已审核的人物外形、服饰与稳定特征。不要用create_character生成商品或道具参考图。' },
+        approvalSummary: { type: 'string', description: 'create_image/edit_image 用于费用确认卡的一句话中文摘要，最多60字，概括用户诉求的主体、用途和核心要求；不要复制完整视觉提示词。只用于展示，不参与图片模型请求。' },
         taskId: { type: 'string', description: '查询已提交图片任务并取件，不重新提交或扣取新的生成费用；填写时无需 image/style。' },
         sourceTaskId: { type: 'string', description: 'edit_image 可选：从当前会话已成功生成的图片版本中明确选择底图 taskId。与 image 二选一；不会跨会话查找。' },
         seed: { type: 'integer', description: '可选随机种子。用户要求重新出图时使用不同 seed 并确认费用；相同参数的重复调用会复用已提交任务。' },
-        ratio: { type: 'string', enum: [...IMAGE_RATIOS], description: '图片比例。图片创作助手必须先让用户选择；视频参考图沿用项目已确认的画幅。' },
+        ratio: { type: 'string', enum: [...IMAGE_RATIOS], description: '图片比例。图片创作/改图必须先取得用户确认；未指定时先询问并展示常用选项。视频参考图沿用项目已确认的画幅。' },
         quality: { type: 'string', enum: ['preview', 'high'], description: 'preview为约1K低分辨率预览；high为约2K高清图。图片创作助手先用preview，用户看过并确认后再询问是否另行付费出high。未提供时为high以保持既有视频参考图行为。' },
         image: { type: 'string', description: 'edit_image 或 convert_reference 使用的原图公网URL、base64或本机路径。继续改图时传指定成果的 imageUrl。' },
         characterType: { type: 'string', enum: ['realistic', 'stylized'], description: '仅create_character：realistic真人写实（风格选项第一位），stylized非真人动画/插画。须用户明确选择；未指定沿用stylized。convert_reference只允许stylized。' },
