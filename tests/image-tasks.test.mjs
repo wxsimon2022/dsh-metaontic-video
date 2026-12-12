@@ -43,7 +43,7 @@ async function fixture(run) {
   return Response.json((url.endsWith('/video-1')&&flags.videoReject)||flags.rejectRetry?{status:'failed',error:{code:'InputImageSensitiveContentDetected.HumanFace',message:'rejected'}}:{status:'succeeded',content:{video_url:'https://example.com/video.mp4'}});
  };
  const body={model:'video',resolution:'720p',content:[{type:'text',text:'test'},{type:'image_url',image_url:{url:'https://example.com/original.png'},role:'first_frame'}]};
- const h={dir,config,calls,tools,ctx,flags,body,get asks(){return asks;},get images(){return imageCount;},get videos(){return videoCount;},exec:{agent:{}},read:async d=>JSON.parse(await readFile(path.join(d,'paused-plan.json'),'utf8'))};
+ const h={dir,config,calls,tools,ctx,flags,body,get asks(){return asks;},get images(){return imageCount;},get videos(){return videoCount;},exec:{agent:{session:{id:'image-history-test-session'}}},read:async d=>JSON.parse(await readFile(path.join(d,'paused-plan.json'),'utf8'))};
  try {await run(h);} finally {globalThis.fetch=oldFetch;if(oldHome===undefined)delete process.env.DSH_HOME;else process.env.DSH_HOME=oldHome;}
 }
 for(const mode of ['metaontic']) test(`${mode}: convert, pause for review, then one durable video retry`,()=>fixture(async h=>{
@@ -486,6 +486,40 @@ test('chat creates and edits standalone images with separate approval and keeps 
  await tool.execute({operation:edit.operation,taskId:result.taskId},h.exec);
  assert.equal(h.images,2);
  assert.equal(h.videos,0);
+}));
+
+test('same-session image versions persist lineage and an explicitly selected older task remains the edit base',()=>fixture(async h=>{
+ const tool=api.prepareImageTool(h.config);
+ const first=await tool.execute({operation:'create_image',prompt:'第一版人物，保留红色围巾',ratio:'1:1',quality:'preview'},h.exec);
+ const second=await tool.execute({operation:'edit_image',image:first.imageUrl,prompt:'第二版：只把背景换成胡同',ratio:'1:1',quality:'preview'},h.exec);
+ assert.equal(second.parentTaskId,first.taskId);
+ const third=await tool.execute({operation:'edit_image',sourceTaskId:first.taskId,prompt:'回到第一版，只改成9:16构图',ratio:'9:16',quality:'preview'},h.exec);
+ assert.equal(third.parentTaskId,first.taskId);
+ const posts=h.calls.filter(call=>call.url.endsWith('/tasks/doubao'));
+ assert.deepEqual(posts[1].body.image,[first.imageUrl]);
+ assert.deepEqual(posts[2].body.image,[first.imageUrl]);
+ assert.equal(posts[2].body.size,'800x1424');
+ const sessionKey=createHash('sha256').update('image-history-test-session').digest('hex');
+ const history=JSON.parse(await readFile(path.join(h.dir,'state','metaontic-video','image-sessions',`${sessionKey}.json`),'utf8'));
+ assert.equal(history.version,1);assert.equal(history.images.length,3);
+ assert.equal(history.images[1].parentTaskId,first.taskId);
+ assert.equal(history.images[2].parentTaskId,first.taskId);
+ assert.match(history.images[0].prompt,/保留红色围巾/);
+ const count=h.calls.filter(call=>call.url.endsWith('/tasks/doubao')).length;
+ const gate=await api.preflightGate(h.ctx,h.config,{...h.exec,name:'video_prepare_image',arguments:{operation:'list_history'}});
+ assert.deepEqual(gate,{kind:'allow'});
+ const versions=await tool.execute({operation:'list_history'},h.exec);
+ assert.equal(versions.versions.length,3);assert.equal(versions.versions[0].taskId,third.taskId);
+ assert.equal(versions.versions[2].taskId,first.taskId);
+ assert.equal(h.calls.filter(call=>call.url.endsWith('/tasks/doubao')).length,count);
+}));
+
+test('historical image selection is session-scoped and cannot use failed or unknown tasks',()=>fixture(async h=>{
+ const image=await api.prepareImageTool(h.config).execute({operation:'create_image',prompt:'本会话图',ratio:'1:1',quality:'preview'},h.exec);
+ const otherSession={...h.exec,agent:{session:{id:'different-image-history-session'}}};
+ const tool=api.prepareImageTool(h.config);
+ await assert.rejects(()=>tool.execute({operation:'edit_image',sourceTaskId:image.taskId,prompt:'改背景',ratio:'1:1',quality:'preview'},otherSession),/当前会话找不到/);
+ assert.equal(h.calls.filter(call=>call.url.endsWith('/tasks/doubao')).length,1);
 }));
 
 test('generated chat images are saved once under the local output images directory',()=>fixture(async h=>{

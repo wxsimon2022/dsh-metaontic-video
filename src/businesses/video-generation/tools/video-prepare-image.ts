@@ -6,10 +6,121 @@ import { resolveImageInput } from '../media/references.js';
 import { generateSeedreamImage } from '../providers/seedream.js';
 import { IMAGE_MODEL, SEEDREAM_MODELS } from '../connection-defaults.js';
 import { randomInt, randomUUID, createHash } from 'node:crypto';
-import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { dshHome } from '../../../shared/paths/index.js';
+import { DATA_DIR } from '../../../shared/constants/plugin.js';
 
 const MAX_SAVED_IMAGE_BYTES = 24 * 1024 * 1024;
+const MAX_SESSION_IMAGE_VERSIONS = 100;
+type ImageVersionRecord = {
+  taskId: string;
+  parentTaskId?: string;
+  imageUrl: string;
+  localPath?: string;
+  prompt: string;
+  operation: string;
+  ratio: string;
+  quality: string;
+  model: string;
+  createdAt: string;
+};
+type ImageSessionHistory = { version: 1; images: ImageVersionRecord[] };
+const imageHistoryLocks = new Map<string, Promise<void>>();
+
+function sessionHistoryKey(exec: DshToolExec): string {
+  const session = exec?.agent?.session;
+  if (!session || typeof session !== 'object') return '';
+  const value = session as { id?: unknown; header?: { id?: unknown } };
+  const id = typeof value.id === 'string' ? value.id : typeof value.header?.id === 'string' ? value.header.id : '';
+  return id.trim() ? createHash('sha256').update(id.trim()).digest('hex') : '';
+}
+function imageHistoryPath(key: string): string {
+  return path.join(dshHome(), 'state', DATA_DIR, 'image-sessions', `${key}.json`);
+}
+function isImageVersion(value: unknown): value is ImageVersionRecord {
+  if (!value || typeof value !== 'object') return false;
+  const row = value as Record<string, unknown>;
+  return typeof row.taskId === 'string' && typeof row.imageUrl === 'string' && typeof row.prompt === 'string'
+    && typeof row.operation === 'string' && typeof row.ratio === 'string' && typeof row.quality === 'string'
+    && typeof row.model === 'string' && typeof row.createdAt === 'string'
+    && (row.parentTaskId === undefined || typeof row.parentTaskId === 'string')
+    && (row.localPath === undefined || typeof row.localPath === 'string');
+}
+async function readImageHistory(key: string): Promise<ImageSessionHistory> {
+  try {
+    const raw = await readFile(imageHistoryPath(key), 'utf8');
+    let parsed: unknown;
+    try { parsed = JSON.parse(raw); } catch { throw new Error('本地图片版本记录格式损坏，已保留原文件并停止历史图片选择。'); }
+    if (!parsed || typeof parsed !== 'object') throw new Error('本地图片版本记录格式无效，已保留原文件。');
+    const record = parsed as { version?: unknown; images?: unknown };
+    if (record.version !== 1 || !Array.isArray(record.images) || !record.images.every(isImageVersion)) {
+      throw new Error('本地图片版本记录结构不受支持，已保留原文件。');
+    }
+    return { version: 1, images: record.images };
+  } catch (error) {
+    if (error?.code === 'ENOENT') return { version: 1, images: [] };
+    throw error;
+  }
+}
+async function withImageHistoryLock<T>(key: string, action: () => Promise<T>): Promise<T> {
+  const previous = imageHistoryLocks.get(key) || Promise.resolve();
+  let release = () => {};
+  const current = new Promise<void>(resolve => { release = resolve; });
+  imageHistoryLocks.set(key, current);
+  await previous.catch(() => {});
+  try { return await action(); }
+  finally {
+    release();
+    if (imageHistoryLocks.get(key) === current) imageHistoryLocks.delete(key);
+  }
+}
+async function writeImageHistory(key: string, images: ImageVersionRecord[]): Promise<void> {
+  const file = imageHistoryPath(key);
+  const directory = path.dirname(file);
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, JSON.stringify({ version: 1, images }), { flag: 'wx', mode: 0o600 });
+    await rename(temporary, file);
+  } finally { await rm(temporary, { force: true }).catch(() => {}); }
+}
+async function findImageVersion(exec: DshToolExec, taskId: string): Promise<ImageVersionRecord | undefined> {
+  const key = sessionHistoryKey(exec);
+  if (!key) throw new Error('当前对话没有可用的会话标识，无法选择历史图片版本。');
+  const history = await readImageHistory(key);
+  return history.images.find(item => item.taskId === taskId);
+}
+async function saveImageVersion(exec: DshToolExec, image: ImageVersionRecord): Promise<void> {
+  const key = sessionHistoryKey(exec);
+  if (!key) return;
+  await withImageHistoryLock(key, async () => {
+    const history = await readImageHistory(key);
+    const images = history.images.filter(item => item.taskId !== image.taskId);
+    images.push(image);
+    await writeImageHistory(key, images.slice(-MAX_SESSION_IMAGE_VERSIONS));
+  });
+}
+async function updateImageVersionResult(exec: DshToolExec, result: { taskId: string; imageUrl: string; localPath?: string }): Promise<void> {
+  const key = sessionHistoryKey(exec);
+  if (!key) return;
+  await withImageHistoryLock(key, async () => {
+    const history = await readImageHistory(key);
+    const index = history.images.findIndex(item => item.taskId === result.taskId);
+    if (index < 0) return;
+    const current = history.images[index];
+    history.images[index] = { ...current, imageUrl: result.imageUrl || current.imageUrl, ...(result.localPath ? { localPath: result.localPath } : {}) };
+    await writeImageHistory(key, history.images);
+  });
+}
+async function findParentImageVersion(exec: DshToolExec, image: string): Promise<ImageVersionRecord | undefined> {
+  const key = sessionHistoryKey(exec);
+  if (!key) return undefined;
+  const history = await readImageHistory(key);
+  const value = image.trim().replace(/^@/, '');
+  const resolvedPath = /^https?:\/\//i.test(value) || /^data:image\//i.test(value) ? '' : path.resolve(value);
+  return [...history.images].reverse().find(item => item.imageUrl === value || Boolean(resolvedPath && item.localPath && path.resolve(item.localPath) === resolvedPath));
+}
 
 function imageExtension(bytes: Buffer) {
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return '.jpg';
@@ -96,16 +207,29 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
       return { ...result, localSaveError: error instanceof Error ? error.message : '图片本地副本保存失败。' };
     }
   }
+  async function saveHistory(exec, result, operation, prompt, ratio, quality, model, parentTaskId?) {
+    try {
+      await saveImageVersion(exec, {
+        taskId: result.taskId, ...(parentTaskId ? { parentTaskId } : {}), imageUrl: result.imageUrl,
+        ...(result.localPath ? { localPath: result.localPath } : {}), prompt, operation, ratio, quality, model,
+        createdAt: new Date().toISOString(),
+      });
+      return '';
+    } catch {
+      return '本次图片已生成，但本地连续创作索引未能保存；后续请重新选择或提供这张图片，未登记的历史版本无法按 taskId 取回。';
+    }
+  }
   return {
     name: 'video_prepare_image',
-    description: 'MetaOntic AI 图片工具：create_image 按描述生成图片，edit_image 按要求修改指定原图。图片必须使用已由用户确认的 ratio（1:1、4:3、3:2、16:9、3:4、2:3、9:16）；未指定时先询问。quality 默认 preview，约1K低分辨率预览；用户确认预览效果后，再询问是否另行付费生成约2K高清版。只有用户明确同意后才能传 quality=high，并沿用相同提示词、比例和 seed；禁止自动调用高清版。人物角色定妆图才使用 create_character。convert_reference 仅在用户明确同意后将真人照片转换为非真人艺术风格。',
+    description: 'MetaOntic AI 图片工具：list_history 只读列出当前会话已成功生成的图片版本，不产生模型请求或费用；create_image 按描述生成图片，edit_image 按要求修改指定原图。图片必须使用已由用户确认的 ratio（1:1、4:3、3:2、16:9、3:4、2:3、9:16）；未指定时先询问。修改本对话历史结果时可传 sourceTaskId，工具只会读取同一会话中成功登记的图片。quality 默认 preview，约1K低分辨率预览；用户确认预览效果后，再询问是否另行付费生成约2K高清版。只有用户明确同意后才能传 quality=high，并沿用相同提示词、比例和 seed；禁止自动调用高清版。人物角色定妆图才使用 create_character。convert_reference 仅在用户明确同意后将真人照片转换为非真人艺术风格。',
     parameters: {
       type: 'object',
       properties: {
-        operation: { type: 'string', enum: ['convert_reference', 'create_character', 'create_image', 'edit_image'], description: '必须显式指定：create_image生成商品/场景/道具等图片；edit_image修改指定原图；create_character仅生成视频人物角色图；convert_reference仅按用户明确授权转换其真人参考照片，无默认值。' },
+        operation: { type: 'string', enum: ['convert_reference', 'create_character', 'create_image', 'edit_image', 'list_history'], description: '必须显式指定：list_history只读列出当前会话成功版本；create_image生成商品/场景/道具等图片；edit_image修改指定原图；create_character仅生成视频人物角色图；convert_reference仅按用户明确授权转换其真人参考照片，无默认值。' },
         subjectKind: { type: 'string', enum: ['person', 'product', 'scene', 'prop'], description: '说明图片主体类别。create_character和convert_reference必须为person；商品参考图用product并配create_image/edit_image。' },
         prompt: { type: 'string', description: 'create_image填写画面描述，适用于商品/场景/道具等；edit_image填写要修改和保留的内容；create_character仅用于人物，填写已审核的人物外形、服饰与稳定特征。不要用create_character生成商品或道具参考图。' },
         taskId: { type: 'string', description: '查询已提交图片任务并取件，不重新提交或扣取新的生成费用；填写时无需 image/style。' },
+        sourceTaskId: { type: 'string', description: 'edit_image 可选：从当前会话已成功生成的图片版本中明确选择底图 taskId。与 image 二选一；不会跨会话查找。' },
         seed: { type: 'integer', description: '可选随机种子。用户要求重新出图时使用不同 seed 并确认费用；相同参数的重复调用会复用已提交任务。' },
         ratio: { type: 'string', enum: [...IMAGE_RATIOS], description: '图片比例。图片创作助手必须先让用户选择；视频参考图沿用项目已确认的画幅。' },
         quality: { type: 'string', enum: ['preview', 'high'], description: 'preview为约1K低分辨率预览；high为约2K高清图。图片创作助手先用preview，用户看过并确认后再询问是否另行付费出high。未提供时为high以保持既有视频参考图行为。' },
@@ -116,15 +240,21 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
       required: [],
     },
     output: {
-      schema: { type: 'object', properties: { taskId: { type: 'string' }, imageUrl: { type: 'string' }, localPath: { type: 'string' }, localSaveError: { type: 'string' }, model: { type: 'string' }, ratio: { type: 'string' }, quality: { type: 'string' }, seed: { type: 'integer' }, reviewRequired: { type: 'boolean' } } },
+      schema: { type: 'object', properties: { taskId: { type: 'string' }, parentTaskId: { type: 'string' }, imageUrl: { type: 'string' }, localPath: { type: 'string' }, localSaveError: { type: 'string' }, contextWarning: { type: 'string' }, model: { type: 'string' }, ratio: { type: 'string' }, quality: { type: 'string' }, seed: { type: 'integer' }, reviewRequired: { type: 'boolean' }, versions: { type: 'array', items: { type: 'object', properties: { taskId: { type: 'string' }, parentTaskId: { type: 'string' }, promptExcerpt: { type: 'string' }, ratio: { type: 'string' }, model: { type: 'string' }, createdAt: { type: 'string' } } } } } },
       render(args, value) {
+        if (args?.operation === 'list_history') {
+          const versions = Array.isArray(value?.versions) ? value.versions : [];
+          return [{ type: 'text', text: versions.length
+            ? `当前会话最近 ${versions.length} 个成功图片版本（只读）：\n${versions.map((item, index) => `${index + 1}. taskId=${item.taskId}${item.parentTaskId ? `，来源=${item.parentTaskId}` : ''}，比例=${item.ratio}，时间=${item.createdAt}\n   描述：${item.promptExcerpt}`).join('\n')}`
+            : '当前会话没有已登记的成功图片版本。' }];
+        }
         if (args?.operation === 'create_image' || args?.operation === 'edit_image') {
           const productReview = args?.subjectKind === 'product' ? '若作为视频商品参考图，先在正文展示并请用户确认商品外观；确认后才加入referenceImages审核。' : '';
           const review = value.quality === 'preview'
             ? '这是低分辨率预览。先展示并听取用户意见；用户确认效果后，再询问是否另行付费生成高清版。未明确同意前不得调用高清生成。'
             : '这是用户看过并确认预览后另行生成的高清版。';
           const download = value.localPath ? artifactLink('下载图片', value.localPath, '') : '';
-          return [{ type:'text', text:`图片已生成。${download ? `\n${download}` : '\n本地图片副本暂不可下载。'}${value.localSaveError ? `\n本地保存提示：${value.localSaveError}` : ''}\n图片模型：${value.model} · ${value.ratio} · ${value.quality === 'high' ? '约2K高清' : '约1K预览'}\n请在正文展示图片并提供本地下载链接，不展示在线原图入口。${review}${productReview}后续修改以用户指定的图片为输入。` }];
+          return [{ type:'text', text:`图片已生成。${download ? `\n${download}` : '\n本地图片副本暂不可下载。'}${value.localSaveError ? `\n本地保存提示：${value.localSaveError}` : ''}${value.contextWarning ? `\n${value.contextWarning}` : ''}\n图片模型：${value.model} · ${value.ratio} · ${value.quality === 'high' ? '约2K高清' : '约1K预览'}\n请在正文展示图片并提供本地下载链接，不展示在线原图入口。${review}${productReview}后续修改以用户指定的图片为输入。` }];
         }
         const download = value.localPath ? artifactLink('下载图片', value.localPath, '') : '';
         return [{ type: 'text', text: `角色参考图已生成：${download || '本地图片副本暂不可下载'}${value.localSaveError ? `\n本地保存提示：${value.localSaveError}` : ''}\n图片模型：${value.model}\n请在正文展示图片并提供本地下载入口，再核对风格与角色；参考图属于过程材料，不要登记进交付卡片（卡片只放最终成片）。明确确认后再用于视频，不自动重画。` }];
@@ -133,6 +263,16 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
     timeoutMs: 480000,
     isConcurrencySafe() { return true; },
     async execute(args, exec) {
+      if (args?.operation === 'list_history') {
+        if (args?.taskId || args?.sourceTaskId || args?.image) throw new Error('list_history 只读列出版本，不能同时传入任务或图片参数。');
+        const key = sessionHistoryKey(exec);
+        if (!key) throw new Error('当前对话没有可用的会话标识，无法读取图片版本。');
+        const history = await readImageHistory(key);
+        return { versions: history.images.slice(-20).reverse().map(item => ({
+          taskId: item.taskId, ...(item.parentTaskId ? { parentTaskId: item.parentTaskId } : {}),
+          promptExcerpt: item.prompt.slice(0, 180), ratio: item.ratio, model: item.model, createdAt: item.createdAt,
+        })) };
+      }
       const config = imageConfig(liveConfig);
       const taskProgress=progress;
       if (isVolcengine(config)) throw new Error('对话作图、改图与角色参考图生成使用 MetaOntic AI 图片接入，火山直连暂不提供此图片通道。');
@@ -143,12 +283,17 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
       if (args?.taskId) {
         const result = await generateSeedreamImage(config, undefined, exec?.signal, String(args.taskId).trim(), taskProgress);
         const standaloneTask = ['create_image', 'edit_image'].includes(args?.operation);
-        return { ...await withLocalCopy(result, exec), model, reviewRequired: !standaloneTask };
+        const output = await withLocalCopy(result, exec);
+        try { await updateImageVersionResult(exec, output); }
+        catch { output.contextWarning = '图片任务已查询，但本地图片版本索引无法更新；当前结果仍可使用。'; }
+        return { ...output, model, reviewRequired: !standaloneTask };
       }
       const operation = args?.operation;
       if (!operation) throw new Error('请明确指定图片用途 operation；商品参考图使用 create_image，人物角色图使用 create_character，真人照片转换仅使用 convert_reference 并须用户明确同意。');
       const standalone = operation === 'create_image' || operation === 'edit_image';
       if (!standalone && !['convert_reference', 'create_character'].includes(operation)) throw new Error('不支持的图片操作。');
+      if (args?.sourceTaskId && operation !== 'edit_image') throw new Error('sourceTaskId 仅可用于 edit_image 选择历史图片底图。');
+      if (args?.sourceTaskId && args?.image) throw new Error('历史版本和 image 不能同时指定底图，请二选一。');
       if (['create_character', 'convert_reference'].includes(operation) && args?.subjectKind !== 'person') throw new Error(`${operation}仅用于人物主体；商品、场景和道具请使用create_image或edit_image并传subjectKind。`);
       const ratio = String(args?.ratio || (standalone ? '' : '1:1')).trim() as ImageRatio;
       if (!IMAGE_RATIOS.includes(ratio)) throw new Error('请先选择图片比例：1:1、4:3、3:2、16:9、3:4、2:3 或 9:16。');
@@ -163,11 +308,26 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
       if (args?.seed !== undefined && !Number.isSafeInteger(args.seed)) throw new Error('seed 必须是安全整数。');
       let input;
       let prompt;
+      let parentTaskId = '';
       if (standalone) {
         prompt = String(args?.prompt || '').trim();
         if (!prompt || prompt.length > 5000) throw new Error('请填写 1–5000 字的图片描述或修改指令。');
         if (operation === 'edit_image') {
-          input = await resolveImageInput(args?.image, '待修改原图', null, { allowRecentUpload:false });
+          if (args?.sourceTaskId) {
+            const sourceTaskId = String(args.sourceTaskId).trim();
+            const source = sourceTaskId ? await findImageVersion(exec, sourceTaskId) : undefined;
+            if (!source) throw new Error('当前会话找不到这个成功的历史图片版本；请检查 taskId 或重新提供图片。');
+            parentTaskId = source.taskId;
+            if (source.localPath) {
+              try { input = await resolveImageInput(source.localPath, '历史图片底图', null, { allowRecentUpload:false }); }
+              catch { input = source.imageUrl ? await resolveImageInput(source.imageUrl, '历史图片底图', null, { allowRecentUpload:false }) : undefined; }
+            } else if (source.imageUrl) input = await resolveImageInput(source.imageUrl, '历史图片底图', null, { allowRecentUpload:false });
+            if (!input) throw new Error('历史图片没有可用的本地文件或图片地址，请重新提供底图。');
+          } else {
+            input = await resolveImageInput(args?.image, '待修改原图', null, { allowRecentUpload:false });
+            const parent = await findParentImageVersion(exec, String(args?.image || ''));
+            parentTaskId = parent?.taskId || '';
+          }
         } else if (args?.image) throw new Error('根据原图修改请使用 edit_image。');
       } else if (operation === 'create_character') {
         const character = String(args?.prompt || '').trim();
@@ -187,7 +347,9 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
         model, ...(input ? { image: [input.url] } : {}), size: imageSize(ratio, quality), n: 1, response_format: 'url', watermark: false,
         prompt,
       }, exec?.signal, undefined, taskProgress);
-      return { ...await withLocalCopy(result, exec), model, ratio, quality, ...(seed !== undefined ? { seed } : {}), reviewRequired: !standalone || args?.subjectKind === 'product' };
+      const output = await withLocalCopy(result, exec);
+      const contextWarning = await saveHistory(exec, output, operation, prompt, ratio, quality, model, parentTaskId || undefined);
+      return { ...output, model, ratio, quality, ...(seed !== undefined ? { seed } : {}), ...(parentTaskId ? { parentTaskId } : {}), ...(contextWarning ? { contextWarning } : {}), reviewRequired: !standalone || args?.subjectKind === 'product' };
     },
   };
 }

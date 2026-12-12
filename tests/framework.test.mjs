@@ -86,12 +86,16 @@ test('image creator routes video requests without probing tools and receives a p
   assert.match(imagePrompt, /不默认人物年轻漂亮、清晨\/黄昏、居中、三分法、浅景深、85mm/);
   assert.match(imagePrompt, /只改用户指定部分/);
   assert.match(imagePrompt, /create_character/);
+  assert.match(imagePrompt, /Preserve，列出用户要求与需要保持的重要特征；Change，明确用户要求改变的对象和范围；Reconcile/);
+  assert.match(imagePrompt, /模型编辑能力不能保证人物身份、文字或Logo逐像素一致/);
   assert.match(imagePrompt, /视频首帧关注明确的初始状态、运动方向留白和可延展空间/);
   assert.match(imagePrompt, /用途和抽象偏好已转成合适的视觉选择/);
   assert.doesNotMatch(imagePrompt, /### 创意提示词示例|固定提示词模板/);
   assert.match(imagePrompt, /不提供在线原图入口/);
   assert.match(imagePrompt, /不要探测或调用视频工具/);
   assert.match(imagePrompt, /只有用户明确接受静态图片替代时/);
+  assert.match(imagePrompt, /只读调用 \*\*list_history\*\*/);
+  assert.match(imagePrompt, /sourceTaskId/);
   assert.match(imagePrompt, /不把「创意视频设计师」推荐为成片生成入口/);
 
   const h = host('image-creator');
@@ -126,7 +130,7 @@ test('image prompt contract covers the requested visual creation regression scen
     ['全身角色参考图', /角色参考图关注全身或指定构图下的清晰辨识/],
     ['视频生成首帧', /视频首帧关注明确的初始状态、运动方向留白和可延展空间/],
     ['16:9、9:16、1:1 画幅适配', /画幅改变时重新组织布局，不简单裁切同一构图/],
-    ['保持人物，仅改背景', /人物保持身份及未指定外观/],
+    ['保持人物，仅改背景', /人物尽量保留身份与未指定外观/],
     ['保持商品，改光线构图', /商品保持结构、包装和标识/],
     ['固定构图与指定光影', /用户明确指定的内容是必须遵守的约束/],
     ['简洁提示词', /简单任务保持简洁，复杂任务再展开/],
@@ -142,7 +146,7 @@ test('image intent and clarification contract covers Phase 3 conversation scenar
     ['sports moment is designed without a template', /运动关注姿态瞬间、方向和速度线索/],
     ['video request does not become a still image request', /用图片制作\/续做成片.*按视频任务处理并引导到「视频创作助手」/],
     ['video cover purpose is understood', /视频封面重视缩略图主体与标题留白/],
-    ['background edit preserves person identity', /人物保持身份及未指定外观/],
+    ['background edit preserves person identity', /人物尽量保留身份与未指定外观/],
     ['two references are not falsely passed as one image payload', /不能把多张图同时传给生成模型/],
     ['prompt optimization is not image generation', /用户要求润色、增强、重组、精简图片描述时，只返回优化后的描述，不调用生图工具/],
     ['image analysis is not generation or editing', /只分析模型当前确实可见的图，不生成或编辑图片/],
@@ -152,6 +156,8 @@ test('image intent and clarification contract covers Phase 3 conversation scenar
     ['missing factual price is clarified, not invented', /必须出现的品牌名称\/真实价格缺失/],
     ['conflicting hard requirements are clarified', /明确要求彼此冲突/],
     ['edit without any available base image is clarified', /修改没有可用底图/],
+    ['history versions are explicitly selectable', /sourceTaskId 精确选底图/],
+    ['history lookup is read-only and does not infer the latest as target', /不把最近结果无条件当作编辑对象/],
   ];
   for (const [name, contract] of cases) assert.ok(contract.test(prompt), name);
 });

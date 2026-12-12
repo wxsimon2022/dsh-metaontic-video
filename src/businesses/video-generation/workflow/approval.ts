@@ -201,6 +201,7 @@ export async function preflightGate(ctx, config, exec) {
     return { kind: 'ask', reason: exec.arguments?.taskId ? '确认将防重记录关联到渠道侧核对出的原任务 ID，不重新生成。' : '请确认已经在渠道侧核对：原请求没有创建任务。解锁后再生成会产生新费用；若原任务实际存在，可能重复扣费。' };
   }
   if (exec.name === 'video_prepare_image') {
+    if (exec.arguments?.operation === 'list_history') return { kind: 'allow' }; // 只读本地当前会话版本索引，不调用图片模型。
     if (String(exec.arguments?.taskId || '').trim()) return { kind: 'allow' }; // 只查询和取件，不创建新的付费任务。
     const operation = exec.arguments?.operation;
     if (!['create_image', 'edit_image', 'create_character', 'convert_reference'].includes(operation)) {
