@@ -223,7 +223,7 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
   }
   return {
     name: 'video_prepare_image',
-    description: 'MetaOntic AI 图片工具：list_history 只读列出当前会话已成功生成的图片版本，不产生模型请求或费用；create_image 按描述生成图片，edit_image 按要求修改指定原图。图片比例必须由用户确认，未指定时先询问并提供常用比例选项；支持1:1、4:3、3:2、16:9、3:4、2:3、9:16。修改本对话历史结果时可传 sourceTaskId，工具只会读取同一会话中成功登记的图片。quality 默认 preview，约1K低分辨率预览；用户确认预览效果后，再询问是否另行付费生成约2K高清版。只有用户明确同意后才能传 quality=high，并沿用相同提示词、比例和 seed；禁止自动调用高清版。人物角色定妆图才使用 create_character。convert_reference 仅在用户明确同意后将真人照片转换为非真人艺术风格。',
+    description: 'MetaOnticVideo 图片工具。每次调用只执行一种意图：list_history 只读当前会话历史；填写 taskId 只查询既有任务，不能同时传新建/编辑参数；create_image 新建；edit_image 修改且必须指定一个底图。提及、上传或分析图片不等于授权生成。比例须由用户确认；支持1:1、4:3、3:2、16:9、3:4、2:3、9:16。quality 默认 preview（约1K）；用户确认预览后须另行询问是否付费生成 high（约2K）。人物角色定妆图使用 create_character。convert_reference 仅在用户明确同意后转换真人照片为非真人艺术风格。',
     parameters: {
       type: 'object',
       properties: {
@@ -231,7 +231,7 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
         subjectKind: { type: 'string', enum: ['person', 'product', 'scene', 'prop'], description: '说明图片主体类别。create_character和convert_reference必须为person；商品参考图用product并配create_image/edit_image。' },
         prompt: { type: 'string', description: 'create_image填写画面描述，适用于商品/场景/道具等；edit_image填写要修改和保留的内容；create_character仅用于人物，填写已审核的人物外形、服饰与稳定特征。不要用create_character生成商品或道具参考图。' },
         approvalSummary: { type: 'string', description: 'create_image/edit_image 用于费用确认卡的一句话中文摘要，最多60字，概括用户诉求的主体、用途和核心要求；不要复制完整视觉提示词。只用于展示，不参与图片模型请求。' },
-        taskId: { type: 'string', description: '查询已提交图片任务并取件，不重新提交或扣取新的生成费用；填写时无需 image/style。' },
+        taskId: { type: 'string', description: '查询已提交图片任务并取件，不重新提交或扣取新的生成费用。填写时 operation 仅可作为结果类型提示；不得同时传 prompt、image、sourceTaskId、ratio、quality、style 或 seed。' },
         sourceTaskId: { type: 'string', description: 'edit_image 可选：从当前会话已成功生成的图片版本中明确选择底图 taskId。与 image 二选一；不会跨会话查找。' },
         seed: { type: 'integer', description: '可选随机种子。用户要求重新出图时使用不同 seed 并确认费用；相同参数的重复调用会复用已提交任务。' },
         ratio: { type: 'string', enum: [...IMAGE_RATIOS], description: '图片比例。图片创作/改图必须先取得用户确认；未指定时先询问并展示常用选项。视频参考图沿用项目已确认的画幅。' },
