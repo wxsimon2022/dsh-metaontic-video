@@ -462,14 +462,11 @@ test('realistic type cannot bypass non-realistic reference conversion',()=>fixtu
 test('chat creates and edits standalone images with separate approval and keeps the selected original',()=>fixture(async h=>{
  const tool=api.prepareImageTool(h.config);
  const create={operation:'create_image',prompt:'蓝底蜜瓜海报',ratio:'1:1',quality:'preview'};
- for(const operation of ['create_image','edit_image']){
-  const gate=await api.preflightGate(h.ctx,h.config,{...h.exec,name:'video_prepare_image',arguments:{operation,prompt:create.prompt,ratio:'1:1',quality:'preview'}});
-  assert.equal(gate.kind,'ask');
-  assert.match(gate.reason,/单独计费/);
-  assert.match(gate.reason,/1K低分辨率预览/);
-  assert.match(gate.reason,/蓝底蜜瓜海报/);
-  assert.match(gate.displayReason.zh,/用户诉求摘要：蓝底蜜瓜海报/);
- }
+ const createGate=await api.preflightGate(h.ctx,h.config,{...h.exec,name:'video_prepare_image',arguments:create});
+ assert.equal(createGate.kind,'ask');assert.match(createGate.reason,/单独计费/);assert.match(createGate.reason,/1K低分辨率预览/);
+ assert.match(createGate.reason,/蓝底蜜瓜海报/);assert.match(createGate.displayReason.zh,/用户诉求摘要：蓝底蜜瓜海报/);
+ const missingBase=await api.preflightGate(h.ctx,h.config,{...h.exec,name:'video_prepare_image',arguments:{operation:'edit_image',prompt:create.prompt,ratio:'1:1',quality:'preview'}});
+ assert.equal(missingBase.kind,'deny');assert.match(missingBase.reason,/只能指定一个有效底图/);
  const original=await tool.execute(create,h.exec);
  assert.equal(original.reviewRequired,false);
  const edit={operation:'edit_image',image:original.imageUrl,prompt:'改成浅灰色背景，保留主体',ratio:'1:1',quality:'preview'};
@@ -498,9 +495,29 @@ test('image fee approval shows a short user-request summary while Seedream recei
  assert.match(gate.displayReason.zh,/用户诉求摘要：民勤金红宝甜瓜横版商品图/);
  assert.ok(gate.displayReason.zh.length < 220, 'approval text should stay concise');
  assert.doesNotMatch(gate.displayReason.zh,/细腻网纹|45度俯拍/);
+ const summaryLine=gate.displayReason.zh.split('\n').find(line=>line.startsWith('用户诉求摘要：'));
+ assert.ok(Array.from(summaryLine.slice('用户诉求摘要：'.length)).length<=60);
+ const fallback=await api.preflightGate(h.ctx,h.config,{...h.exec,name:'video_prepare_image',arguments:{operation:'create_image',prompt:'蜜瓜海报，'.repeat(100),ratio:'16:9',quality:'preview'}});
+ const fallbackLine=fallback.displayReason.zh.split('\n').find(line=>line.startsWith('用户诉求摘要：'));
+ assert.ok(Array.from(fallbackLine.slice('用户诉求摘要：'.length)).length<=60);
  await tool.execute(args,h.exec);
  assert.equal(h.calls.find(call=>call.url.endsWith('/tasks/doubao')).body.prompt,prompt);
  assert.doesNotMatch(h.calls.find(call=>call.url.endsWith('/tasks/doubao')).body.prompt,/用户诉求摘要/);
+}));
+
+test('image tool keeps query, history, creation, and edit intents mutually exclusive',()=>fixture(async h=>{
+ const tool=api.prepareImageTool(h.config);
+ const queryArgs={taskId:'already-submitted',operation:'edit_image',prompt:'new paid prompt'};
+ const queryGate=await api.preflightGate(h.ctx,h.config,{...h.exec,name:'video_prepare_image',arguments:queryArgs});
+ assert.equal(queryGate.kind,'deny');assert.match(queryGate.reason,/不能同时携带新建、编辑/);
+ await assert.rejects(()=>tool.execute(queryArgs,h.exec),/不能同时携带新建、编辑/);
+ const mixedHistory={operation:'list_history',prompt:'make a new image'};
+ const historyGate=await api.preflightGate(h.ctx,h.config,{...h.exec,name:'video_prepare_image',arguments:mixedHistory});
+ assert.equal(historyGate.kind,'deny');assert.match(historyGate.reason,/不能与生成、编辑或任务参数混用/);
+ await assert.rejects(()=>tool.execute(mixedHistory,h.exec),/不能同时传入生成、编辑或任务参数/);
+ const createWithBase={operation:'create_image',prompt:'new image',image:'https://example.com/base.png',ratio:'1:1'};
+ const createGate=await api.preflightGate(h.ctx,h.config,{...h.exec,name:'video_prepare_image',arguments:createWithBase});
+ assert.equal(createGate.kind,'deny');assert.match(createGate.reason,/不能携带编辑底图/);
 }));
 
 test('same-session image versions persist lineage and an explicitly selected older task remains the edit base',()=>fixture(async h=>{
