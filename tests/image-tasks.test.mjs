@@ -463,10 +463,12 @@ test('chat creates and edits standalone images with separate approval and keeps 
  const tool=api.prepareImageTool(h.config);
  const create={operation:'create_image',prompt:'蓝底蜜瓜海报',ratio:'1:1',quality:'preview'};
  for(const operation of ['create_image','edit_image']){
-  const gate=await api.preflightGate(h.ctx,h.config,{...h.exec,name:'video_prepare_image',arguments:{operation,ratio:'1:1',quality:'preview'}});
+  const gate=await api.preflightGate(h.ctx,h.config,{...h.exec,name:'video_prepare_image',arguments:{operation,prompt:create.prompt,ratio:'1:1',quality:'preview'}});
   assert.equal(gate.kind,'ask');
   assert.match(gate.reason,/单独计费/);
   assert.match(gate.reason,/1K低分辨率预览/);
+  assert.match(gate.reason,/蓝底蜜瓜海报/);
+  assert.match(gate.displayReason.zh,/用户图片需求：蓝底蜜瓜海报/);
  }
  const original=await tool.execute(create,h.exec);
  assert.equal(original.reviewRequired,false);
@@ -516,6 +518,7 @@ test('standalone image edits default to 1K preview and approval asks for preview
  const gate=await api.preflightGate(h.ctx,h.config,{...h.exec,name:'video_prepare_image',arguments:args});
  assert.equal(gate.kind,'ask');
  assert.match(gate.reason,/1K低分辨率预览/);
+ assert.match(gate.reason,/替换背景并保留主体/);
  assert.match(gate.displayReason.zh,/修改1张图片（约1K预览，4:3）/);
  assert.match(gate.displayReason.zh,/修改原图：图片链接 example.com\/original.png/);
  assert.match(gate.displayReason.zh,/替换背景并保留主体/);

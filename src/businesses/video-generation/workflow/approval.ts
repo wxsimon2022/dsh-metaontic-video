@@ -230,10 +230,10 @@ export async function preflightGate(ctx, config, exec) {
       return {
         kind:'ask',
         reason:operation === 'edit_image'
-          ? `调用 Seedream 根据指定原图和修改指令生成一张新图。${detail}`
-          : `调用 Seedream 根据描述生成一张图。${detail}`,
+          ? `调用 Seedream 根据指定原图修改图片：${content}。${detail}`
+          : `调用 Seedream 按用户需求生成图片：${content}。${detail}`,
         displayReason: {
-          zh: `${operation === 'edit_image' ? '修改' : '生成'}1张图片（${qualityLabel}，${String(exec.arguments?.ratio || '默认比例')}）${source}\n图片内容/修改要求：${content}\n${detail}`,
+          zh: `${operation === 'edit_image' ? '修改' : '生成'}1张图片（${qualityLabel}，${String(exec.arguments?.ratio || '默认比例')}）${source}\n用户图片需求：${content}\n${detail}`,
           en: `${operation === 'edit_image' ? 'Edit' : 'Generate'} one image (${qualityLabel}, ${String(exec.arguments?.ratio || 'default ratio')})${source ? `\nSource: ${approvalImageSource(exec.arguments?.image)}` : ''}\nImage prompt/instructions: ${content}\nBilled separately based on actual provider usage.`,
         },
       };
