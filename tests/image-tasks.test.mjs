@@ -493,6 +493,9 @@ test('same-session image versions persist lineage and an explicitly selected old
  const first=await tool.execute({operation:'create_image',prompt:'第一版人物，保留红色围巾',ratio:'1:1',quality:'preview'},h.exec);
  const second=await tool.execute({operation:'edit_image',image:first.imageUrl,prompt:'第二版：只把背景换成胡同',ratio:'1:1',quality:'preview'},h.exec);
  assert.equal(second.parentTaskId,first.taskId);
+ const selectedArgs={operation:'edit_image',sourceTaskId:first.taskId,prompt:'回到第一版，只改成9:16构图',ratio:'9:16',quality:'preview'};
+ const approval=await api.preflightGate(h.ctx,h.config,{...h.exec,name:'video_prepare_image',arguments:selectedArgs});
+ assert.equal(approval.kind,'ask');assert.match(approval.displayReason.zh,new RegExp(`修改历史图片版本：taskId=${first.taskId}`));
  const third=await tool.execute({operation:'edit_image',sourceTaskId:first.taskId,prompt:'回到第一版，只改成9:16构图',ratio:'9:16',quality:'preview'},h.exec);
  assert.equal(third.parentTaskId,first.taskId);
  const posts=h.calls.filter(call=>call.url.endsWith('/tasks/doubao'));
@@ -520,6 +523,16 @@ test('historical image selection is session-scoped and cannot use failed or unkn
  const tool=api.prepareImageTool(h.config);
  await assert.rejects(()=>tool.execute({operation:'edit_image',sourceTaskId:image.taskId,prompt:'改背景',ratio:'1:1',quality:'preview'},otherSession),/当前会话找不到/);
  assert.equal(h.calls.filter(call=>call.url.endsWith('/tasks/doubao')).length,1);
+}));
+
+test('history indexing failure preserves the successful image result and does not overwrite damaged history',()=>fixture(async h=>{
+ const sessionKey=createHash('sha256').update('image-history-test-session').digest('hex');
+ const historyPath=path.join(h.dir,'state','metaontic-video','image-sessions',`${sessionKey}.json`);
+ await mkdir(path.dirname(historyPath),{recursive:true});
+ await writeFile(historyPath,'damaged-history');
+ const result=await api.prepareImageTool(h.config).execute({operation:'create_image',prompt:'本次图片仍可交付',ratio:'1:1',quality:'preview'},h.exec);
+ assert.equal(h.images,1);assert.match(result.contextWarning,/本次图片已生成/);
+ assert.equal(await readFile(historyPath,'utf8'),'damaged-history');
 }));
 
 test('generated chat images are saved once under the local output images directory',()=>fixture(async h=>{

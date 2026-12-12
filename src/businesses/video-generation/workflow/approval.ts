@@ -222,7 +222,11 @@ export async function preflightGate(ctx, config, exec) {
         || (exec.arguments?.quality == null && ['create_image', 'edit_image'].includes(operation));
       const qualityLabel = high ? '约2K高清' : preview ? '约1K预览' : '约2K图片';
       const content = approvalExcerpt(exec.arguments?.prompt);
-      const source = operation === 'edit_image' ? `\n修改原图：${approvalImageSource(exec.arguments?.image)}` : '';
+      const source = operation === 'edit_image'
+        ? exec.arguments?.sourceTaskId
+          ? `\n修改历史图片版本：taskId=${String(exec.arguments.sourceTaskId)}`
+          : `\n修改原图：${approvalImageSource(exec.arguments?.image)}`
+        : '';
       const detail = high
         ? '这会使用约2K规格提交一张高清图片，按实际渠道调用单独计费。'
         : preview
@@ -235,7 +239,7 @@ export async function preflightGate(ctx, config, exec) {
           : `调用 Seedream 按用户需求生成图片：${content}。${detail}`,
         displayReason: {
           zh: `${operation === 'edit_image' ? '修改' : '生成'}1张图片（${qualityLabel}，${String(exec.arguments?.ratio || '默认比例')}）${source}\n用户图片需求：${content}\n${detail}`,
-          en: `${operation === 'edit_image' ? 'Edit' : 'Generate'} one image (${qualityLabel}, ${String(exec.arguments?.ratio || 'default ratio')})${source ? `\nSource: ${approvalImageSource(exec.arguments?.image)}` : ''}\nImage prompt/instructions: ${content}\nBilled separately based on actual provider usage.`,
+          en: `${operation === 'edit_image' ? 'Edit' : 'Generate'} one image (${qualityLabel}, ${String(exec.arguments?.ratio || 'default ratio')})${source ? `\nSource: ${exec.arguments?.sourceTaskId ? `taskId=${String(exec.arguments.sourceTaskId)}` : approvalImageSource(exec.arguments?.image)}` : ''}\nImage prompt/instructions: ${content}\nBilled separately based on actual provider usage.`,
         },
       };
     }
