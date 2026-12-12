@@ -15,6 +15,12 @@ function approvalExcerpt(value: unknown, limit = 360) {
   return text.length > limit ? `${text.slice(0, limit).trimEnd()}…（已截短）` : text || '未提供图片描述';
 }
 
+function imageApprovalSummary(value: unknown) {
+  const text = String(value || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
+    || '按当前图片描述生成';
+  return Array.from(text).slice(0, 60).join('');
+}
+
 function approvalImageSource(value: unknown) {
   const source = String(value || '').trim();
   if (!source) return '未指定原图';
@@ -201,14 +207,36 @@ export async function preflightGate(ctx, config, exec) {
     return { kind: 'ask', reason: exec.arguments?.taskId ? '确认将防重记录关联到渠道侧核对出的原任务 ID，不重新生成。' : '请确认已经在渠道侧核对：原请求没有创建任务。解锁后再生成会产生新费用；若原任务实际存在，可能重复扣费。' };
   }
   if (exec.name === 'video_prepare_image') {
-    if (exec.arguments?.operation === 'list_history') return { kind: 'allow' }; // 只读本地当前会话版本索引，不调用图片模型。
-    if (String(exec.arguments?.taskId || '').trim()) return { kind: 'allow' }; // 只查询和取件，不创建新的付费任务。
+    if (String(exec.arguments?.taskId || '').trim()) {
+      const args = exec.arguments;
+      const hasGenerationInput = ['prompt', 'approvalSummary', 'image', 'sourceTaskId', 'ratio', 'quality', 'style', 'seed']
+        .some(key => args[key] !== undefined);
+      if (hasGenerationInput || ![undefined, 'create_image', 'edit_image', 'create_character', 'convert_reference'].includes(args.operation)) {
+        return { kind: 'deny', reason: 'taskId 仅用于查询已提交任务，不能同时携带新建、编辑或其他操作参数。未提交新任务，也不会产生新的生成费用。' };
+      }
+      return { kind: 'allow' }; // 只查询和取件，不创建新的付费任务。
+    }
     const operation = exec.arguments?.operation;
+    if (operation === 'list_history') {
+      const hasOtherInput = ['taskId', 'sourceTaskId', 'image', 'prompt', 'approvalSummary', 'ratio', 'quality', 'style', 'seed']
+        .some(key => exec.arguments[key] !== undefined);
+      return hasOtherInput
+        ? { kind: 'deny', reason: 'list_history 仅用于读取当前会话历史图片，不能与生成、编辑或任务参数混用。未提交图片任务，也不会产生费用。' }
+        : { kind: 'allow' }; // 只读本地当前会话版本索引，不调用图片模型。
+    }
     if (!['create_image', 'edit_image', 'create_character', 'convert_reference'].includes(operation)) {
       return { kind: 'deny', reason: '必须明确指定图片用途；商品使用create_image，人物角色图使用create_character，真人照片转换使用convert_reference。未提交图片任务，也不会产生费用。' };
     }
     if (['create_character', 'convert_reference'].includes(operation) && exec.arguments?.subjectKind !== 'person') {
       return { kind: 'deny', reason: '人物角色生成和真人照片转换必须明确标记subjectKind:"person"；商品、场景和道具不能进入该流程。未提交图片任务，也不会产生费用。' };
+    }
+    if (operation === 'edit_image') {
+      const hasImage = typeof exec.arguments?.image === 'string' && Boolean(exec.arguments.image.trim());
+      const hasSourceTaskId = typeof exec.arguments?.sourceTaskId === 'string' && Boolean(exec.arguments.sourceTaskId.trim());
+      if (hasImage === hasSourceTaskId) return { kind: 'deny', reason: '改图必须且只能指定一个有效底图：image 或当前会话成功版本的 sourceTaskId。未提交任务，也不会产生费用。' };
+    }
+    if (operation === 'create_image' && (exec.arguments?.image !== undefined || exec.arguments?.sourceTaskId !== undefined)) {
+      return { kind: 'deny', reason: '新建图片不能携带编辑底图；如需基于图片修改，请明确使用 edit_image。未提交任务，也不会产生费用。' };
     }
     const imageRatio = String(exec.arguments?.ratio || '').trim();
     if (['create_image', 'edit_image'].includes(operation) && !IMAGE_RATIOS.has(imageRatio)) {
@@ -223,7 +251,7 @@ export async function preflightGate(ctx, config, exec) {
       const preview = exec.arguments?.quality === 'preview'
         || (exec.arguments?.quality == null && ['create_image', 'edit_image'].includes(operation));
       const qualityLabel = high ? '约2K高清' : preview ? '约1K预览' : '约2K图片';
-      const content = approvalExcerpt(exec.arguments?.approvalSummary || exec.arguments?.prompt, 80);
+      const content = imageApprovalSummary(exec.arguments?.approvalSummary || exec.arguments?.prompt);
       const source = operation === 'edit_image'
         ? exec.arguments?.sourceTaskId
           ? `\n修改历史图片版本：taskId=${String(exec.arguments.sourceTaskId)}`

@@ -267,7 +267,8 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
     isConcurrencySafe() { return true; },
     async execute(args, exec) {
       if (args?.operation === 'list_history') {
-        if (args?.taskId || args?.sourceTaskId || args?.image) throw new Error('list_history 只读列出版本，不能同时传入任务或图片参数。');
+        if (['taskId', 'sourceTaskId', 'image', 'prompt', 'approvalSummary', 'ratio', 'quality', 'style', 'seed']
+          .some(key => args?.[key] !== undefined)) throw new Error('list_history 只读列出版本，不能同时传入生成、编辑或任务参数。');
         const key = sessionHistoryKey(exec);
         if (!key) throw new Error('当前对话没有可用的会话标识，无法读取图片版本。');
         const history = await readImageHistory(key);
@@ -284,6 +285,11 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
       if (!SEEDREAM_MODELS.includes(model)) throw new Error('请选择受支持的 Seedream 图片模型。');
       if (args?.taskId !== undefined && !String(args.taskId).trim()) throw new Error('图片 taskId 不能为空白。');
       if (args?.taskId) {
+        const hasGenerationInput = ['prompt', 'approvalSummary', 'image', 'sourceTaskId', 'ratio', 'quality', 'style', 'seed']
+          .some(key => args?.[key] !== undefined);
+        if (hasGenerationInput || ![undefined, 'create_image', 'edit_image', 'create_character', 'convert_reference'].includes(args?.operation)) {
+          throw new Error('taskId 仅用于查询已提交任务，不能同时携带新建、编辑或其他操作参数。');
+        }
         const result = await generateSeedreamImage(config, undefined, exec?.signal, String(args.taskId).trim(), taskProgress);
         const standaloneTask = ['create_image', 'edit_image'].includes(args?.operation);
         const output = await withLocalCopy(result, exec);
