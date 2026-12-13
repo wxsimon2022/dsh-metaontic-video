@@ -87,13 +87,13 @@ async function compiledStoryboardScript(project:any, model:string) {
 export function projectTool(config, ctx, reviewGuard, generationProperties, extensionProperties, segmentReview = null) {
   return {
     name: 'video_project',
-    description: '先在完善创意的同一轮合并询问时长、画幅和清晰度，用户回答后prepare创建独立projectId并传已确认duration；主体类型必须区分人物、商品、空镜和已有参考图。人物选person；fixed_subject仅兼容旧项目。商品已有图片选provided_images；无图但用户明确希望补图时选product，商品图只能用create_image，不能进入人物角色图或真人风格流程。普通项目脚本只在正文生成一次：贴出完整脚本后调storyboard（传captureScript与scriptPath，插件据此落script.md并就地渲染本版分镜示意图，返回markdown与链接），把示意图正文发出，再调review（复用scriptPath，不再传captureScript、不再重贴同版脚本）弹审核；专业项目编译后直接用已绑定 projectId 调 storyboard，省略 scriptPath 与 captureScript；必须将工具返回的 reviewArguments 原样作为下一次调用参数，不重建、不翻译、不补写完整 specification；使用 presentation 和 reviewArguments。不要自己写绘图代码/SVG，也不要用写文件工具再把脚本写一遍。原始需求未写时长但已在完善创意中回答，也必须传确认的duration，禁止省略造成重复询问；只有从未确认时长才由工具兜底询问，未答不继续，禁止自行默认15秒。scenery仅用于无固定主体空镜。主体素材路线绑定项目不随提示词改变。脚本、分镜、逐段生成提示词及完整制作参数准备后，正文完整展示，再review弹本版脚本审核（同版已通过不重复，改稿需重审）；通过后直接调用对应生成工具，工具付费审批即开始制作确认，不另弹开始制作问题。改稿或参数改变须review，status只读取真实状态。每段完成后先展示视频，再调用review_segment并传resume弹结果确认窗；这不属于重复制作确认，禁止跳过。不会生成或扣费。',
+    description: '先在完善创意的同一轮合并询问时长、画幅和清晰度，用户回答后prepare创建独立projectId并传已确认duration；主体类型必须区分人物、商品、空镜和已有参考图。人物选person；fixed_subject仅兼容旧项目。商品已有图片选provided_images；无图但用户明确希望补图时选product，商品图只能用create_image，不能进入人物角色图或真人风格流程。普通项目脚本只在正文生成一次：从video_script结果复制完整Markdown脚本路径scriptPath，贴出完整脚本后调storyboard并传captureScript:true，插件据此落script.md并就地渲染本版分镜示意图；若脚本已保存且路径确实存在才用captureScript:false。把示意图正文发出，再调review（复用scriptPath，不再传captureScript、不再重贴同版脚本）；普通项目review必须带上当前video_script返回的完整生成参数，尤其prompt、duration、ratio、resolution，不得省略。专业项目编译后直接用已绑定projectId调storyboard，省略scriptPath与captureScript；必须将工具返回的reviewArguments原样作为下一次调用参数，不重建、不翻译、不附加完整specification。使用presentation和reviewArguments。不要自己写绘图代码/SVG，也不要用写文件工具再把脚本写一遍。原始需求未写时长但已在完善创意中回答，也必须传确认的duration，禁止省略造成重复询问；只有从未确认时长才由工具兜底询问，未答不继续，禁止自行默认15秒。scenery仅用于无固定主体空镜。主体素材路线绑定项目不随提示词改变。脚本、分镜、逐段生成提示词及完整制作参数准备后，正文完整展示，再review弹本版脚本审核（同版已通过不重复，改稿需重审）；通过后直接调用对应生成工具，工具付费审批即开始制作确认，不另弹开始制作问题。改稿或参数改变须review，status只读取真实状态。每段完成后先展示视频，再调用review_segment并传resume弹结果确认窗；这不属于重复制作确认，禁止跳过。不会生成或扣费。',
     parameters: { type: 'object', properties: {
       resume: { type: 'string', description: 'review_segment审核已完成分段，传原resumeDir；先正文展示视频，再调用本动作弹结果确认窗。' },
       action: { type: 'string', enum: ['prepare', 'review', 'storyboard', 'status', 'review_segment'] }, projectId: { type: 'string' },
       useCompiledPlan: { type: 'boolean', description: '专业项目 review 可读取已绑定的编译参数。specification 仅需补充已确认的参考图或其他执行选项，不能覆盖编译内容。' },
       materialPart: { type: 'integer', minimum: 1, description: '专业项目制作脚本页码；按返回的 nextArguments 逐页展示。' },
-      captureScript: { type: 'boolean', description: '传true时插件把本轮用户可见正文里的完整脚本落成script.md：脚本只需在正文生成一次，不要再用写文件工具写一遍。首次storyboard时使用；review复用已保存稿件，不重复捕获。改稿后重新storyboard并展示新版。' },
+      captureScript: { type: 'boolean', description: '普通项目首次storyboard且脚本刚在正文完整展示时传true；必须同时传从video_script结果复制的scriptPath。仅在确认该路径文件已存在时传false；专业编译项目省略此参数。' },
       duration: { type: 'integer', description: `prepare时仅传用户已明确指定或回答确认的目标总秒数；普通短片4–60秒，专业项目最长${MAX_TOTAL_SECONDS}秒，超过上限不会自动截短。原始需求未写但已在完善创意中回答也必须传值；同项目沿用已保存值，只有从未确认才省略。续拍指本次新增的总秒数，不是每段时长。` },
       ratio: { type: 'string', enum: ['16:9', '9:16'], description: 'prepare时传用户已确认的画幅；普通项目会持久化为脚本、分镜、审核和生成的唯一画幅。' },
       resolution: { type: 'string', enum: ['480p', '720p'], description: 'prepare时传用户已确认的清晰度；后续脚本、估价、审核与生成共用该值。' },
@@ -101,7 +101,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
       subjectType: { type: 'string', enum: ['person', 'product', 'scenery', 'provided_images', 'fixed_subject'], description: '人物选person；fixed_subject仅兼容旧项目。商品已有图选provided_images；没有商品图且用户明确要求生成商品参考图时选product；无固定主体空镜选scenery。' },
       resetCharacterChoice: { type: 'boolean', description: '仅用户明确改变角色图路线时传true' },
       toolName: { type: 'string', enum: ['video_generate', 'video_extend'] },
-      scriptPath: { type: 'string', description: '完整脚本文件路径；审核后不要改写状态标记，真实审核状态由插件保存' },
+      scriptPath: { type: 'string', description: '普通项目必须原样复制video_script返回的Markdown文件路径，不能省略或猜路径；storyboard保存后，review仍复用同一路径。专业编译项目调用storyboard时省略。审核后不要改写状态标记，真实审核状态由插件保存。' },
       specification: { type: 'object', properties: { ...extensionProperties, ...generationProperties }, description: '之后生成调用的完整参数，toolName放在外层，不含projectId；续做改稿需包含原resume；含prompt、逐段segmentPrompts、素材、duration、ratio、resolution等' },
     }, required: ['action'] },
     output: { schema: { type: 'object' }, render(_args, value) { return [{ type: 'text', text: JSON.stringify(value) }]; } },

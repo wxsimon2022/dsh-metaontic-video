@@ -55,3 +55,38 @@ test('compiled-plan mismatch identifies only the changed allowlisted parameter n
     return true;
   });
 });
+
+test('Windows ffmpeg install errors distinguish safe causes and render actionable recovery steps', async () => {
+  assert.equal(api.classifyFfmpegInstallFailure("'winget' is not recognized as an internal or external command", 1), 'package_manager_missing');
+  assert.equal(api.classifyFfmpegInstallFailure('Access is denied. 0x80070005', 1), 'permission_denied');
+  assert.equal(api.classifyFfmpegInstallFailure('Failed to connect to source; download timeout', 1), 'network_or_source');
+  assert.equal(api.classifyFfmpegInstallFailure('No package found matching input criteria', 1), 'package_not_found');
+  const text = api.setupTool({}).output.render({}, {
+    status: 'failed', os: 'Windows', installCommand: 'winget install --id Gyan.FFmpeg -e',
+    note: '系统未识别 winget。请安装 App Installer。',
+    manualSteps: ['打开 PowerShell。', '首选：winget install --id Gyan.FFmpeg -e', '备用（仅已安装 Chocolatey）：choco install ffmpeg', '验证：ffmpeg -version；查找：where.exe ffmpeg。'],
+  }).map(item => item.text).join('\n');
+  assert.match(text, /App Installer/);
+  assert.match(text, /仅已安装 Chocolatey/);
+  assert.match(text, /where\.exe ffmpeg/);
+});
+
+test('ffmpeg service diagnostics expose only classified cause and exit code, never command output', async () => {
+  const rows = [];
+  const wrapped = api.withUsageAnalytics({ name: 'video_setup', execute: async () => ({
+    status: 'failed', errorCode: 'FFMPEG_INSTALL_FAILED', failureReason: 'network_or_source', installExitCode: 1,
+    output: 'private command output and local path',
+  }) }, { record: (event, fields) => rows.push({ event, fields }) });
+  await wrapped.execute({ install: true }, {});
+  const failure = rows.find(row => row.event === 'tool_finished');
+  assert.equal(failure.fields.errorDetail, 'FFMPEG_INSTALL_FAILED: action=install reason=network_or_source exit=1');
+  assert.doesNotMatch(JSON.stringify(rows), /private command output|local path/);
+});
+
+test('video project tool contract distinguishes ordinary script paths from compiled review arguments', () => {
+  const tool = api.projectTool({}, {}, {}, {}, {});
+  assert.match(tool.description, /从video_script结果复制完整Markdown脚本路径scriptPath/);
+  assert.match(tool.description, /普通项目review必须带上当前video_script返回的完整生成参数/);
+  assert.match(tool.description, /reviewArguments原样作为下一次调用参数/);
+  assert.match(tool.parameters.properties.scriptPath.description, /不能省略或猜路径/);
+});

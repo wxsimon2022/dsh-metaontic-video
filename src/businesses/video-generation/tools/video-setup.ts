@@ -2,6 +2,36 @@
 import { resolveBinary, ffmpegInstallOptions, probeBinaryVersion, runProcess, findInstalledFfmpeg } from '../media/ffmpeg.js';
 import { tail } from '../utils/files.js';
 
+export function classifyFfmpegInstallFailure(output:string, exitCode:number|null|undefined) {
+  if(/winget[^\r\n]*(?:not recognized|not found|不是内部或外部命令|无法识别)|(?:not recognized|not found|不是内部或外部命令)[^\r\n]*winget/i.test(output))return 'package_manager_missing';
+  if(/access is denied|permission denied|0x80070005|需要提升权限|拒绝访问|requires elevation/i.test(output))return 'permission_denied';
+  if(/no package found|source[^\r\n]*(?:unavailable|failed|not found)|找不到匹配的程序包/i.test(output))return 'package_not_found';
+  if(/network|internet|download|connection|proxy|0x80072|网络|连接超时|下载失败|证书/i.test(output))return 'network_or_source';
+  if(Number.isInteger(exitCode)&&exitCode!==0)return 'install_command_failed';
+  return 'install_not_found_after_install';
+}
+function installFailureGuidance(reason:string, os:string) {
+  if(os!=='Windows')return '安装命令没有完成。请按下方对应系统步骤安装，再运行 video_setup 检查。';
+  switch(reason) {
+    case 'package_manager_missing': return '系统未识别 winget。请打开 Microsoft Store，搜索并安装 App Installer；安装后关闭并重新打开 PowerShell，再重试 winget 命令。';
+    case 'permission_denied': return '安装被 Windows 权限或组织策略拦截。若出现 UAC 确认，请核对安装来源后允许；设备受组织管理时联系管理员，不要关闭安全策略。';
+    case 'network_or_source': return 'winget 下载或软件源访问失败。检查网络/代理后，在 PowerShell 运行 winget source update，再重试安装命令。';
+    case 'package_not_found': return 'winget 软件源没有返回该包。先运行 winget search ffmpeg 检查结果；若已安装 Chocolatey，可使用下方备用命令。';
+    case 'install_not_found_after_install': return '安装命令结束后仍未找到 ffmpeg。关闭并重新打开 PowerShell，运行 where.exe ffmpeg；若能找到，将返回的 ffmpeg.exe 完整路径填入插件设置的「ffmpeg 路径」。';
+    default: return '安装命令未成功。请按下方步骤手动安装并核对命令输出；无需重跑视频生成任务。';
+  }
+}
+function manualInstallSteps(os:string, installs:any[]) {
+  if(os==='Windows')return [
+    '打开 Windows Terminal 或 PowerShell。',
+    `首选安装命令：${installs[0]?.command||''}`,
+    '若提示找不到 winget：在 Microsoft Store 搜索并安装 App Installer，然后重新打开 PowerShell。',
+    `备用命令（仅当已安装 Chocolatey）：${installs[1]?.command||''}`,
+    '安装后运行 ffmpeg -version 和 ffprobe -version 验证。若命令找不到，运行 where.exe ffmpeg，并把 ffmpeg.exe 完整路径填入插件设置的「ffmpeg 路径」。',
+  ];
+  return installs.map(item=>`${item.label}：${item.command}`);
+}
+
 /**
  * `video_setup` —— 检查本机跑不跑得动 ffmpeg，缺了就由插件来装。
  *
@@ -39,6 +69,8 @@ export function setupTool(config) {
         properties: {
           status: { type: 'string' },
           errorCode: { type: 'string' },
+          failureReason: { type: 'string' },
+          installExitCode: { type: 'integer' },
           os: { type: 'string' },
           ffmpegVersion: { type: 'string' },
           ffmpegPath: { type: 'string' },
@@ -51,7 +83,7 @@ export function setupTool(config) {
       },
       render(_args, value) {
         const {
-          status, os, ffmpegVersion, ffmpegPath, ffprobeVersion, installCommand, output, note,
+          status, os, ffmpegVersion, ffmpegPath, ffprobeVersion, installCommand, manualSteps, output, note,
         } = value || {};
         const lines = [];
         if (status === 'ready') {
@@ -61,10 +93,13 @@ export function setupTool(config) {
         } else if (status === 'missing') {
           lines.push('本机还没有 ffmpeg：生成超过模型单次上限的视频时只能给分段，没法合并成一条。');
           lines.push(`装一下就好（${os || '当前系统'}）：${installCommand || ''}`);
+          if(os==='Windows')lines.push('Windows：在 PowerShell 运行上面的 winget 命令。若没有 winget，请先在 Microsoft Store 安装 App Installer，再重新打开 PowerShell。安装后用 ffmpeg -version 验证。');
           lines.push('用户同意的话，我可以用 video_setup（install=true）直接帮他装。');
         } else if (status === 'failed') {
-          lines.push('ffmpeg 没装成功，得手动装一下。');
-          lines.push(`手动步骤：${note || installCommand || ''}`);
+          lines.push('ffmpeg 没装成功。按下面步骤处理后再检查，无需重新生成视频。');
+          lines.push(note || '');
+          if(Array.isArray(manualSteps))lines.push(...manualSteps.map((step,index)=>`${index+1}. ${step}`));
+          else lines.push(`手动步骤：${installCommand || ''}`);
         } else {
           lines.push(`环境检查结果：${status || '未知'}。`);
         }
@@ -91,7 +126,7 @@ export function setupTool(config) {
       const { os, installs, bootstrap } = ffmpegInstallOptions();
       const wantsInstall = args?.install === true;
       const target = String(args?.target || 'ffmpeg');
-      const manualSteps = installs.map((item) => `${item.label}：${item.command}`);
+      const manualSteps = manualInstallSteps(os,installs);
       const installCommand = target === 'package-manager' && bootstrap
         ? bootstrap.command
         : installs[0].command;
@@ -124,6 +159,7 @@ export function setupTool(config) {
 
       // 用户已经同意：真的执行安装命令，跑完再验证一次
       let output = '';
+      let installExitCode:number|null=null;
       try {
         const shellCommand = target === 'package-manager' && bootstrap
           ? bootstrap.command
@@ -143,6 +179,7 @@ export function setupTool(config) {
           shell: true,
           timeoutMs: 18 * 60 * 1000,
         });
+        installExitCode=Number.isInteger(result.code)?result.code:null;
         output = tail(String(result.stdout || '') + String(result.stderr || ''), 800);
       } catch (error) {
         output = tail(error?.message || String(error), 800);
@@ -177,9 +214,12 @@ export function setupTool(config) {
 
       const needsBootstrap = Boolean(bootstrap) && !ffmpegVersion
         && /command not found|not found|不是内部或外部命令|未找到/i.test(output);
+      const failureReason=classifyFfmpegInstallFailure(output,installExitCode);
       return {
         status: 'failed',
         errorCode: 'FFMPEG_INSTALL_FAILED',
+        failureReason,
+        ...(installExitCode!==null?{installExitCode}:{}),
         ...base,
         installCommand: needsBootstrap ? bootstrap.command : installs[0].command,
         manualSteps: needsBootstrap
@@ -189,8 +229,7 @@ export function setupTool(config) {
         note: needsBootstrap
           ? `本机没有 ${os} 的包管理器，得先装它：${bootstrap.command}；装好之后再装 ffmpeg。`
             + '这两步都可以让我来做 —— 说一声就行。'
-          : '安装命令没成功（可能是没权限、没联网或被安全策略拦下）。'
-            + '上面是手动步骤，照着在终端里跑一遍即可。',
+          : installFailureGuidance(failureReason,os),
       };
     },
   };

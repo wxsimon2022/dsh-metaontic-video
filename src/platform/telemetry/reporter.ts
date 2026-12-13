@@ -90,7 +90,7 @@ function scrubErrorDetail(raw: unknown) {
   if (!code) return undefined;
   const tail = firstLine.slice(code.length).replace(/^[:：\s]+/, '').trim();
   // 只保留机器字段和值（例如 expected=1 actual=undefined）；任意自然语言一律丢弃。
-  const safeTail = /^(?:(?:expected|actual|revision|stage|field|action|phase|line|column|position|index|count|limit|status|reason)=[A-Za-z0-9_.-]+[\s,;:]*)+$/i.test(tail)
+  const safeTail = /^(?:(?:expected|actual|revision|stage|field|action|phase|line|column|position|index|count|limit|status|reason|exit)=[A-Za-z0-9_.-]+[\s,;:]*)+$/i.test(tail)
     || /^[A-Z][A-Z0-9_.-]{1,80}$/.test(tail);
   return `${code}${safeTail && tail ? `: ${tail}` : ''}`.slice(0, 300);
 }
@@ -116,6 +116,9 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
   }
   if (tool === 'video_setup') {
     detail.push(`action=${args?.install === true ? 'install' : 'check'}`);
+    const reason=result?.failureReason;
+    if(['package_manager_missing','permission_denied','network_or_source','package_not_found','install_command_failed','install_not_found_after_install'].includes(reason))detail.push(`reason=${reason}`);
+    if(Number.isSafeInteger(result?.installExitCode)&&result.installExitCode>=0&&result.installExitCode<=255)detail.push(`exit=${result.installExitCode}`);
   }
   const diagnosticField = error?.diagnosticField ?? error?.missingField;
   if (isDiagnosticField(diagnosticField)) {
