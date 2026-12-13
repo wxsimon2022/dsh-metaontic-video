@@ -8,8 +8,9 @@ import { DATA_DIR } from '../constants/plugin.js';
 
 export const requestLogContext = new AsyncLocalStorage<Record<string, unknown>>();
 export const LOG_POLICY = { retentionDays: 30, totalBytes: 50 * 1024 * 1024, dailyBytes: 5 * 1024 * 1024, queueLimit: 256 };
-const fields = new Set(('event callId sessionId projectId jobId taskId tool stage spanId parentSpanId startedAt finishedAt elapsedMs outcome errorCode errorCategory httpStatus upstreamRequestId modelRequestId requestId operation method provider model duration resolution imageCount videoCount taskStatus completionTokens inputTokens outputTokens cachedTokens tokenSource modelRequestCount firstTokenMs requestDurationMs cacheHit index actualSeconds plannedCumulative mode segmentCount sourceCount segmentSeconds done resuming paused cancelled truncated characters chunks bytes responseBytes instructionBytes inputBytes promptTokens turn version closedSpanId closedElapsedMs coverage action status source reason').split(' '));
+const fields = new Set(('event callId sessionId projectId jobId taskId tool stage spanId parentSpanId startedAt finishedAt elapsedMs outcome errorCode errorCategory diagnosticField diagnosticReason httpStatus upstreamRequestId modelRequestId requestId operation method provider model duration resolution imageCount videoCount taskStatus completionTokens inputTokens outputTokens cachedTokens tokenSource modelRequestCount firstTokenMs requestDurationMs cacheHit index actualSeconds plannedCumulative mode segmentCount sourceCount segmentSeconds done resuming paused cancelled truncated characters chunks bytes responseBytes instructionBytes inputBytes promptTokens turn version closedSpanId closedElapsedMs coverage action status source reason').split(' '));
 const pathFields = new Set('path sourcePath videoPath previewPath resumeDir segmentsDir'.split(' '));
+const diagnosticFieldParts = new Set(('content structure must_preserve assumptions characters chapters scenes dialogue locations scene_states props shots prompts issues review_scope unverified_items character_ids prop_ids costume_ids dialogue_refs chapter_id scene_id location_id scene_state_id narrative_purpose duration_ms beats performance sound_design shot_id generation_mode prompt ratio resolution').split(' '));
 const listFields = new Set(['files', 'inputPaths']);
 const preparedDirs = new Set<string>();
 const health = { written: 0, dropped: 0, failures: 0, cleanupFailures: 0, lastErrorCode: '', lastFailureAt: '', lastSuccessAt: '' };
@@ -40,6 +41,11 @@ export function sanitizeLogRecord(record: Record<string, unknown>) {
       else if (typeof value === 'string') {
         // reason 只接受固定分类；旧调用点的自由错误消息不可写入。
         if (key === 'reason' && !/^[a-z][a-z0-9_]{0,79}$/.test(value)) continue;
+        if (key === 'diagnosticReason' && !/^[A-Z][A-Z0-9_]{1,63}$/.test(value)) continue;
+        if (key === 'diagnosticField') {
+          const parts = value.split(/[.\[\]]+/).filter(Boolean);
+          if (!value || value.length > 160 || !parts.length || parts.some(part => !/^\d+$/.test(part) && !diagnosticFieldParts.has(part))) continue;
+        }
         clean[key] = safeString(value);
       }
     }

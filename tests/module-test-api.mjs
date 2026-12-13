@@ -38,6 +38,8 @@ export * from './src/businesses/video-generation/workflow/storyboard-image.ts';
 export * from './src/businesses/video-generation/workflow/script-capture.ts';
 export * from './src/businesses/video-generation/workflow/script-questions.ts';
 export * from './src/shared/utils/file-lock.ts';
+export {withFilmDiagnostics} from './src/businesses/film-production/validation/budget.validator.ts';
+export {sanitizeLogRecord} from './src/shared/utils/logging.ts';
 export {withResumeLock,readPauseFile,saveProgress} from './src/businesses/video-generation/workflow/resume.ts';
 export {productionFingerprint,matchesProductionApproval,normalizeProductionSpec} from './src/businesses/video-generation/workflow/project.ts';
 export {createStoryboardReviewGuard} from './src/businesses/video-generation/workflow/storyboard-review.ts';
