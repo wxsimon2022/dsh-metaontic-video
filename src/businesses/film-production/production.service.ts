@@ -40,6 +40,32 @@ import { STAGES, commitArtifact } from './artifacts/artifact.service.js';
 import { FILM_WORKFLOW_GUIDANCE, ORCHESTRATION_GUIDANCE, INTENT_GUIDANCE, PRODUCTION_STRATEGY_GUIDANCE } from './prompts/guidance.js';
 import type { BusinessModule } from '../../app/bootstrap.js';
 const locks = new Set<string>();
+const SUBMISSION_DIAGNOSTIC_FIELDS = new Set([
+  'content', 'structure', 'must_preserve', 'assumptions', 'characters', 'chapters', 'scenes', 'dialogue',
+  'locations', 'scene_states', 'props', 'shots', 'prompts', 'issues', 'review_scope', 'unverified_items',
+  'character_ids', 'prop_ids', 'costume_ids', 'dialogue_refs', 'chapter_id', 'scene_id', 'location_id',
+  'scene_state_id', 'narrative_purpose', 'duration_ms', 'beats', 'performance', 'sound_design', 'shot_id',
+  'generation_mode', 'prompt',
+]);
+const SUBMISSION_DIAGNOSTIC_REASONS = new Set([
+  'SCRIPT_SCENE_REF_MISMATCH', 'BEAT_DIALOGUE_COVERAGE', 'SHOT_SCENE_STATE_MISMATCH', 'SHOT_LOCATION_MISMATCH',
+  'SHOT_CHAPTER_MISMATCH', 'COSTUME_CHARACTER_MISMATCH', 'PROMPT_SHOT_MISMATCH', 'INVALID_SHOT_PERFORMANCE',
+  'PERFORMANCE_COSTUME_CHANGE_REQUIRED', 'PERFORMANCE_ACTOR_DISCONTINUITY', 'PERFORMANCE_PROP_DISCONTINUITY',
+  'SHOT_DURATION_MISMATCH', 'MISSING_REF', 'PROMPT_COVERAGE', 'INVALID_DIALOGUE_REF', 'INVALID_SCENE_BUDGET',
+  'INVALID_SCRIPT_SCENES', 'INVALID_CREATIVE_STRUCTURE', 'REVIEW_BLOCKED', 'AUDIO_LOCKED_MODE_CONFLICT',
+]);
+function submissionDiagnosticField(issues:any[]) {
+  const fields=[...new Set(issues.flatMap(issue=>String(issue?.path||'').match(/[A-Za-z_][A-Za-z0-9_]*/g)||[])
+    .filter(field=>SUBMISSION_DIAGNOSTIC_FIELDS.has(field)))].slice(0,4);
+  return fields.length?fields.join('.'):undefined;
+}
+function submissionDiagnosticReason(issues:any[]) {
+  for(const issue of issues) {
+    const reason=/^([A-Z][A-Z0-9_]{1,63})/.exec(String(issue?.message||''))?.[1];
+    if(reason&&SUBMISSION_DIAGNOSTIC_REASONS.has(reason))return reason;
+  }
+  return undefined;
+}
 export const filmDirectorBusiness: BusinessModule = {
   id: 'film-director',
   prompt: (_config, scope) => FILM_WORKFLOW_GUIDANCE + INTENT_GUIDANCE + (scope === 'creation' ? '' : ORCHESTRATION_GUIDANCE + PRODUCTION_STRATEGY_GUIDANCE)
@@ -266,7 +292,10 @@ export const filmDirectorBusiness: BusinessModule = {
             try {state=commitArtifact(state,args.stage,args.payload,args.expectedRevision);}
             catch(error) {
               const check=checkSubmission(state,args.stage,args.artifact ?? args.content);
-              if(!check.valid)throw Error(`${check.error_code}: ${check.issues.map(i=>`${i.path}：${i.message}`).join('；')}`);
+              if(!check.valid)throw Object.assign(
+                Error(`${check.error_code}: ${check.issues.map(i=>`${i.path}：${i.message}`).join('；')}`),
+                {code:check.error_code,diagnosticField:submissionDiagnosticField(check.issues),diagnosticReason:submissionDiagnosticReason(check.issues)},
+              );
               throw error;
             }
           }

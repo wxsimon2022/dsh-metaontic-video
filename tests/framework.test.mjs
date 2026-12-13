@@ -77,26 +77,26 @@ test('image creator routes video requests without probing tools and receives a p
   const imageAgent = api.agents.find(item => item.id === 'image-creator');
   assert.ok(imageAgent);
   const imagePrompt = imageAgent.prompt();
-  assert.equal((imagePrompt.match(/## 视觉设计/g) || []).length, 1);
-  assert.match(imagePrompt, /先确定这张图要表达什么/);
-  assert.match(imagePrompt, /不要求用户先选择“完善方案\/直接出图”/);
-  assert.match(imagePrompt, /主体不必居中/);
-  assert.match(imagePrompt, /画幅改变时重新组织布局/);
-  assert.match(imagePrompt, /Logo、扁平插画等.*不强加摄影透视/);
-  assert.match(imagePrompt, /不默认人物年轻漂亮、清晨\/黄昏、居中、三分法、浅景深、85mm/);
-  assert.match(imagePrompt, /只改用户指定部分/);
+  assert.equal((imagePrompt.match(/## 07\. 二维画布空间设计/g) || []).length, 1);
+  assert.match(imagePrompt, /首先确定图片需要表达什么/);
+  assert.match(imagePrompt, /不要求用户先确认完整的视觉设计方案/);
+  assert.match(imagePrompt, /偏置布局/);
+  assert.match(imagePrompt, /画幅改变时，应重新设计必要的空间布局/);
+  assert.match(imagePrompt, /对于Logo、扁平插画、平面海报和抽象艺术，根据媒介特征决定是否表现三维空间/);
+  assert.match(imagePrompt, /年轻漂亮的人物[\s\S]*清晨或黄昏场景[\s\S]*居中或三分法构图/);
+  assert.match(imagePrompt, /只修改用户指定的部分/);
   assert.match(imagePrompt, /create_character/);
-  assert.match(imagePrompt, /Preserve，列出用户要求与需要保持的重要特征；Change，明确用户要求改变的对象和范围；Reconcile/);
-  assert.match(imagePrompt, /模型编辑能力不能保证人物身份、文字或Logo逐像素一致/);
-  assert.match(imagePrompt, /视频首帧关注明确的初始状态、运动方向留白和可延展空间/);
-  assert.match(imagePrompt, /用途和抽象偏好已转成合适的视觉选择/);
+  assert.match(imagePrompt, /图片编辑遵循 Preserve、Change、Reconcile 三步原则/);
+  assert.match(imagePrompt, /模型编辑不能保证人物身份、文字、Logo或未修改区域逐像素一致/);
+  assert.match(imagePrompt, /图片封面[\s\S]*重点关注缩略图识别/);
+  assert.match(imagePrompt, /用户提出的自然、高级、简洁、真实、电影感、科技感、故事感等要求，应转换为具体可见的视觉设计/);
   assert.doesNotMatch(imagePrompt, /### 创意提示词示例|固定提示词模板/);
   assert.match(imagePrompt, /不提供在线原图入口/);
-  assert.match(imagePrompt, /不要探测或调用视频工具/);
-  assert.match(imagePrompt, /只有用户明确接受静态图片替代时/);
-  assert.match(imagePrompt, /只读调用 \*\*list_history\*\*/);
+  assert.match(imagePrompt, /本助手仅负责静态图片相关任务/);
+  assert.match(imagePrompt, /不调用无关业务工具，不探测无关业务能力/);
+  assert.match(imagePrompt, /可以只读调用 list_history/);
   assert.match(imagePrompt, /sourceTaskId/);
-  assert.match(imagePrompt, /不把「创意视频设计师」推荐为成片生成入口/);
+  assert.match(imagePrompt, /用户进一步明确要求按照描述生成图片时，才进入实际图片生成流程/);
 
   const h = host('image-creator');
   const dispose = api.createPluginRuntime({
@@ -105,7 +105,7 @@ test('image creator routes video requests without probing tools and receives a p
   })(h.ctx, {});
   try {
     assert.match(h.text(), /二维画布/);
-    assert.match(h.text(), /输出前在内部确认/);
+    assert.match(h.text(), /输出图片描述或提交图片工具之前，进行内部质量检查/);
     const gate = h.events.get('tools/pre-execute');
     const denied = await gate({ ...exec, name: 'video_generate' }, () => ({ kind: 'allow' }));
     assert.equal(denied.kind, 'deny');
@@ -118,23 +118,23 @@ test('image creator routes video requests without probing tools and receives a p
 test('image prompt contract covers the requested visual creation regression scenarios', () => {
   const prompt = api.agents.find(item => item.id === 'image-creator')?.prompt() || '';
   const cases = [
-    ['运动人像：公园跑步', /运动关注姿态瞬间、方向和速度线索/],
-    ['乡土纪实：民勤放羊老人', /人像\/纪实关注自然状态、身份特征和人物环境关系/],
-    ['雪景风光：喀纳斯', /风景\/建筑关注尺度、地貌、天气、层次与引导线/],
-    ['商品摄影：护肤品', /商品\/广告关注真实结构、包装、标识、卖点、材质和商业信息布局/],
-    ['地方商品海报：民勤蜜瓜', /海报关注主视觉、文字准确性、信息层级和阅读顺序/],
-    ['极简科技 Logo', /Logo 关注几何关系、正负形、识别度与缩放简洁性/],
-    ['儿童绘本插画', /儿童插画、传统绘画和概念艺术关注媒介特征及造型语言/],
+    ['运动人像：公园跑步', /运动摄影[\s\S]*动作瞬间、身体结构、运动方向、环境互动和视觉张力/],
+    ['乡土纪实：民勤放羊老人', /生活纪实[\s\S]*真实生活状态、地域环境、人物关系、自然光线/],
+    ['雪景风光：喀纳斯', /风景摄影[\s\S]*自然地貌、天气、空间尺度、光影层次/],
+    ['商品摄影：护肤品', /商品摄影[\s\S]*商品真实结构、展示角度、材质、包装/],
+    ['地方商品海报：民勤蜜瓜', /商业海报[\s\S]*主视觉、信息层级、文字准确性、版式结构/],
+    ['极简科技 Logo', /品牌Logo[\s\S]*几何结构、图形概念、正负形、识别度/],
+    ['儿童绘本插画', /儿童插画[\s\S]*清晰造型、适合主题的色彩/],
     ['中国传统水墨', /传统绘画/],
-    ['电影剧照', /电影剧照关注人物关系、场景信息和情绪/],
-    ['全身角色参考图', /角色参考图关注全身或指定构图下的清晰辨识/],
-    ['视频生成首帧', /视频首帧关注明确的初始状态、运动方向留白和可延展空间/],
-    ['16:9、9:16、1:1 画幅适配', /画幅改变时重新组织布局，不简单裁切同一构图/],
-    ['保持人物，仅改背景', /人物尽量保留身份与未指定外观/],
-    ['保持商品，改光线构图', /商品尽量保留结构、包装和标识/],
-    ['固定构图与指定光影', /用户明确指定的内容是必须遵守的约束/],
-    ['简洁提示词', /简单任务保持简洁，复杂任务再展开/],
-    ['approval shows a brief request summary, not the full image prompt', /approvalSummary.*最多60字.*完整视觉提示词只放在 prompt 中提交图片模型/],
+    ['电影剧照', /创作类型与用途自适应[\s\S]*人物关系/],
+    ['全身角色参考图', /人物角色参考图[\s\S]*人物辨识特征、人体比例/],
+    ['视频生成首帧素材的边界', /图片创作助手[\s\S]*静态图片相关任务/],
+    ['16:9、9:16、1:1 画幅适配', /横屏重点考虑横向空间[\s\S]*竖屏重点考虑纵向层级[\s\S]*方图重点考虑视觉集中/],
+    ['保持人物，仅改背景', /人物编辑尽量保留身份特征和未指定外观/],
+    ['保持商品，改光线构图', /商品编辑尽量保留真实结构、包装和品牌标识/],
+    ['固定构图与指定光影', /用户明确指定的主体、身份、数量、颜色、文字、风格、画幅、构图/],
+    ['简洁提示词', /简单任务保持简洁，复杂任务提供足够的视觉信息/],
+    ['approval shows a brief request summary, not the full image prompt', /approvalSummary 必须使用简短中文概括用户主体、用途和核心要求，最多60字[\s\S]*不得将完整视觉提示词复制到 approvalSummary/],
     ['image tool calls separate read, query, create and edit intents', /一次工具调用只执行一个明确意图/],
   ];
   for (const [name, contract] of cases) assert.ok(contract.test(prompt), name);
@@ -142,24 +142,24 @@ test('image prompt contract covers the requested visual creation regression scen
 test('image intent and clarification contract covers Phase 3 conversation scenarios', () => {
   const prompt = api.agents.find(item => item.id === 'image-creator')?.prompt() || '';
   const cases = [
-    ['minimal rural elder idea is actionable', /主题简单也足以开始，不索要专业参数/],
-    ['minimal technology logo idea is actionable', /具体图片成品（如“设计一个科技 Logo”/],
-    ['abstract preference becomes visible design choices', /将抽象偏好转成与当前画面相符的可见选择/],
-    ['sports moment is designed without a template', /运动关注姿态瞬间、方向和速度线索/],
-    ['video request does not become a still image request', /用图片制作\/续做成片.*按视频任务处理并引导到「视频创作助手」/],
-    ['video cover purpose is understood', /视频封面重视缩略图主体与标题留白/],
-    ['background edit preserves person identity', /人物尽量保留身份与未指定外观/],
-    ['two references are not falsely passed as one image payload', /不能把多张图同时传给生成模型/],
-    ['prompt optimization is not image generation', /用户要求润色、增强、重组、精简图片描述时，只返回优化后的描述，不调用生图工具/],
-    ['image analysis is not generation or editing', /只分析模型当前确实可见的图，不生成或编辑图片/],
-    ['user can delegate creative choices', /“不要问我直接设计”时遵守并自主决定剩余事项/],
-    ['minimal composition request is preserved', /用户明确指定的内容是必须遵守的约束/],
-    ['9:16 continuation uses conversation context', /“这个、刚才那张、人物别变、换背景、恢复上一版”/],
-    ['missing factual price is clarified, not invented', /必须出现的品牌名称\/真实价格缺失/],
-    ['conflicting hard requirements are clarified', /明确要求彼此冲突/],
-    ['edit without any available base image is clarified', /修改没有可用底图/],
-    ['history versions are explicitly selectable', /sourceTaskId 精确选底图/],
-    ['history lookup is read-only and does not infer the latest as target', /不把最近结果无条件当作编辑对象/],
+    ['minimal rural elder idea is actionable', /不因为创意简单而要求用户补充非必要信息/],
+    ['minimal technology logo idea is actionable', /设计一个科技品牌Logo/],
+    ['abstract preference becomes visible design choices', /抽象审美要求转化为具体可见的设计/],
+    ['sports moment is designed without a template', /运动摄影[\s\S]*动作瞬间、身体结构、运动方向/],
+    ['video requests stay outside the static-image scope', /本助手仅负责静态图片相关任务/],
+    ['cover purpose is understood', /图片封面[\s\S]*重点关注缩略图识别/],
+    ['background edit preserves person identity', /人物编辑尽量保留身份特征和未指定外观/],
+    ['two references are not falsely passed as one image payload', /当前工具不能将多张图片同时传给生成模型/],
+    ['prompt optimization is not image generation', /用户仅要求编写、润色、增强、精简、翻译或重新组织图片描述时[\s\S]*不调用图片生成工具/],
+    ['image analysis is not generation or editing', /只依据当前模型实际可见的图片进行分析[\s\S]*不自动生成或编辑图片/],
+    ['user can delegate creative choices', /用户要求“不要问我，直接设计”时，自主完成专业视觉设计/],
+    ['explicit requirements are preserved', /第一层：强制要求/],
+    ['9:16 continuation uses conversation context', /结合当前会话上下文理解[\s\S]*这个。[\s\S]*刚才那张/],
+    ['missing factual price is clarified, not invented', /必须出现的真实品牌名称、价格或商业文案缺失/],
+    ['conflicting hard requirements are clarified', /明确要求之间存在无法解决的冲突/],
+    ['edit without any available base image is clarified', /用户要求修改图片，但没有可用底图/],
+    ['history versions are explicitly selectable', /使用有效的 sourceTaskId 精确选择底图/],
+    ['history lookup does not substitute the latest result', /不使用最新图片替代指定历史版本/],
   ];
   for (const [name, contract] of cases) assert.ok(contract.test(prompt), name);
 });

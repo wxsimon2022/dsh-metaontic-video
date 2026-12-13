@@ -21,6 +21,9 @@ export function assertCompiledProduction(project:any,source:any,spec:any,actualM
  if(!expected||expected.videoProjectId!==project.id||expected.source_revision!==source.revision||!project.filmSource.plan_digest||productionDigest(expected.specification)!==project.filmSource.plan_digest)throw Error('COMPILED_PLAN_REQUIRED:请重新编译专业制作方案。');
  if(productionDigest(spec)!==project.filmSource.plan_digest) {
   const fields=KEYS.filter(key=>JSON.stringify(fieldValue(spec,key))!==JSON.stringify(fieldValue(expected.specification,key)));
-  throw Error(`COMPILED_PLAN_MISMATCH: 与编译方案不同的字段为 ${fields.join('、')}。原方案可用 useCompiledPlan 审核，确需修改时回到专业项目修订并重审。`);
+  throw Object.assign(
+   Error(`COMPILED_PLAN_MISMATCH: 与编译方案不同的字段为 ${fields.join('、')}。原方案可用 useCompiledPlan 审核，确需修改时回到专业项目修订并重审。`),
+   {code:'COMPILED_PLAN_MISMATCH',diagnosticFields:fields},
+  );
  }
 }

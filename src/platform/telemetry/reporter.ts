@@ -90,14 +90,20 @@ function scrubErrorDetail(raw: unknown) {
   if (!code) return undefined;
   const tail = firstLine.slice(code.length).replace(/^[:：\s]+/, '').trim();
   // 只保留机器字段和值（例如 expected=1 actual=undefined）；任意自然语言一律丢弃。
-  const safeTail = /^(?:(?:expected|actual|revision|stage|field|action|phase|line|column|position|index|count|limit|status)=[A-Za-z0-9_.-]+[\s,;:]*)+$/i.test(tail)
+  const safeTail = /^(?:(?:expected|actual|revision|stage|field|action|phase|line|column|position|index|count|limit|status|reason)=[A-Za-z0-9_.-]+[\s,;:]*)+$/i.test(tail)
     || /^[A-Z][A-Z0-9_.-]{1,80}$/.test(tail);
   return `${code}${safeTail && tail ? `: ${tail}` : ''}`.slice(0, 300);
 }
 
 const PROJECT_FAILURE_ACTIONS = new Set(['prepare', 'storyboard', 'review', 'review_segment', 'status']);
 const ARTIFACT_FAILURE_REASONS = ['COSTUME_CHARACTER_MISMATCH', 'AUDIO_LOCKED_MODE_CONFLICT'] as const;
-const DIAGNOSTIC_FIELDS = new Set(['scriptPath', 'planning', 'script', 'captureScript', 'materialPart', 'projectId', 'unsupported_parameter', 'textApiKey']);
+const DIAGNOSTIC_FIELDS = new Set(['scriptPath', 'planning', 'script', 'captureScript', 'materialPart', 'projectId', 'unsupported_parameter', 'textApiKey',
+  'content', 'structure', 'must_preserve', 'assumptions', 'characters', 'chapters', 'scenes', 'dialogue', 'locations', 'scene_states', 'props',
+  'shots', 'prompts', 'issues', 'review_scope', 'unverified_items', 'character_ids', 'prop_ids', 'costume_ids', 'dialogue_refs', 'chapter_id',
+  'scene_id', 'location_id', 'scene_state_id', 'narrative_purpose', 'duration_ms', 'beats', 'performance', 'sound_design', 'shot_id',
+  'generation_mode', 'prompt', 'segmentPrompts', 'ratio', 'resolution', 'productionStrategy', 'shotDurations', 'mode', 'transitionDescription']);
+const isDiagnosticField = (value:unknown):value is string => typeof value==='string'&&value.length<=120
+  &&value.split('.').length<=4&&value.split('.').every(field=>DIAGNOSTIC_FIELDS.has(field));
 
 /** Pick only bounded counters, HTTP status and known contract codes. */
 function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
@@ -112,10 +118,15 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
     detail.push(`action=${args?.install === true ? 'install' : 'check'}`);
   }
   const diagnosticField = error?.diagnosticField ?? error?.missingField;
-  if (typeof diagnosticField === 'string' && DIAGNOSTIC_FIELDS.has(diagnosticField)) {
+  if (isDiagnosticField(diagnosticField)) {
     detail.push(`field=${diagnosticField}`);
   } else if (errorCode === 'REVIEW_SPEC_FIELDS_INVALID') {
     detail.push('field=unsupported_parameter');
+  }
+  if(errorCode==='ARTIFACT_VALIDATION_FAILED'&&/^[A-Z][A-Z0-9_]{1,63}$/.test(error?.diagnosticReason||''))detail.push(`reason=${error.diagnosticReason}`);
+  if (errorCode === 'COMPILED_PLAN_MISMATCH' && Array.isArray(error?.diagnosticFields)) {
+    const fields=[...new Set(error.diagnosticFields.filter(field=>DIAGNOSTIC_FIELDS.has(field)))].slice(0,4);
+    if(fields.length)detail.push(`field=${fields.join('.')}`);
   }
   if (errorCode === 'STORYBOARD_PLAN_INVALID') {
     for (const [field, count] of [['expected', error.expectedRows], ['actual', error.actualRows]] as const) {
@@ -128,7 +139,7 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
   }
   if (errorCode === 'ARTIFACT_VALIDATION_FAILED') {
     const reason = ARTIFACT_FAILURE_REASONS.find(code => new RegExp(`^ARTIFACT_VALIDATION_FAILED:\\s*shots[：:]\\s*${code}(?=[：:]|$)`).test(String(error.message || '')));
-    if (reason) detail.push(`field=${reason}`);
+    if (reason&&!error?.diagnosticReason&&!isDiagnosticField(diagnosticField)) detail.push(`field=${reason}`);
   }
   if (errorCode === 'provider_auth') {
     const status = error?.status ?? /服务鉴权未通过（(401|403)）/.exec(String(result?.error || ''))?.[1];

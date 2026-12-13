@@ -15,6 +15,7 @@ export * from './src/platform/migration/bundle-identity.ts';
 export * from './src/businesses/video-generation/providers/text.ts';
 export * from './src/agents/skills/commercial-product.ts';
 export * from './src/businesses/video-generation/providers/seedance-prompt.ts';
+export {assertCompiledProduction,productionDigest} from './src/businesses/film-production/production.binding.ts';
 export * from './src/businesses/film-production/profiles/index.ts';
 export {normalizeReviewScores,normalizeReviewIssueReferences} from './src/businesses/film-production/reviews/independent-review.ts';
 export {projectTool} from './src/businesses/video-generation/tools/video-project.ts';

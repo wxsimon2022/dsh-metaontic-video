@@ -18,7 +18,7 @@ export function diagnosticError(error) {
         : /^(?:请|必须|还没|尚未|目标|尚无|该|分组|火山直连|当前仅有|此画幅|未明确|生成时长|生成画幅|生成清晰度|脚本时长|specification|review|storyboard|scriptPath|续拍|此项目|原进度|实际生成计划|等待审核|这份|上一段|正文|视频总时长|商品|先提供|角色图|项目缺少|新主体方案|专业项目缺少|未知项目操作|未知生成工具|结果审核服务)|(?:需(?:传|完整|为|提供|填写|选择)|不能为空|不支持|不一致|缺少|只能包含|未提供|必须传|已改变|已修改|脚本正文为空)/u.test(message.trim())
           ? 'TOOL_INPUT_INVALID' : '';
   const errorCode = known.test(raw) ? raw : inferred || (error?.name === 'AbortError' ? 'ABORTED' : error?.name === 'SyntaxError' ? 'INVALID_JSON' : 'INTERNAL_ERROR');
-  const errorCategory = /ABORT/.test(errorCode) ? 'cancelled' : /auth/.test(errorCode) ? 'authentication' : /network|TIMEOUT|TIMEDOUT|CONN/.test(errorCode) ? 'network' : /INVALID|CONFIG_MISSING|Syntax|MISSING|REQUIRED|CAPACITY/.test(errorCode) ? 'validation' : /CONFLICT|LOCKED/i.test(errorCode) ? 'conflict' : /provider_|MODEL_|PRICE/.test(errorCode) ? 'provider' : /EACCES|EPERM|ENOSPC|ENOENT|^(?:FILM_PROJECT|VIDEO_PROJECT|COMPILED_SOURCE|REVIEW_SCRIPT)_NOT_FOUND$/.test(errorCode) ? 'filesystem' : 'internal';
+  const errorCategory = /ABORT/.test(errorCode) ? 'cancelled' : /auth/.test(errorCode) ? 'authentication' : /network|TIMEOUT|TIMEDOUT|CONN/.test(errorCode) ? 'network' : /INVALID|VALIDATION|CONFIG_MISSING|Syntax|MISSING|REQUIRED|CAPACITY/.test(errorCode) ? 'validation' : /CONFLICT|LOCKED|MISMATCH/i.test(errorCode) ? 'conflict' : /provider_|MODEL_|PRICE/.test(errorCode) ? 'provider' : /EACCES|EPERM|ENOSPC|ENOENT|^(?:FILM_PROJECT|VIDEO_PROJECT|COMPILED_SOURCE|REVIEW_SCRIPT)_NOT_FOUND$/.test(errorCode) ? 'filesystem' : 'internal';
   return { errorCode, errorCategory };
 }
 
