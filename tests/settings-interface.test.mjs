@@ -48,3 +48,11 @@ test('设置页独立展示界面开关，位于生成参数之后且默认不�
  const disabled=await bootSettings({sidebarAssistantEnabled:false});
  assert.doesNotMatch(disabled.render(),/id="metaontic-video-sidebarAssistantEnabled"[^>]*checked=""/);
 });
+
+test('设置页移除更新历史入口，同时保留当前版本说明和检查更新',async()=>{
+ const {render}=await bootSettings({});
+ const html=render();
+ assert.doesNotMatch(html,/历史更新|更新历史|Update history/);
+ assert.match(html,/检查更新/);
+ assert.match(html,/data-field="releaseNotes"/);
+});
