@@ -71,6 +71,47 @@ test('Windows ffmpeg install errors distinguish safe causes and render actionabl
   assert.match(text, /where\.exe ffmpeg/);
 });
 
+test('ffmpeg discovery covers Windows package managers and custom Windows directory roots', () => {
+  const paths = api.commonFfmpegPaths('win32', {
+    LOCALAPPDATA: 'C:\\Users\\测试 用户\\AppData\\Local',
+    ProgramFiles: 'C:\\Program Files',
+    'ProgramFiles(x86)': 'C:\\Program Files (x86)',
+    ProgramData: 'D:\\Shared Data',
+    USERPROFILE: 'C:\\Users\\测试 用户',
+    SCOOP: 'D:\\Apps\\scoop',
+    SystemDrive: 'E:',
+  });
+  assert.ok(paths.includes('C:\\Users\\测试 用户\\AppData\\Local\\Microsoft\\WinGet\\Links\\ffmpeg.exe'));
+  assert.ok(paths.includes('C:\\Program Files\\WinGet\\Links\\ffmpeg.exe'));
+  assert.ok(paths.includes('D:\\Shared Data\\chocolatey\\bin\\ffmpeg.exe'));
+  assert.ok(paths.includes('D:\\Apps\\scoop\\apps\\ffmpeg\\current\\bin\\ffmpeg.exe'));
+  assert.ok(paths.includes('E:\\ffmpeg\\bin\\ffmpeg.exe'));
+  assert.ok(paths.includes('C:\\Program Files (x86)\\FFmpeg\\bin\\ffmpeg.exe'));
+});
+
+test('ffmpeg discovery covers macOS Intel and Apple Silicon plus common Linux package paths', () => {
+  assert.deepEqual(api.commonFfmpegPaths('darwin'), ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg']);
+  assert.deepEqual(api.commonFfmpegPaths('linux'), ['/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/snap/bin/ffmpeg']);
+  assert.equal(api.ffmpegInstallOptions('darwin').os, 'macOS');
+  assert.equal(api.ffmpegInstallOptions('win32').os, 'Windows');
+  assert.equal(api.ffmpegInstallOptions('linux').os, 'Linux');
+});
+
+test('ffmpeg manual installation guidance covers common desktop architectures and custom paths', () => {
+  const windows = api.manualInstallSteps('Windows', [
+    { label: 'Windows（winget）', command: 'winget install --id Gyan.FFmpeg -e' },
+    { label: 'Windows（Chocolatey）', command: 'choco install ffmpeg' },
+  ]).join('\n');
+  const macos = api.manualInstallSteps('macOS', [
+    { label: 'macOS（Homebrew）', command: 'brew install ffmpeg' },
+  ]).join('\n');
+  assert.match(windows, /Windows 10\/11 x64 与 ARM64/);
+  assert.match(windows, /Scoop/);
+  assert.match(windows, /ffmpeg\.exe 完整路径/);
+  assert.match(macos, /Intel 与 Apple 芯片/);
+  assert.match(macos, /brew install ffmpeg/);
+});
+
 test('ffmpeg service diagnostics expose only classified cause and exit code, never command output', async () => {
   const rows = [];
   const wrapped = api.withUsageAnalytics({ name: 'video_setup', execute: async () => ({

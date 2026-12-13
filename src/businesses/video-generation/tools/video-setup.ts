@@ -21,13 +21,18 @@ function installFailureGuidance(reason:string, os:string) {
     default: return '安装命令未成功。请按下方步骤手动安装并核对命令输出；无需重跑视频生成任务。';
   }
 }
-function manualInstallSteps(os:string, installs:any[]) {
+export function manualInstallSteps(os:string, installs:{label:string;command:string}[]) {
   if(os==='Windows')return [
-    '打开 Windows Terminal 或 PowerShell。',
+    '适用于 Windows 10/11 x64 与 ARM64：打开 Windows Terminal 或 PowerShell；winget 仅在软件源提供匹配架构时可直接安装。',
     `首选安装命令：${installs[0]?.command||''}`,
     '若提示找不到 winget：在 Microsoft Store 搜索并安装 App Installer，然后重新打开 PowerShell。',
     `备用命令（仅当已安装 Chocolatey）：${installs[1]?.command||''}`,
-    '安装后运行 ffmpeg -version 和 ffprobe -version 验证。若命令找不到，运行 where.exe ffmpeg，并把 ffmpeg.exe 完整路径填入插件设置的「ffmpeg 路径」。',
+    '也支持 Scoop 或手动安装的 FFmpeg。安装后运行 ffmpeg -version 和 ffprobe -version 验证；若命令找不到，运行 where.exe ffmpeg，或把 ffmpeg.exe 完整路径填入插件设置的「ffmpeg 路径」。',
+  ];
+  if(os==='macOS')return [
+    '适用于 Intel 与 Apple 芯片（M 系列）的 macOS；Homebrew 会安装当前系统架构对应的版本。',
+    ...installs.map(item=>`${item.label}：${item.command}`),
+    '安装后运行 ffmpeg -version 和 ffprobe -version 验证；若命令找不到，把 ffmpeg 的绝对路径填入插件设置的「ffmpeg 路径」。',
   ];
   return installs.map(item=>`${item.label}：${item.command}`);
 }
@@ -93,6 +98,7 @@ export function setupTool(config) {
         } else if (status === 'missing') {
           lines.push('本机还没有 ffmpeg：生成超过模型单次上限的视频时只能给分段，没法合并成一条。');
           lines.push(`装一下就好（${os || '当前系统'}）：${installCommand || ''}`);
+          if(Array.isArray(manualSteps) && manualSteps[0]?.startsWith('适用于'))lines.push(manualSteps[0]);
           if(os==='Windows')lines.push('Windows：在 PowerShell 运行上面的 winget 命令。若没有 winget，请先在 Microsoft Store 安装 App Installer，再重新打开 PowerShell。安装后用 ffmpeg -version 验证。');
           lines.push('用户同意的话，我可以用 video_setup（install=true）直接帮他装。');
         } else if (status === 'failed') {

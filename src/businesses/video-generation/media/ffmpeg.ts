@@ -2,6 +2,7 @@
 import { ref } from '../config.js';
 import { type RunOptions } from '../providers/types.js';
 import { spawn } from 'node:child_process';
+import path from 'node:path';
 import { abortError } from '../utils/errors.js';
 import { FFMPEG_INSTALLS } from '../../../shared/constants/plugin.js';
 
@@ -134,10 +135,30 @@ export function ffmpegInstallOptions(platform = currentPlatform()) {
   };
 }
 
-/** ffmpeg 装完常常不立刻进 PATH；这几个常见位置也找一遍，好让用户直接填进 ffmpegBinary。 */
-function commonFfmpegPaths(platform = currentPlatform()) {
+/**
+ * ffmpeg 安装后 PATH 可能尚未刷新；检查各平台常见安装目录。
+ * Windows 路径从系统环境变量构造，避免假设用户名、系统盘符或安装目录固定。
+ */
+export function commonFfmpegPaths(platform = currentPlatform(), env: NodeJS.ProcessEnv = process.env) {
   if (platform === 'darwin') return ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg'];
-  if (platform === 'win32') return [];
+  if (platform === 'win32') {
+    const candidates = new Set<string>();
+    const add = (base: string | undefined, ...parts: string[]) => {
+      if (base?.trim()) candidates.add(path.win32.join(base, ...parts));
+    };
+
+    add(env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe');
+    add(env.ProgramFiles, 'WinGet', 'Links', 'ffmpeg.exe');
+    add(env['ProgramFiles(x86)'], 'WinGet', 'Links', 'ffmpeg.exe');
+    add(env.ChocolateyInstall || env.ProgramData && path.win32.join(env.ProgramData, 'chocolatey'), 'bin', 'ffmpeg.exe');
+    add(env.SCOOP || env.USERPROFILE && path.win32.join(env.USERPROFILE, 'scoop'), 'apps', 'ffmpeg', 'current', 'bin', 'ffmpeg.exe');
+
+    // 常见的手动安装目录；仅探测，不扫描任意磁盘或目录。
+    add(env.SystemDrive || 'C:', 'ffmpeg', 'bin', 'ffmpeg.exe');
+    add(env.ProgramFiles, 'FFmpeg', 'bin', 'ffmpeg.exe');
+    add(env['ProgramFiles(x86)'], 'FFmpeg', 'bin', 'ffmpeg.exe');
+    return [...candidates];
+  }
   return ['/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/snap/bin/ffmpeg'];
 }
 
@@ -169,10 +190,16 @@ export async function findInstalledFfmpeg(signal) {
 export function ffmpegInstallHint(config) {
   const binary = resolveBinary(config, 'ffmpegBinary', 'ffmpeg');
   const { os, installs } = ffmpegInstallOptions();
+  const platformGuidance = os === 'macOS'
+    ? '适用于 Intel 与 Apple 芯片（M 系列）；Homebrew 会使用对应架构的默认安装目录。'
+    : os === 'Windows'
+      ? '适用于 Windows x64 与 ARM64；若软件源没有提供当前架构的安装包，可安装匹配架构的 FFmpeg，并在插件设置中填写 ffmpeg.exe 完整路径。'
+      : 'Linux 优先使用发行版包管理器，安装包由系统选择适配当前架构的版本。';
   const lines = [
     `本机没有找到可用的 ffmpeg（${binary}），所以「把多段合并成一条」这步暂时没做，`
       + '已生成结果以返回的分段列表为准；本地文件是否齐全请核对各段路径。',
     `装一下 ffmpeg 就能合并（你当前是 ${os}）：`,
+    platformGuidance,
     ...installs.map((item) => `  · ${item.label}：${item.command}`),
     '装好后使用原resume恢复已有任务的下载或合并，不重新提交生成任务；'
       + '如果 ffmpeg 已经装了但不在默认位置，把它的绝对路径填到插件设置里的「ffmpeg 路径」也一样管用。',
