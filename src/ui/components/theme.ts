@@ -77,12 +77,12 @@ const TOKENS = {
       .mov-av-card .mov-hint { margin-top: auto; }
       .mov-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; padding: 0; border: 0; background: transparent; font-size: 13px; color: ${TOKENS.text}; cursor: pointer; }
       .mov-switch span { order: 0; }
-      /* 隔离宿主对复选框的圆角设置，轨道两端半径为高度的一半。 */
-      .mov-switch > input[role="switch"] { appearance: none; cursor: pointer; order: 1; flex: 0 0 36px; width: 36px; height: 20px; min-height: 20px; max-height: 20px; box-sizing: border-box; padding: 2px; margin: 0; border: 0; border-radius: 10px !important; background: var(--dsw-alias-border-l3, #8884); position: relative; }
-      .mov-switch input::after { content: ''; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px; border-radius: 50%; background: var(--dsw-alias-switch-thumb, #fff); transition: transform .12s ease; }
-      .mov-switch input:checked { background: var(--dsw-alias-button-primary-fill, #18181b); }
+      /* 跟随 Harness 插件启用开关，轨道与滑块均退出宿主全局超椭圆样式。 */
+      .mov-switch input { appearance: none; cursor: pointer; order: 1; flex: 0 0 36px; width: 36px; height: 20px; min-height: 20px; max-height: 20px; box-sizing: border-box; padding: 2px; margin: 0; border: 0; border-radius: 999px; corner-shape: round; background: var(--dsw-alias-border-l3, #8884); position: relative; }
+      .mov-switch input::after { content: ''; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px; border-radius: 50%; corner-shape: round; background: var(--dsw-alias-switch-thumb, #fff); transition: transform .12s ease; }
+      .mov-switch input:checked { background: var(--dsw-alias-brand-primary, #18181b); }
       .mov-switch input:checked::after { transform: translateX(16px); background: var(--dsw-alias-label-primary-foreground, #fff); }
-      .mov-switch input:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, ${TOKENS.accent}); outline-offset: 2px; }
+      .mov-switch input:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, ${TOKENS.accent})); outline-offset: 2px; }
       @container (max-width: 480px) { .mov-av-grid { grid-template-columns: minmax(0, 1fr); } .mov-av-card + .mov-av-card { border-left: 0; border-top: 1px solid ${TOKENS.border}; padding-left: 0; padding-top: 16px; } }
       @media (prefers-reduced-motion: reduce) { .mov-switch input, .mov-switch input::after { transition: none; } }
 

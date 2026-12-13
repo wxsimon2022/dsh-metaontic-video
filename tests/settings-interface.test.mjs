@@ -65,3 +65,11 @@ test('版本区域以独立卡片呈现当前版本徽标和更新说明层级',
  assert.match(html,/\.mov-version-card \.mov-current-version/);
  assert.match(html,/\.mov-version-card \[data-field="releaseNotes"\]/);
 });
+
+test('开关轨道和滑块使用 Harness 插件启用开关的圆角与品牌色',async()=>{
+ const {render}=await bootSettings({});
+ const html=render();
+ assert.match(html,/\.mov-switch input \{[^}]*border-radius: 999px; corner-shape: round;/);
+ assert.match(html,/\.mov-switch input::after \{[^}]*border-radius: 50%; corner-shape: round;/);
+ assert.match(html,/\.mov-switch input:checked \{[^}]*--dsw-alias-brand-primary/);
+});
