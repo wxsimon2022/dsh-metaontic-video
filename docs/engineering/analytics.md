@@ -78,3 +78,9 @@ Windows/macOS 共用 `node:os`、`node:path` 与随机标识实现，状态位�
 | `CONFIG_MISSING: field=textApiKey` | 脚本生成缺少文本模型密钥配置。 | 检查插件设置中当前文本模型渠道是否已填写并保存密钥；不记录密钥内容。 |
 | `REVIEW_SPEC_FIELDS_INVALID: action=review field=unsupported_parameter` | 审核输入包含接口未公开的参数。 | 对照 video_generate/video_extend 的工具参数定义重新构造审核规格；不记录具体输入字段和值。 |
 | `TOOL_INPUT_INVALID: action=storyboard field=scriptPath` | 分镜调用没有提供可读取的 Markdown 脚本路径。 | 检查调用参数是否引用了当前项目脚本文件；不记录本机路径。 |
+
+## 插件更新故障
+
+Windows 与 macOS 使用同一套更新逻辑。宿主可能把一次更新拆成移除和安装，单凭安装事件无法判定用户执行了更新。设置页与工作台在同一客户端共享正在执行的更新，通信中断、同版冲突时只读复核安装版本，运行中的版本和构建标识均匹配才显示已生效。通信中断不自动重发。
+
+更新界面通过同源 POST `/metaontic-video/update-diagnostic` 传递固定错误码，区分来源、元信息、宿主接口、预检、移除、安装、完整性及恢复错误。通信未确认使用 `UPDATE_UNCONFIRMED` 和 `unknown`。诊断不传原始消息、路径、请求内容或凭据，同一错误码在单个插件实例内 10 秒去重。宿主安装事件与更新诊断可能描述同一操作，不能相加计算失败次数。插件卸载期间可能丢失上报。

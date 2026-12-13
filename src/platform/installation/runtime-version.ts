@@ -17,3 +17,39 @@ export function registerRuntimeVersion(ctx:any,readInstalled=async()=>JSON.parse
   }});
  });
 }
+
+const updateFailures = new Map([
+  ['UPDATE_SOURCE_UNSUPPORTED', 'validation'], ['UPDATE_HOST_UNAVAILABLE', 'missing_dependency'],
+  ['UPDATE_METADATA_UNAVAILABLE', 'validation'],
+  ['UPDATE_UNCONFIRMED', 'network'], ['UPDATE_CONFLICT', 'conflict'],
+  ['UPDATE_CHECK_FAILED', 'validation'], ['UPDATE_INTEGRITY', 'validation'],
+  ['UPDATE_REMOVE_FAILED', 'other'], ['UPDATE_INSTALL_FAILED', 'other'],
+  ['UPDATE_RESTORE_FAILED', 'other'], ['UPDATE_HOST_FAILED', 'other'],
+]);
+
+/** 只接收本机界面固定分类，不读取请求体、宿主错误文本或安装来源。 */
+export function registerUpdateDiagnostic(ctx: any, analytics: any) {
+  return ctx.inject(['webServer'], scope => {
+    if (typeof scope.webServer?.register !== 'function') return;
+    const last = new Map<string, number>();
+    return scope.webServer.register({kind: 'exact', path: '/metaontic-video/update-diagnostic', handler(req, res) {
+      const code = req.headers?.['x-mov-update'];
+      const category = updateFailures.get(code);
+      if (req.method !== 'POST' || !category || (req.headers?.['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')) {
+        res.statusCode = 400;
+        res.end();
+        return;
+      }
+      const now = Date.now();
+      if (now - (last.get(code) ?? 0) >= 10000) {
+        last.set(code, now);
+        analytics.record('outcome_finished', {
+          stage: 'update', action: 'update', errorCode: code, errorCategory: category,
+          status: code === 'UPDATE_UNCONFIRMED' ? 'unknown' : 'failed',
+        });
+      }
+      res.statusCode = 204;
+      res.end();
+    }});
+  });
+}

@@ -23,3 +23,21 @@ test('activation check bounds both fetch and response body stalls',async()=>{
   assert.equal(await api.verifyRuntimeInstallation('4.2.5',{attempts:1,timeoutMs:5,fetcher}),false);
  }
 });
+
+test('更新诊断只接收同源固定分类，丢弃请求正文并抑制重复上报',async()=>{
+ let route;
+ const events=[];
+ api.registerUpdateDiagnostic({inject:(_,fn)=>fn({webServer:{register:r=>{route=r;}}})},{record:(name,input)=>events.push({name,...input})});
+ function post(code,site='same-origin'){
+  const res={end(){}};
+  route.handler({method:'POST',headers:{'x-mov-update':code,'sec-fetch-site':site},body:'private'},res);
+  return res.statusCode;
+ }
+ assert.equal(post('raw path and token'),400);
+ assert.equal(post('UPDATE_CONFLICT','cross-site'),400);
+ assert.equal(post('UPDATE_UNCONFIRMED'),204);
+ assert.equal(post('UPDATE_UNCONFIRMED'),204);
+ assert.equal(post('UPDATE_RESTORE_FAILED'),204);
+ assert.deepEqual(events.map(e=>[e.stage,e.errorCode,e.status]),[['update','UPDATE_UNCONFIRMED','unknown'],['update','UPDATE_RESTORE_FAILED','failed']]);
+ assert.doesNotMatch(JSON.stringify(events),/private|token/);
+});

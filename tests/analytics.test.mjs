@@ -217,10 +217,14 @@ test('failed host install and update operations report safe error codes to outco
    id:reason,time:new Date().toISOString(),reason,target:'dsh-metaontic-video',phase:'settled',
    application:'failed',errorCode:'ERR_INSTALL_NETWORK',message:'private path and token',
   });
+  listeners['plugin-manager/operation']({
+   id:'native',time:new Date().toISOString(),reason:'install',target:'dsh-metaontic-video',phase:'settled',
+   application:'failed',errorCode:'operation-error',message:'private path and token',
+  });
   await tick();await r.flush();
   const events=bodies.flatMap(item=>item.body.events);
-  assert.equal(events.length,2);
-  assert.ok(events.every(event=>event.name==='outcome_finished'&&event.status==='failed'&&event.errorCode==='ERR_INSTALL_NETWORK'));
+  assert.deepEqual(events.map(event=>event.errorCode).sort(),['ERR_INSTALL_NETWORK','ERR_INSTALL_NETWORK','HOST_OPERATION_ERROR']);
+  assert.ok(events.every(event=>event.name==='outcome_finished'&&event.status==='failed'));
   assert.doesNotMatch(JSON.stringify(bodies),/private path|token/);
  }finally{r.dispose();}
 });

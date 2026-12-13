@@ -16,7 +16,7 @@ function setup(options={}) {
  const sandbox=vm.createContext({window:{localStorage:{removeItem(){}}}});
  vm.runInContext(sourceOf('ui/updates/update.service'),sandbox);
  const context={PLUGIN_PACKAGE:'dsh-metaontic-video',PLUGIN_VERSION:'4.4.0',updateLatest:'4.4.1',updateConfirm:true,availableVersions:['4.4.1'],manager:()=>({manager,tried:['native']}),isNewerVersion:(a,b)=>a.localeCompare(b,undefined,{numeric:true})>0,verifyRuntime:async()=>options.live!==false,setUpdateConfirm(){},setUpdateLatest(){},setUpdateStatus:v=>state.status=v,setUpdateMessage:v=>state.message=v,t:(key,args)=>key+(args?.message?':'+args.message:''),...options.context};
- return {state,run:()=>sandbox.createUpdateActions(context).runOnlineUpdate()};
+ return {state,run:()=>sandbox.createUpdateActions(context).runOnlineUpdate(),actions:sandbox.createUpdateActions(context)};
 }
 test('已安装npm包只调用原生updateBundle，固定包名和版本，不调用新增安装或卸载',async()=>{
  const h=setup();await h.run();assert.equal(h.state.status,'applied');assert.equal(h.state.calls.length,1);assert.equal(h.state.calls[0][0],'dsh-metaontic-video');assert.equal(h.state.calls[0][1],'4.4.1');assert.match(h.state.calls[0][2].requestId,/dsh-metaontic-video-update-/);
@@ -87,4 +87,25 @@ test('版本检测模块不得出现中国镜像以外的版本来源', async ()
  }
  const constants=readFileSync(new URL('../src/shared/constants/plugin.ts',import.meta.url),'utf8');
  assert.match(constants,/registry\.npmmirror\.com/);
+});
+
+test('同一客户端自动与手动更新并发时只向宿主提交一次',async()=>{
+ const h=setup();
+ await Promise.all([h.actions.runAutomaticUpdate('4.4.1'),h.run()]);
+ assert.equal(h.state.calls.length,1);
+ assert.equal(h.state.status,'applied');
+});
+test('通信中断和同版预检拒绝只读复核，运行状态未切换时保持待确认',async()=>{
+ for(const live of [true,false]) for(const lost of [true,false]){
+  const h=setup({live,list:n=>[{name:'dsh-metaontic-video',installed:true,source:'dsh-metaontic-video@4.4.0',version:n===1?'4.4.0':'4.4.1'}],
+   update:()=>{if(lost)throw Error('lost');return hostUpdateResult({application:'failed',error:{code:'invalid-spec'}},{step:'check'});}});
+  await h.run();
+  assert.equal(h.state.reads,2); assert.equal(h.state.calls.length,1);
+  assert.equal(h.state.status,live?'applied':'pending');
+ }
+});
+test('通信中断后仍是旧版，保留未确认状态且不重放',async()=>{
+ const h=setup({update:()=>{throw Error('lost');}});
+ await h.run();
+ assert.equal(h.state.status,'pending'); assert.equal(h.state.reads,2); assert.equal(h.state.calls.length,1);
 });

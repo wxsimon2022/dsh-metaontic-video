@@ -376,7 +376,10 @@ export function createAnalyticsReporter(config, options: any = {}) {
               : application === 'cancelled' ? 'cancelled'
               : ['applied', 'restart-required'].includes(application) && operation.changed === true ? 'succeeded' : null;
             if (status) {
-              const code = String(operation.errorCode || '');
+              const rawCode = String(operation.errorCode || '');
+              const code = ['operation-error', 'invalid-spec', 'incompatible-version', 'unsupported-platform',
+                'unexpected-package', 'already-installed', 'not-bundle', 'bundle-in-use'].includes(rawCode)
+                ? 'HOST_' + rawCode.toUpperCase().replace(/-/g, '_') : rawCode;
               const errorCategory = status !== 'failed' ? undefined
                 : /INTEGRITY|VERIFY/.test(code) ? 'validation'
                 : /NETWORK|TIMEOUT|FETCH/.test(code) ? 'network'

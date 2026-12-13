@@ -8,6 +8,19 @@ import {
   UPDATE_SPEC,
 } from '../../shared/constants/plugin.js';
 
+// 同一客户端内，设置页与工作台共享一次宿主更新及最终显示结果。
+const activeUpdates = new Map<string, { target: string; done: Promise<void>; result: Map<string, string> }>();
+
+function reportUpdateFailure(code: string) {
+    try {
+        if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
+            void window.fetch('/metaontic-video/update-diagnostic', {
+                method: 'POST', mode: 'same-origin', headers: { 'X-Mov-Update': code },
+            }).catch(() => {});
+        }
+    } catch { /* 诊断失败不能影响更新 */ }
+}
+
 const automaticUpdateAttempts = new Set();
 export function createUpdates({ h, fetchSource }: any) {
     // 仓库地址、缓存键与重试次数统一写在 src/shared/constants/plugin.ts。
@@ -188,11 +201,38 @@ async function checkForUpdate(silent = false) {
     }
 }
 
-/** 仅在用户二次确认后安装已发布标签，保留当前插件作为失败退路。 */
+/** 手动更新需二次确认，自动更新和手动更新共用同一宿主请求。 */
 async function runOnlineUpdate({ automatic = false, target: requestedTarget = '' } = {}) {
     if (!automatic && context.updateConfirm !== true) return;
     context.setUpdateConfirm(false);
     const target = requestedTarget || context.updateLatest;
+    const key = context.PLUGIN_PACKAGE;
+    const active = activeUpdates.get(key);
+    if (active) {
+        if (active.target !== target) {
+            context.setUpdateStatus('pending');
+            context.setUpdateMessage('已有其他版本正在更新，请稍后重新检查。');
+            return;
+        }
+        context.setUpdateStatus('installing');
+        await active.done;
+        for (const [setter, value] of active.result) context[setter](value);
+        return;
+    }
+    const result = new Map<string, string>();
+    const view = Object.create(context);
+    for (const setter of ['setUpdateStatus', 'setUpdateMessage', 'setUpdateLatest']) {
+        Object.defineProperty(view, setter, { value: (value: string) => {
+            result.set(setter, value);
+            context[setter](value);
+        } });
+    }
+    const done = performUpdate(view, target, automatic);
+    activeUpdates.set(key, { target, done, result });
+    try { await done; } finally { activeUpdates.delete(key); }
+}
+
+async function performUpdate(context: any, target: string, automatic: boolean) {
     if (context.PLUGIN_VERSION && context.isNewerVersion?.(target, context.PLUGIN_VERSION) !== true) {
         context.setUpdateStatus('ok');
         context.setUpdateMessage(context.t('versionLatest'));
@@ -205,6 +245,7 @@ async function runOnlineUpdate({ automatic = false, target: requestedTarget = ''
     const probe = context.manager ? context.manager() : { manager: null, tried: ['未注入'] };
     const pluginManager = probe.manager;
     if (!pluginManager || typeof pluginManager.updateBundle !== 'function') {
+        reportUpdateFailure('UPDATE_HOST_UNAVAILABLE');
         context.setUpdateStatus('failed');
         context.setUpdateMessage(context.t('versionUpdateUnavailable', { detail: probe.tried.join('，') }));
         return;
@@ -224,6 +265,7 @@ async function runOnlineUpdate({ automatic = false, target: requestedTarget = ''
         const local = /^(?:file:|[a-z]:[\\/]|[\\/]|~[\\/])/i.test(source);
         if (linked || (local && !/\.(?:tgz|tar\.gz)(?:[?#].*)?$/i.test(source))) {
             context.setUpdateStatus('failed');
+            reportUpdateFailure('UPDATE_SOURCE_UNSUPPORTED');
             context.setUpdateMessage('当前为本地目录链接安装，已停止在线更新，未执行替换。目录链接切换为成品包存在文件被清空或仍加载旧目录的风险。请先备份并保留原目录，使用成品包迁移流程；若目录已空，先恢复完整package。不要重置 API密钥或直接卸载。');
             return;
         }
@@ -231,6 +273,7 @@ async function runOnlineUpdate({ automatic = false, target: requestedTarget = ''
         installedBundle = bundle;
     } catch {
         context.setUpdateStatus('failed');
+        reportUpdateFailure('UPDATE_METADATA_UNAVAILABLE');
         context.setUpdateMessage('无法核实插件安装来源或元信息，已停止更新，未执行替换。请保留现有配置和安装目录，核对安装状态后再处理；不要重置 API密钥或先卸载。');
         return;
     }
@@ -255,34 +298,53 @@ async function runOnlineUpdate({ automatic = false, target: requestedTarget = ''
         const registrySource = source === context.PLUGIN_PACKAGE || (source.startsWith(`${context.PLUGIN_PACKAGE}@`)
             && !/[/:\\]/.test(ownSource) && !/\.git(?:#|$)/i.test(ownSource));
         if (!registrySource) {
+            reportUpdateFailure('UPDATE_SOURCE_UNSUPPORTED');
             fail(`当前安装来源尚未迁移为npm包。请使用已发布的 ${context.PLUGIN_PACKAGE}@${target} 迁移安装来源，保留现有配置，不要先卸载。`);
             return;
         }
         let response;
+        let recovered = false;
+        let lost = false;
         try {
-            // 宿主更新接口负责目标版本检查、安装及失败恢复。新增安装接口会拒绝所有已存在的包。
-            // 通信结果不明不能证明没有执行，禁止自动重放更新请求。
             response = await pluginManager.updateBundle(context.PLUGIN_PACKAGE, target, {
                 requestId: `${context.PLUGIN_PACKAGE}-update-${Date.now()}`,
             });
-        } catch {
-            fail('更新请求的通信结果未确认，请核对实际安装版本后再操作。未自动重试，配置与任务保留。');
-            return;
-        }
+        } catch { lost = true; }
         const value = response?.ok === true ? response.value : null;
         outcome = value?.result;
         const error = response?.error || outcome?.error;
-        if (error?.code === 'already-installed' || error?.code === 'plugin-manager/already-installed') {
+        const already = ['already-installed', 'plugin-manager/already-installed'].includes(error?.code);
+        // 宿主在预检时发现另一入口已装好会返回 invalid-spec。只读核实，不重放请求。
+        if (!value?.restore && (lost || already || response?.ok === false ||
+            (value?.step === 'check' && outcome?.application === 'failed'))) {
+            let current;
             try {
                 const listed = await pluginManager.listBundles();
                 const rows = Array.isArray(listed) ? listed : listed?.ok === true ? listed.value : null;
-                const current = rows?.find(row => row.name === context.PLUGIN_PACKAGE && row.installed === true);
-                if (current?.version === target && !current.error && !current.meta?.error) outcome = {application:'applied',version:target};
-                else { fail('宿主提示包已存在，但尚未确认目标版本已安装。请刷新安装状态后再操作；配置与任务保留。'); return; }
-            } catch { fail('无法核实已安装版本，请刷新安装状态后再操作；配置与任务保留。'); return; }
-        } else if (error || !outcome || outcome.application === 'failed' || value?.step !== 'install') {
+                current = rows?.find(row => row.name === context.PLUGIN_PACKAGE && row.installed === true);
+            } catch { /* 保留原始失败分类 */ }
+            if (current?.version === target && !current.error && !current.meta?.error) {
+                outcome = { application: 'applied', version: target };
+                recovered = true;
+            } else if (lost) {
+                reportUpdateFailure('UPDATE_UNCONFIRMED');
+                context.setUpdateStatus('pending');
+                context.setUpdateMessage('更新请求的通信结果未确认，尚未核实目标版本。请稍后检查安装状态，未自动重试。');
+                return;
+            } else if (already) {
+                reportUpdateFailure('UPDATE_CONFLICT');
+                fail('宿主提示包已存在，但尚未确认目标版本已安装。请刷新安装状态后再操作；配置与任务保留。');
+                return;
+            }
+        }
+        if (!recovered && (error || !outcome || outcome.application === 'failed' || value?.step !== 'install')) {
             const detail = String(error?.diagnostic || error?.message || error?.code || 'unknown');
             const restore = value?.restore;
+            reportUpdateFailure(restore?.application === 'failed' ? 'UPDATE_RESTORE_FAILED'
+                : /MISSING_TARBALL_INTEGRITY/i.test(detail) ? 'UPDATE_INTEGRITY'
+                : value?.step === 'check' ? 'UPDATE_CHECK_FAILED'
+                : value?.step === 'remove' ? 'UPDATE_REMOVE_FAILED'
+                : value?.step === 'install' ? 'UPDATE_INSTALL_FAILED' : 'UPDATE_HOST_FAILED');
             fail([
                 /MISSING_TARBALL_INTEGRITY/i.test(detail) ? context.t('versionUpdateLockfile') : '',
                 context.t('versionUpdateFailed', {message: detail}),
@@ -296,15 +358,15 @@ async function runOnlineUpdate({ automatic = false, target: requestedTarget = ''
         context.setUpdateMessage(context.t('versionUpdateCancelled'));
         return;
     }
-    if (outcome.version && outcome.version !== context.updateLatest) {
+    if (outcome.version && outcome.version !== target) {
         forgetUpdateCheck();
         context.setUpdateStatus('failed');
-        context.setUpdateMessage(`下载包版本为 ${outcome.version}，与已确认的 ${context.updateLatest} 不一致。请重新检查最新版本；配置与任务保留。`);
+        context.setUpdateMessage(`下载包版本为 ${outcome.version}，与已确认的 ${target} 不一致。请重新检查最新版本；配置与任务保留。`);
         return;
     }
     // 装好了：缓存作废，卡片不再是「有新版本」，只报更新结果
     forgetUpdateCheck();
-    const version = outcome.version || context.updateLatest;
+    const version = outcome.version || target;
     context.setUpdateLatest('');
     const applied=outcome.application==='applied' && await (context.verifyRuntime||verifyRuntimeInstallation)(version);
     context.setUpdateStatus(outcome.application === 'restart-required' ? 'restart' : applied ? 'applied' : 'pending');
