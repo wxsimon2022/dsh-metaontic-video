@@ -21,6 +21,13 @@ export function toolOutcome(tool: string, args: any, result?: any, error?: any) 
     if (!['creative', 'script', 'assets', 'shots', 'prompts', 'review'].includes(stage)) return null;
   } else if (tool === 'video_script') { stage = 'script'; action = 'create'; }
   else if (tool === 'video_project' && ['review', 'review_segment'].includes(args?.action)) { stage = 'review'; action = 'approve'; }
+  else if (tool === 'video_prepare_image') {
+    // 任务查询和历史读取不代表新的图片操作；只统计实际提交的出图、改图与真人参考图转换。
+    if (args?.taskId || !['create_image', 'create_character', 'edit_image', 'convert_reference'].includes(args?.operation)) return null;
+    stage = 'image';
+    action = args.operation === 'edit_image' ? 'edit'
+      : args.operation === 'convert_reference' ? 'convert' : 'generate';
+  }
   else if (['video_generate', 'video_extend'].includes(tool)) { stage = args?.resume ? 'resume' : 'generation'; action = args?.resume ? 'resume' : 'generate'; }
   else return null;
   let status = 'unknown';
@@ -32,6 +39,7 @@ export function toolOutcome(tool: string, args: any, result?: any, error?: any) 
     } else if (tool === 'film_project' && action === 'independent_review') {
       status = result.status === 'FINAL_DELIVERY' ? 'succeeded' : result.status === 'REVISE_REQUIRED' ? 'draft' : ['BLOCKED', 'blocked'].includes(result.status) ? 'blocked' : 'pending';
     } else if (tool === 'video_script') status = result.truncated ? 'pending' : result.script ? 'succeeded' : 'unknown';
+    else if (tool === 'video_prepare_image') status = typeof result.imageUrl === 'string' && result.imageUrl ? 'succeeded' : 'unknown';
     else if (result.deliveryError || result.ffmpegMissing) status = 'failed';
     else if (result.paused) status = 'paused';
     else if (['succeeded', 'failed', 'cancelled', 'unknown', 'timeout', 'approved', 'pending', 'draft', 'blocked', 'review_required'].includes(result.status)) status = result.status;

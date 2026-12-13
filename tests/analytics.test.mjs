@@ -160,7 +160,7 @@ test('classified tool failures generate one detailed action row instead of a dup
  assert.equal(rows[1].fields.errorDetail,'TOOL_INPUT_INVALID: action=review');
  const generic=[];const other=api.withUsageAnalytics({name:'video_prepare_image',execute:async()=>{throw failure;}},{record:(name,fields)=>generic.push({name,fields})});
  await assert.rejects(other.execute({operation:'create_image'},{}),error=>error===failure);
- assert.deepEqual(generic.map(row=>row.name),['tool_started','tool_finished']);
+ assert.deepEqual(generic.map(row=>row.name),['tool_started','outcome_finished']);
 });
 test('hot reload startup dedupes within one process and task IDs are hashed, stable and never sent',async()=>{
  const started=new Set();const bodies=[];const options={started};
@@ -316,6 +316,51 @@ test('创作阶段状态取真实结果，read/status不能当完成',()=>{
  assert.equal(api.toolOutcome('video_generate',{},null,{code:'ABORTED',message:'private'}).status,'cancelled');
  assert.equal(api.toolOutcome('film_project',{action:'approve',stage:'creative'},null,{code:'ASK_ABORTED',message:'private'}).status,'cancelled');
 });
+
+test('图片出图、改图和参考转换记录安全的阶段结果；历史读取与已提交任务查询不计新作图',()=>{
+ const cases = [
+  [{operation:'create_image',prompt:'private prompt'}, {imageUrl:'https://private.example/image.png',taskId:'private-task'}, 'generate', 'succeeded'],
+  [{operation:'create_character'}, {imageUrl:'https://private.example/character.png'}, 'generate', 'succeeded'],
+  [{operation:'edit_image',image:'/private/source.png'}, {imageUrl:'https://private.example/edited.png'}, 'edit', 'succeeded'],
+  [{operation:'convert_reference'}, {imageUrl:'https://private.example/converted.png'}, 'convert', 'succeeded'],
+ ];
+ for (const [args, result, action, status] of cases) {
+  const outcome = api.toolOutcome('video_prepare_image', args, result);
+  assert.deepEqual({stage:outcome.stage,action:outcome.action,status:outcome.status},{stage:'image',action,status});
+  assert.equal(outcome.prompt,undefined);
+  assert.equal(outcome.imageUrl,undefined);
+  assert.equal(outcome.flowKey,undefined);
+ }
+ assert.equal(api.toolOutcome('video_prepare_image',{operation:'list_history'}),null);
+ assert.equal(api.toolOutcome('video_prepare_image',{operation:'create_image',taskId:'private-task'},{imageUrl:'https://private.example/image.png'}),null);
+ assert.equal(api.toolOutcome('video_prepare_image',{operation:'create_image'},{taskId:'private-task'}).status,'unknown');
+ const failure = Object.assign(Error('private prompt /private/file.png'),{code:'provider_auth',status:403,requestPhase:'submit'});
+ const failed = api.toolOutcome('video_prepare_image',{operation:'edit_image',prompt:'private prompt'},undefined,failure);
+ assert.equal(failed.stage,'image');
+ assert.equal(failed.action,'edit');
+ assert.equal(failed.status,'failed');
+});
+
+test('图片统计通过 outcome 协议传阶段与状态，不上传提示词、图片地址或本地路径',async()=>{
+ const rows=[];
+ const wrapped=api.withUsageAnalytics({name:'video_prepare_image',execute:async()=>({taskId:'private-task',imageUrl:'https://private.example/result.png',localPath:'/private/image.png'})},{record:(name,fields)=>rows.push({name,fields})});
+ await wrapped.execute({operation:'create_image',prompt:'private prompt',image:'/private/source.png'},{callId:'private-call'});
+ const outcome=rows.find(row=>row.name==='outcome_finished');
+ assert.equal(outcome.fields.stage,'image');
+ assert.equal(outcome.fields.action,'generate');
+ assert.equal(outcome.fields.status,'succeeded');
+ assert.equal(outcome.fields.tool,'video_prepare_image');
+ assert.doesNotMatch(JSON.stringify(rows),/private|https:\/\//);
+ const failure=Object.assign(Error('private prompt /private/source.png'),{code:'provider_auth',status:403,requestPhase:'retrieve'});
+ const failing=api.withUsageAnalytics({name:'video_prepare_image',execute:async()=>{throw failure;}},{record:(name,fields)=>rows.push({name,fields})});
+ await assert.rejects(failing.execute({operation:'edit_image',prompt:'private prompt',image:'/private/source.png'},{}),error=>error===failure);
+ assert.equal(rows.at(-1).name,'outcome_finished');
+ assert.equal(rows.at(-1).fields.stage,'image');
+ assert.equal(rows.at(-1).fields.action,'edit');
+ assert.equal(rows.at(-1).fields.errorDetail,'PROVIDER_AUTH: status=403 phase=retrieve');
+ assert.doesNotMatch(JSON.stringify(rows),/private|https:\/\//);
+});
+
 test('只对存在的完整本地成片记就绪，真实宿主展示后才记交付',async()=>{
  const root=await mkdtemp(path.join(os.tmpdir(),'成片统计 '));const target=path.join(root,'final.mp4');
  const events=[];const exec={name:'video_generate',metaonticAnalytics:{record:(...args)=>events.push(args)}};
