@@ -10,9 +10,7 @@ export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url
 
 /** 宣传页里所有写死版本的地方；每条都要能被替换到，否则视为宣传页结构变了。 */
 export const PROMO_RULES = [
-  { name: 'Gitee 固定安装地址', re: /https:\/\/gitee\.com\/hackloop\/metaontic-video\/releases\/download\/(?:v\d+\.\d+\.\d+|latest)\/metaontic-video(?:-\d+\.\d+\.\d+)?\.tgz/g, to: () => 'https://gitee.com/hackloop/metaontic-video/releases/download/latest/metaontic-video.tgz' },
   { name: '结构化数据版本号', re: /("softwareVersion":\s*")\d+\.\d+\.\d+(")/g, to: (v) => `$1${v}$2` },
-  { name: '页脚版本号', re: /(MetaOnticVideo · 为 DeepSeek Harness 而作 · )v\d+\.\d+\.\d+/g, to: (v) => `$1v${v}` },
 ];
 
 /** 默认候选路径：先本机开发布局，再插件仓库同级/上级的同名服务项目。 */

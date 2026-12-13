@@ -41,6 +41,7 @@ test('设置页独立展示界面开关，位于生成参数之后且默认不�
  const {render}=await bootSettings({});
  const html=render();
  assert.ok(html.includes('显示左侧视频创作助手'));
+ assert.match(html,/\.mov-interface \.mov-grid,\s*\.mov-advanced-group\[data-group="advancedPicture"\] \.mov-grid/);
  assert.ok(html.indexOf('生成参数')<html.indexOf('界面显示'));
  assert.doesNotMatch(html,/id="metaontic-video-sidebarAssistantEnabled"[^>]*checked=""/);
  const enabled=await bootSettings({sidebarAssistantEnabled:true});

@@ -29,7 +29,6 @@ const TOKENS = {
       .mov-section { display: flex; flex-direction: column; gap: 16px; padding: 20px 0; border: 0; border-bottom: 1px solid ${TOKENS.border}; border-radius: 0; background: transparent; }
       .mov-section:first-of-type { padding-top: 0; }
       .mov-interface { border-bottom: 0; padding-bottom: 0; }
-      .mov-interface .mov-grid { grid-template-columns: minmax(0, 1fr); max-width: 560px; }
       .mov-model-card { background: ${TOKENS.cardFill}; }
       .mov-advanced { display: block; }
       .mov-advanced-toggle { cursor: pointer; font-size: 14px; font-weight: 600; color: ${TOKENS.text}; }
@@ -43,6 +42,7 @@ const TOKENS = {
       .mov-advanced-group .mov-label { min-height: 30px; display: flex; align-items: flex-end; }
       .mov-advanced-tools .mov-grid { grid-template-columns: minmax(0, 1fr); }
       .mov-advanced-tools .mov-label { min-height: 0; }
+      .mov-interface .mov-grid,
       .mov-advanced-group[data-group="advancedPicture"] .mov-grid { grid-template-columns: minmax(0, 1fr); }
 
       @container (max-width: 480px) { .mov-advanced-body .mov-grid { grid-template-columns: minmax(0, 1fr); } .mov-advanced-group .mov-label { min-height: 0; } }
@@ -77,7 +77,8 @@ const TOKENS = {
       .mov-av-card .mov-hint { margin-top: auto; }
       .mov-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; padding: 0; border: 0; background: transparent; font-size: 13px; color: ${TOKENS.text}; cursor: pointer; }
       .mov-switch span { order: 0; }
-      .mov-switch input { appearance: none; cursor: pointer; order: 1; flex: 0 0 36px; width: 36px; height: 20px; box-sizing: border-box; padding: 2px; margin: 0; border: 0; border-radius: 999px; background: var(--dsw-alias-border-l3, #8884); position: relative; }
+      /* 隔离宿主对复选框的圆角设置，轨道两端半径为高度的一半。 */
+      .mov-switch > input[role="switch"] { appearance: none; cursor: pointer; order: 1; flex: 0 0 36px; width: 36px; height: 20px; min-height: 20px; max-height: 20px; box-sizing: border-box; padding: 2px; margin: 0; border: 0; border-radius: 10px !important; background: var(--dsw-alias-border-l3, #8884); position: relative; }
       .mov-switch input::after { content: ''; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px; border-radius: 50%; background: var(--dsw-alias-switch-thumb, #fff); transition: transform .12s ease; }
       .mov-switch input:checked { background: var(--dsw-alias-button-primary-fill, #18181b); }
       .mov-switch input:checked::after { transform: translateX(16px); background: var(--dsw-alias-label-primary-foreground, #fff); }
