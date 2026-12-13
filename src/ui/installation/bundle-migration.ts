@@ -4,7 +4,9 @@ import { hasLegacyBundleConflict, hasLegacyBundle, disableLegacyBundle, cleanupL
 export { hasLegacyBundleConflict, disableLegacyBundle } from '../../platform/migration/bundle-identity.js';
 
 export function migrationManager(ctx: any) {
-  for (const read of [() => ctx.get?.('remote.pluginManager'), () => ctx.get?.('remote')?.pluginManager, () => ctx.remote?.pluginManager]) {
+  // Prefer the direct host service when the client context exposes it; some Harness
+  // contexts expose only the remote namespace service.
+  for (const read of [() => ctx.get?.('pluginManager'), () => ctx.get?.('remote.pluginManager'), () => ctx.get?.('remote')?.pluginManager, () => ctx.remote?.pluginManager]) {
     try { const manager = read(); if (typeof manager?.listBundles === 'function') return manager; } catch { /* Try the next supported Host shape. */ }
   }
   return null;
@@ -33,7 +35,7 @@ export async function mountBundleAwareClient(ctx: any, React: any, mount: (decor
       consent: '我已结束所有视频任务，同意停用并卸载旧包 metaontic-video。',
       preserved: '配置、API密钥、历史任务和素材继续保留；仅处理旧安装包。',
       failed: '迁移未完成，请重新检查。不会自动删除配置或重装插件。',
-      blocked: '无法核实安装状态，请重新检查；暂不清理旧包。',
+      blocked: '暂时无法读取宿主插件清单，尚未确认存在旧包，也未执行清理。请重新检查。',
       timeout: '安装状态查询超时，请点击重新检查。暂不执行停用或卸载，迟到的查询结果不会继续操作。',
       restart: '宿主要求重启以完成切换。请先保存工作，重启后回到此处检查并继续清理。',
       stop: '新版已可使用，旧包已停用；宿主要求先退出当前运行环境才能卸载。请在插件管理中完成旧包卸载，不要删除配置或任务目录。',
@@ -50,7 +52,7 @@ export async function mountBundleAwareClient(ctx: any, React: any, mount: (decor
       consent: 'All video tasks have finished. I agree to disable and uninstall metaontic-video.',
       preserved: 'Settings, API credentials, task history and assets are retained. Only the old installation package is removed.',
       failed: 'Migration was not completed. Check again. Settings will not be deleted and no reinstall is attempted.',
-      blocked: 'Installation state could not be verified. Check again before cleanup.',
+      blocked: 'The Host plugin list is temporarily unavailable. No legacy package was confirmed and nothing was removed. Check again.',
       timeout: 'Installation check timed out. Check again; no disable or uninstall will follow a late response.',
       restart: 'Harness requires a restart. Save your work, restart and return here to finish cleanup.',
       stop: 'The new plugin is ready and the old plugin is disabled. Harness requires the running profile to stop before uninstalling. Finish removal in plugin management; keep settings and task directories.',

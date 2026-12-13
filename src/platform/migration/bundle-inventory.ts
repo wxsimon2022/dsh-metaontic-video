@@ -24,7 +24,7 @@ export function readBundleInventory(manager: any, options: InventoryOptions = {}
     options.signal?.addEventListener('abort', abort, { once: true });
     // The remote request cannot always be cancelled. Late results are read-only and ignored.
     let request: any;
-    try { assertMigrationActive(options); request = manager.listBundles(); }
+    try { assertMigrationActive(options); request = manager.listBundles({}); }
     catch { finish(new BundleInventoryError(options.signal?.aborted ? 'aborted' : 'unavailable')); return; }
     Promise.resolve(request).then(result => {
       const rows = Array.isArray(result) ? result : result?.ok === true ? result.value : null;

@@ -39,6 +39,19 @@ test('both installed packages show migration settings before shared UI registrat
  assert.match(state.render(),/API/);
 });
 
+test('migration checks prefer the direct Host plugin manager when available',async()=>{
+ const {api}=await import('./module-test-api.mjs');
+ const direct={listBundles:async()=>[]};const remote={listBundles:async()=>{throw Error('remote should not be selected');}};
+ const selected=api.migrationManager({get:name=>name==='pluginManager'?direct:name==='remote.pluginManager'?remote:undefined});
+ assert.equal(selected,direct);
+});
+
+test('bundle inventory calls the Host listBundles contract with an options object',async()=>{
+ const {api}=await import('./module-test-api.mjs');let received;
+ const rows=await api.readBundleInventory({listBundles:async options=>{received=options;return {ok:true,value:[current]};}});
+ assert.deepEqual(received,{});assert.deepEqual(rows,[current]);
+});
+
 test('old installed but disabled is not a conflict; fresh installs mount normal settings',async()=>{
  for(const rows of [[current],[{...legacy,enabled:false},current]]){
   const state=setup({rows});await state.plugin.apply(state.host);
@@ -60,7 +73,7 @@ test('only an explicit host restart-required result requests restart and does no
 
 test('unavailable inventory remains visible and cannot silently mount duplicate UI',async()=>{
  const state=setup({unavailable:true});await state.plugin.apply(state.host);
- assert.match(state.render(),/无法核实安装状态/);assert.deepEqual(state.calls,[]);
+ assert.match(state.render(),/尚未确认存在旧包，也未执行清理/);assert.deepEqual(state.calls,[]);
  assert.equal(state.components['sidebar.panellist:metaontic-video'],undefined);
 });
 
