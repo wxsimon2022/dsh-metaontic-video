@@ -8,11 +8,11 @@ import {validateVersionAdvance} from '../scripts/version.mjs';
 function setup(result = {status:'ready',version:'3.9.0'}) {
   const requested=[];
   const ctx = vm.createContext({
-    __PLUGIN_VERSION__:'3.9.0', h:()=>null, AbortController,
+    setTimeout, clearTimeout, __PLUGIN_VERSION__:'3.9.0', h:()=>null, AbortController,
     window:{setTimeout, clearTimeout},
     fetch:async url=>{requested.push(String(url));return {ok:true,json:async()=>result};},
   });
-  vm.runInContext(sourceOf('ui/updates/update.service')+'\nObject.assign(globalThis,createUpdates({h}));',ctx);
+  vm.runInContext(sourceOf('platform/migration/bundle-inventory','ui/updates/update.service')+'\nObject.assign(globalThis,createUpdates({h}));',ctx);
   ctx.requested=requested;
   return ctx;
 }

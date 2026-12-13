@@ -120,7 +120,7 @@ export function createVideoClient(require) {
           const shape = (value) => (value === undefined ? 'undefined' : (value === null ? 'null' : typeof value));
           try {
             const direct = typeof ctx.get === 'function' ? ctx.get('remote.pluginManager') : undefined;
-            if (direct && typeof direct.installBundle === 'function') return { manager: direct, tried };
+            if (direct && typeof direct.listBundles === 'function' && typeof direct.updateBundle === 'function') return { manager: direct, tried };
             tried.push(`remote.pluginManager=${shape(direct)}`);
           } catch (error) {
             tried.push(`remote.pluginManager 抛错：${error && error.message ? error.message : String(error)}`);
@@ -128,7 +128,7 @@ export function createVideoClient(require) {
           try {
             const remote = typeof ctx.get === 'function' ? ctx.get('remote') : undefined;
             const nested = remote && remote.pluginManager;
-            if (nested && typeof nested.installBundle === 'function') return { manager: nested, tried };
+            if (nested && typeof nested.listBundles === 'function' && typeof nested.updateBundle === 'function') return { manager: nested, tried };
             tried.push(`remote=${shape(remote)}`);
           } catch (error) {
             tried.push(`remote 抛错：${error && error.message ? error.message : String(error)}`);

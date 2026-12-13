@@ -194,7 +194,7 @@ async function currentInstallSource(ctx: any, timeoutMs = 1000) {
       || ctx?.get?.('remote')?.pluginManager || ctx?.remote?.pluginManager;
     if (!manager || typeof manager.listBundles !== 'function') return 'unknown';
     const listed = await Promise.race([
-      Promise.resolve(manager.listBundles()),
+      Promise.resolve(manager.listBundles({})),
       new Promise(resolve => { timer = setTimeout(() => resolve(undefined), timeoutMs); timer.unref?.(); }),
     ]);
     const rows = Array.isArray(listed) ? listed : listed?.ok === true && Array.isArray(listed.value) ? listed.value : [];

@@ -7,7 +7,7 @@ import { sourceOf } from './source.mjs';
 
 const CACHE = 'test.update-check-v3';
 /** 左侧栏提示与设置页共用一份缓存，这里照 optional-update 的做法跑真实模块，只桩掉网络与宿主 React。 */
-const SOURCE = sourceOf('ui/updates/update.service', 'ui/updates/update-notice');
+const SOURCE = sourceOf('platform/migration/bundle-inventory','ui/updates/update.service', 'ui/updates/update-notice');
 
 /** 极简 React 桩：hook 槽位按调用顺序保留，够验证「第一下确认、第二下更新」的两步状态。 */
 function makeReact() {

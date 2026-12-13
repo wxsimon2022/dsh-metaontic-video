@@ -1,4 +1,5 @@
 /** 浏览器端 updates：由入口注入宿主 React 与共享依赖。 */
+import { readBundleInventory } from '../../platform/migration/bundle-inventory.js';
 import {
   PLUGIN_PACKAGE,
   UPDATE_ATTEMPTS,
@@ -252,30 +253,35 @@ async function performUpdate(context: any, target: string, automatic: boolean) {
     }
     // Local directory links/junctions must never be replaced in-place by pnpm.
     // Inspect the actual recorded source, not navigator.platform or the UI version.
+    const readInstalled = async () => {
+        const rows = await readBundleInventory(pluginManager);
+        return rows.find(row => row?.name === context.PLUGIN_PACKAGE && row.installed === true);
+    };
+    const stop = (code: string, reason: string) => {
+        context.setUpdateStatus('failed');
+        reportUpdateFailure(code);
+        context.setUpdateMessage(`无法核实插件安装状态：${reason}。未执行替换，请在 Harness 插件页核对安装状态，保留配置和安装目录。`);
+    };
     let installedBundle;
     try {
-        if (typeof pluginManager.listBundles !== 'function') throw new Error('source-unavailable');
-        const listed = await pluginManager.listBundles();
-        const bundles = Array.isArray(listed) ? listed : listed?.ok === true && Array.isArray(listed.value) ? listed.value : null;
-        const bundle = bundles?.find(item => item?.name === context.PLUGIN_PACKAGE && item.installed === true);
-        let source = typeof bundle?.source === 'string' ? bundle.source.trim() : '';
-        if (source.startsWith(`${context.PLUGIN_PACKAGE}@`)) source = source.slice(context.PLUGIN_PACKAGE.length + 1);
-        if (!source) throw new Error('source-unavailable');
-        const linked = /^link:/i.test(source);
-        const local = /^(?:file:|[a-z]:[\\/]|[\\/]|~[\\/])/i.test(source);
-        if (linked || (local && !/\.(?:tgz|tar\.gz)(?:[?#].*)?$/i.test(source))) {
-            context.setUpdateStatus('failed');
-            reportUpdateFailure('UPDATE_SOURCE_UNSUPPORTED');
-            context.setUpdateMessage('当前为本地目录链接安装，已停止在线更新，未执行替换。目录链接切换为成品包存在文件被清空或仍加载旧目录的风险。请先备份并保留原目录，使用成品包迁移流程；若目录已空，先恢复完整package。不要重置 API密钥或直接卸载。');
-            return;
-        }
-        if (bundle.error || bundle.meta?.error) throw new Error('metadata-unavailable');
-        installedBundle = bundle;
-    } catch {
+        installedBundle = await readInstalled();
+    } catch (error) {
+        return stop('UPDATE_INVENTORY_UNAVAILABLE', error?.code === 'timeout' ? '读取宿主插件清单超时' : '宿主未返回有效的插件清单');
+    }
+    if (!installedBundle) return stop('UPDATE_RECORD_MISSING', '未找到当前插件的安装记录');
+    let source = typeof installedBundle.source === 'string' ? installedBundle.source.trim() : '';
+    if (source.startsWith(`${context.PLUGIN_PACKAGE}@`)) source = source.slice(context.PLUGIN_PACKAGE.length + 1);
+    if (!source) return stop('UPDATE_SOURCE_MISSING', '安装记录缺少来源');
+    const linked = /^link:/i.test(source);
+    const local = /^(?:file:|[a-z]:[\\/]|[\\/]|~[\\/])/i.test(source);
+    if (linked || (local && !/\.(?:tgz|tar\.gz)(?:[?#].*)?$/i.test(source))) {
         context.setUpdateStatus('failed');
-        reportUpdateFailure('UPDATE_METADATA_UNAVAILABLE');
-        context.setUpdateMessage('无法核实插件安装来源或元信息，已停止更新，未执行替换。请保留现有配置和安装目录，核对安装状态后再处理；不要重置 API密钥或先卸载。');
+        reportUpdateFailure('UPDATE_SOURCE_UNSUPPORTED');
+        context.setUpdateMessage('当前为本地目录链接安装，已停止在线更新，未执行替换。目录链接切换为成品包存在文件被清空或仍加载旧目录的风险。请先备份并保留原目录，使用成品包迁移流程；若目录已空，先恢复完整package。不要重置 API密钥或直接卸载。');
         return;
+    }
+    if (installedBundle.error || installedBundle.meta?.error) {
+        return stop('UPDATE_METADATA_UNAVAILABLE', '宿主报告插件元信息异常');
     }
     if (!/^\d+\.\d+\.\d+$/.test(target || '')
         || (context.availableVersions && !context.availableVersions.includes(target))) {
@@ -319,9 +325,7 @@ async function performUpdate(context: any, target: string, automatic: boolean) {
             (value?.step === 'check' && outcome?.application === 'failed'))) {
             let current;
             try {
-                const listed = await pluginManager.listBundles();
-                const rows = Array.isArray(listed) ? listed : listed?.ok === true ? listed.value : null;
-                current = rows?.find(row => row.name === context.PLUGIN_PACKAGE && row.installed === true);
+                current = await readInstalled();
             } catch { /* 保留原始失败分类 */ }
             if (current?.version === target && !current.error && !current.meta?.error) {
                 outcome = { application: 'applied', version: target };

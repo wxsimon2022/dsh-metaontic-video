@@ -7,14 +7,14 @@ function setup(options={}) {
  const state={calls:[],status:'',message:'',reads:0};
  const row={name:'dsh-metaontic-video',installed:true,source:'dsh-metaontic-video@4.4.0',version:'4.4.0',...options.row};
  const manager={
-  listBundles:async()=>{state.reads++;if(options.list)return options.list(state.reads);return [row];},
+  listBundles:async opts=>{state.reads++;if(options.list)return options.list(state.reads,opts);return [row];},
   updateBundle:async(...args)=>{state.calls.push(args);return options.update?options.update():hostUpdateResult({application:'applied',version:'4.4.1'});},
   installBundle:()=>assert.fail('Existing package must never use installBundle'),
   removeBundle:()=>assert.fail('Client must never remove a bundle'),
  };
  if(options.unsupported) delete manager.updateBundle;
- const sandbox=vm.createContext({window:{localStorage:{removeItem(){}}}});
- vm.runInContext(sourceOf('ui/updates/update.service'),sandbox);
+ const sandbox=vm.createContext({setTimeout,clearTimeout,window:{localStorage:{removeItem(){}}}});
+ vm.runInContext(sourceOf('platform/migration/bundle-inventory','ui/updates/update.service'),sandbox);
  const context={PLUGIN_PACKAGE:'dsh-metaontic-video',PLUGIN_VERSION:'4.4.0',updateLatest:'4.4.1',updateConfirm:true,availableVersions:['4.4.1'],manager:()=>({manager,tried:['native']}),isNewerVersion:(a,b)=>a.localeCompare(b,undefined,{numeric:true})>0,verifyRuntime:async()=>options.live!==false,setUpdateConfirm(){},setUpdateLatest(){},setUpdateStatus:v=>state.status=v,setUpdateMessage:v=>state.message=v,t:(key,args)=>key+(args?.message?':'+args.message:''),...options.context};
  return {state,run:()=>sandbox.createUpdateActions(context).runOnlineUpdate(),actions:sandbox.createUpdateActions(context)};
 }
@@ -56,7 +56,7 @@ test('宿主返回错误版本或只完成移除阶段，均不得报告更新�
 
 test('在线更新只查询中国镜像源，只提示可安装的正式包', async () => {
  const sandbox=vm.createContext({AbortSignal});
- vm.runInContext(sourceOf('ui/updates/update.service','platform/installation/update-registry','shared/updates/policy'),sandbox);
+ vm.runInContext(sourceOf('platform/migration/bundle-inventory','ui/updates/update.service','platform/installation/update-registry','shared/updates/policy'),sandbox);
  const manifest={name:'dsh-metaontic-video',version:'4.4.7',releaseNotes:{version:'4.4.7',prerelease:false},dist:{integrity:'sha512-exact'},
   updatePolicy:{schema_version:1,package_name:'dsh-metaontic-video',revision:2,minimum_version:'4.4.2'}};
  const urls=[];
@@ -108,4 +108,15 @@ test('通信中断后仍是旧版，保留未确认状态且不重放',async()=>
  const h=setup({update:()=>{throw Error('lost');}});
  await h.run();
  assert.equal(h.state.status,'pending'); assert.equal(h.state.reads,2); assert.equal(h.state.calls.length,1);
+});
+
+test('更新前和回包丢失后的复核均按 Harness 远程接口传入选项对象',async()=>{
+ const h=setup({list:(n,opts)=>{
+  if(!opts || typeof opts!=='object' || Object.keys(opts).length) throw Error('options required');
+  return {ok:true,value:[{name:'dsh-metaontic-video',installed:true,source:'dsh-metaontic-video@4.4.0',version:n===1?'4.4.0':'4.4.1'}]};
+ },update:()=>{throw Error('lost');}});
+ await h.run();
+ assert.equal(h.state.calls.length,1);
+ assert.equal(h.state.reads,2);
+ assert.equal(h.state.status,'applied');
 });

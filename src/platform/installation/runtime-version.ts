@@ -19,6 +19,8 @@ export function registerRuntimeVersion(ctx:any,readInstalled=async()=>JSON.parse
 }
 
 const updateFailures = new Map([
+  ['UPDATE_INVENTORY_UNAVAILABLE', 'internal'], ['UPDATE_RECORD_MISSING', 'validation'],
+  ['UPDATE_SOURCE_MISSING', 'validation'],
   ['UPDATE_SOURCE_UNSUPPORTED', 'validation'], ['UPDATE_HOST_UNAVAILABLE', 'missing_dependency'],
   ['UPDATE_METADATA_UNAVAILABLE', 'validation'],
   ['UPDATE_UNCONFIRMED', 'network'], ['UPDATE_CONFLICT', 'conflict'],

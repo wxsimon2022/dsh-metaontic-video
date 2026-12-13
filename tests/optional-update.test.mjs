@@ -7,10 +7,10 @@ import { sourceOf } from './source.mjs';
 function setup() {
   const saved = new Map();
   const state = { latest: '3.5.0', deferred: '', confirmed: false, installs: 0, reads: 0 };
-  const h = vm.createContext({ window: { localStorage: {
+  const h = vm.createContext({ setTimeout,clearTimeout,window: { localStorage: {
     getItem: key => saved.get(key) || null, setItem: (key, value) => saved.set(key, value), removeItem: key => saved.delete(key),
   } } });
-  vm.runInContext(sourceOf('ui/updates/update.service'), h);
+  vm.runInContext(sourceOf('platform/migration/bundle-inventory','ui/updates/update.service'), h);
   const context = {
     UPDATE_CACHE_KEY: 'test', UPDATE_MAX_AGE_MS: 1000, updateCommit: { current: '' },
     PLUGIN_VERSION: '3.0.0', isNewerVersion: (a, b) => a.localeCompare(b, undefined, { numeric: true }) > 0,
