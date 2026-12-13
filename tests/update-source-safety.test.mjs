@@ -140,3 +140,21 @@ test('替换未恢复时有界等待，不重复安装',async()=>{
  assert.equal(h.state.calls.length,1);
  assert.equal(h.state.reads,12);
 });
+
+test('进度提示独立于设置页挂载，结束后移除，长时间无响应不误报成功',()=>{
+ const timers=new Map();
+ const nodes=[];
+ const sandbox=vm.createContext({
+  document:{body:{appendChild(node){nodes.push(node);}},createElement:()=>({style:{},setAttribute(){},remove(){nodes.pop();}})},
+  setTimeout:(fn,ms)=>{timers.set(ms,fn);return ms;},clearTimeout:id=>timers.delete(id),
+ });
+ vm.runInContext(sourceOf('platform/migration/bundle-inventory','ui/updates/update.service'),sandbox);
+ const finish=sandbox.showReplacementStatus('更新中','结果未确认');
+ assert.equal(nodes[0].textContent,'更新中');
+ timers.get(120000)();
+ assert.equal(nodes[0].textContent,'结果未确认');
+ finish('已验证运行版本');
+ assert.equal(nodes[0].textContent,'已验证运行版本');
+ timers.get(10000)();
+ assert.equal(nodes.length,0);
+});
