@@ -77,6 +77,9 @@ test('published host preserves schema, tool registration, live configuration and
   }
   assert.match(host.tools.get('film_project').description, /不另弹文本费用审批/);
   assert.doesNotMatch(host.tools.get('film_project').description, /弹窗确认文本费用/);
+  assert.match(host.tools.get('film_project').parameters.properties.artifact.description, /字符串内.*未转义英文双引号/);
+  assert.match(host.tools.get('film_project').parameters.properties.content.description, /revise解析后必须为JSON数组/);
+  assert.match(host.tools.get('film_project').parameters.properties.content.description, /assets=characters\/scenes\/locations\/scene_states\/props/);
   assert.match(host.tools.get('video_script').description, /不弹文本调用审批/);
   assert.match(host.prompt(), /直出上限 15 秒/);
   config.model = 'seedance-2-5';
