@@ -164,3 +164,15 @@ test('专业长片制作审核逐页核对完整原文、顺序和同版分镜�
  body(parts[2]);
  assert.equal(await guard.gate(exec),null);
 });
+
+test('短片完整计时分镜允许字符串正文，摘要、无时长、无画面和隐藏推理不能替代脚本',()=>{
+ const {guard,session,observe,body}=setup();
+ const text='# 晨光\n\n| 镜号 | 画面 | 时长 |\n| --- | --- | --- |\n| 1 | 窗前晨光 | 5秒 |\n\n## 待确认事项\n无';
+ body(text,'reasoning');
+ assert.equal(guard.visibleText(session),'');
+ for(const invalid of [text.replace('5秒',''),text.replace('窗前晨光',''),text.split('##')[0]]){
+  assert.equal(api.captureScriptBody(invalid),'');
+ }
+ observe('assistant/message',{message:{content:text}});
+ assert.equal(guard.visibleText(session),text);
+});

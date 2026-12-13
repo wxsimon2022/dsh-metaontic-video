@@ -447,3 +447,21 @@ test('ffmpeg setup failures identify install versus check without uploading comm
   assert.equal(failure.fields.errorDetail, 'FFMPEG_INSTALL_FAILED: action=install');
   assert.doesNotMatch(JSON.stringify(rows), /private command output/);
 });
+
+test('非终态流程与工具状态不误报未知，带错误码的阻塞审核只记一次',async()=>{
+ for(const [name,status,expected] of [
+  ['video_stage','started','ok'],['video_stage','finished','ok'],['video_setup','ready','ok'],
+  ['video_setup','missing','pending'],['video_setup','installed','ok'],['film_project','WAIT_SCRIPT_APPROVAL','pending'],
+  ['film_project','SHOTS_READY','ok'],['film_project','REQUIREMENT_ANALYSIS','draft'],['film_project','STOPPED','cancelled'],
+  ['film_project','REVISE_REQUIRED','draft'],['video_generate','unknown','unknown'],
+ ]){
+  const rows=[];
+  const tool=api.withUsageAnalytics({name,execute:async()=>({status})},{record:(event,data)=>rows.push({event,data})});
+  await tool.execute({action:'status'},{});
+  assert.equal(rows.filter(r=>r.event.endsWith('finished')).at(-1).data.status,expected);
+ }
+ const rows=[];
+ const tool=api.withUsageAnalytics({name:'film_project',execute:async()=>({status:'blocked',errorCode:'REVIEW_REQUEST_UNCERTAIN'})},{record:(event,data)=>rows.push({event,data})});
+ await tool.execute({action:'independent_review'},{});
+ assert.deepEqual(rows.filter(r=>r.event.endsWith('finished')).map(r=>[r.event,r.data.status,r.data.errorCode]),[['outcome_finished','blocked','REVIEW_REQUEST_UNCERTAIN']]);
+});

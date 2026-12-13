@@ -183,6 +183,14 @@ test('video_script 按项目 9:16 计划生成并通过分镜契约', () => with
       });
     };
     const result = await api.scriptTool(config).execute({ projectId: prepared.projectId, idea: '夜色里的街道' }, exec);
+    assert.equal(result.scriptPath, path.join(dir,'metaontic-video',prepared.projectId,'script.md'));
+    assert.ok(api.scriptTool(config).output.render({},result)[0].text.includes(JSON.stringify(result.storyboardArguments)));
+    await assert.rejects(readFile(result.scriptPath), {code:'ENOENT'});
+    const boardTool = api.projectTool(config, {}, {visibleText:()=>result.script}, {}, {});
+    const board = await boardTool.execute(result.storyboardArguments, exec);
+    assert.equal(board.shots,1);
+    assert.equal(board.scriptPath,result.scriptPath);
+    assert.equal((await readFile(board.scriptPath,'utf8')).trim(),result.script);
     assert.equal(result.ratio, '9:16');
     assert.equal(result.resolution, '480p');
     assert.deepEqual(result.plan, [{ kind: 'generate', seconds: 10 }]);
