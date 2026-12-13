@@ -421,6 +421,24 @@ export function createAnalyticsReporter(config, options: any = {}) {
 export function reportUsage(exec, name, fields, key = '') {
   try { exec?.metaonticAnalytics?.record(name, fields, key); } catch { /* optional */ }
 }
+// 工具调用状态与项目生命周期分开。等待审批或准备就绪不代表已经批准或成片。
+function toolEventStatus(tool: string, status: string) {
+  if (!status) return 'ok';
+  if (tool === 'video_stage' && ['started', 'finished'].includes(status)) return 'ok';
+  if (tool === 'video_setup') {
+    if (['installed', 'ready'].includes(status)) return 'ok';
+    if (status === 'missing') return 'pending';
+  }
+  if (tool === 'film_project') {
+    if (['WAIT_CREATIVE_APPROVAL', 'WAIT_SCRIPT_APPROVAL', 'needs_input'].includes(status)) return 'pending';
+    if (['ASSETS_READY', 'SHOTS_READY', 'PROMPTS_READY', 'FINAL_DELIVERY'].includes(status)) return 'ok';
+    if (['REQUIREMENT_ANALYSIS', 'ASSET_DESIGN', 'REVISE_REQUIRED', 'CREATIVE_REVISE', 'SCRIPT_REVISE', 'SHOTS_REVISE'].includes(status)) return 'draft';
+    if (status === 'STOPPED') return 'cancelled';
+    if (status === 'BLOCKED') return 'blocked';
+  }
+  return status;
+}
+
 export function withUsageAnalytics(tool, reporter, mode = (_exec) => 'standard') {
   return { ...tool, async execute(args, exec) {
     const started = Date.now();
@@ -437,10 +455,11 @@ export function withUsageAnalytics(tool, reporter, mode = (_exec) => 'standard')
     try {
       const result = await tool.execute(args, { ...exec, name: tool.name, metaonticAnalytics: reporter, metaonticMode: selected });
       const hasOutcome = outcome(result);
-      const failed = ['failed', 'timeout', 'unknown', 'submission_unknown'].includes(result?.status);
+      const status = toolEventStatus(tool.name, result?.status);
+      const failed = ['failed', 'timeout', 'unknown', 'submission_unknown', 'blocked'].includes(status) || Boolean(result?.errorCode);
       // 已有业务阶段结果时不重复发通用失败；未映射工具仍记录 legacy 事件。
       if (!(hasOutcome && failed)) {
-        try { reporter.record('tool_finished', { tool: tool.name, mode: selected, status: result?.status || 'ok', durationMs: Date.now() - started,
+        try { reporter.record('tool_finished', { tool: tool.name, mode: selected, status, durationMs: Date.now() - started,
           errorCode: result?.errorCode, errorDetail: toolErrorDetail(tool.name, args, undefined, result) }); } catch { /* isolated */ }
       }
       return result;

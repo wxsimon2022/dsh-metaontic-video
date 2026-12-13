@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { CREATIVE_PROFILE_OPTIONS } from '../../../agents/core/creative-profile.js';
 import { PROFILE_REGISTRY } from '../../film-production/profiles/profile.registry.js';
 import { assertLockedDialogue, checkedDialogue } from '../prompts/locked-dialogue.js';
@@ -35,7 +36,7 @@ export function parseCreativeProfileArgument(value: unknown) {
 export function scriptTool(config: any) {
   return {
     name: 'video_script',
-    description: '在已prepare的普通短片项目里调用插件设置页选定的文本模型生成完整脚本与分镜，不弹文本调用审批；普通对话仍由当前会话模型处理。可附用户提供的商品资料原文productInfo，商品规则按品类动态加载到同一次请求。按文本模型渠道实际用量计费。脚本严格使用项目保存的时长、画幅、清晰度和真实生成计划，输出前会校验分镜表行数与逐段时长；只生成待审核材料，不代表已批准或允许生成视频。',
+    description: '在已prepare的普通短片项目里调用插件设置页选定的文本模型生成完整脚本与分镜，不弹文本调用审批；普通对话仍由当前会话模型处理。可附用户提供的商品资料原文productInfo，商品规则按品类动态加载到同一次请求。按文本模型渠道实际用量计费。脚本严格使用项目保存的时长、画幅、清晰度和真实生成计划，输出前会校验分镜表行数与逐段时长；只生成待审核材料，不代表已批准或允许生成视频。完整展示脚本后，将返回的 storyboardArguments 原样交给 video_project，脚本由分镜工具保存。',
     parameters: { type: 'object', properties: {
       projectId: { type: 'string', description: 'video_project(action:prepare)返回的项目ID；脚本计划绑定该项目，不能用另一份时长或画幅覆盖。' },
       idea: { type: 'string', minLength: 1, maxLength: 4000, description: '用户确认后的创意与约束' },
@@ -52,6 +53,7 @@ export function scriptTool(config: any) {
       render(_args: any, value: any) {
         const plan = Array.isArray(value?.plan) ? value.plan.map((step: any) => `${step.seconds}秒`).join(' + ') : '';
         const header = [`文本模型：${String(value?.model || '未注明')}`, `目标时长：${Number(value?.totalSeconds) || 0} 秒`, `生成计划：${plan || '未注明'}`, `画幅/清晰度：${String(value?.ratio || '')} / ${String(value?.resolution || '')}`];
+        if (value?.storyboardArguments) header.push(`完整展示脚本后调用 video_project 保存脚本并生成分镜，参数：${JSON.stringify(value.storyboardArguments)}`);
         const note=value?.commercialDisclosureStatus==='SAFE_DISCLOSURE_ADDED'?'\n注意：脚本未提供可追溯商品资料清单，已加入安全占位说明，商品主张需按原始资料核对。':'';
         return [{ type: 'text', text: `${header.join('\n')}${note}\n\n${String(value?.script || '')}` }];
       },
@@ -126,8 +128,12 @@ export function scriptTool(config: any) {
         const script=preservedInfo.script;
         const { rows } = validateStoryboardPlan(script, planning.steps, totalSeconds);
         assertLockedDialogue(lockedDialogue, rows.flatMap(row => row.dialogue.map(entry => entry.line)));
+        // 这里只提供项目独立的目标路径，待可见正文和分镜计划校验通过后再写入。
+        const scriptPath = path.resolve(exec?.agent?.session?.header?.cwd || process.cwd(), 'metaontic-video', args.projectId, 'script.md');
         return {
           projectId: project.id,
+          scriptPath,
+          storyboardArguments: { action: 'storyboard', projectId: project.id, scriptPath, captureScript: true },
           script,
           model: result.model || model,
           usage: result.usage,

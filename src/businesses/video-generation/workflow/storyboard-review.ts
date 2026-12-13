@@ -69,7 +69,7 @@ export function createStoryboardReviewGuard({ log = appendRequestLog } = {}) {
     if (event.type === 'assistant/message') {
       // reasoning、工具参数、工具看图结果都不是用户可见正文。
       const content = data.message?.content;
-      const text = Array.isArray(content) ? content.filter(block => block.type === 'text').map(block => block.text || '').join('\n') : '';
+      const text = typeof content === 'string' ? content : Array.isArray(content) ? content.filter(block => block.type === 'text').map(block => block.text || '').join('\n') : '';
       state.text = (state.text + '\n' + text).slice(-250000);
       state.messages.push(text);
       while(state.messages.length>1 && state.messages.join('').length>250000)state.messages.shift();

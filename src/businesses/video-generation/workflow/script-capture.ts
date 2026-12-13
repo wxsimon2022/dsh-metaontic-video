@@ -62,6 +62,9 @@ export function captureScriptBody(text: any) {
     break;
   }
   const body = kept.join('\n').trim();
-  // 太短说明正文里没有完整脚本（只给了摘要或链接），交给调用方报错，不伪造脚本。
-  return body.length >= 200 ? body : '';
+  if (body.length >= 200) return body;
+  // 短片稿可能不足 200 字。仅接收包含完整计时分镜和待确认章节的结构化稿件。
+  if (!/^##\s+[^\n]*(?:待确认|确认事项)[^\n]*\n\s*\S/m.test(body)) return '';
+  const table = inspectStoryboardTable(body);
+  return table.rows.length && !table.errors.length && table.rows.every(row => row.valid && row.duration > 0) ? body : '';
 }
