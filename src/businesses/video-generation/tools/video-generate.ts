@@ -40,12 +40,10 @@ export function videoTool(liveConfig, deps, ctx) {
       + '都用返回的任务 ID 走 video_status 继续等，不要重复提交新任务——'
       + '重复提交会重复扣费，查询失败不代表没有生成。'
       + '**调用前必须先完整展示当前版脚本、再让用户审核通过，并确认开始制作**（两道确认缺一不可），不要跳过脚本直接生成。'
-      + '合并需要本机有 ffmpeg。本机没装 ffmpeg 时，插件会**先把这次调用拦回来（不会调用模型、'
-      + '不产生费用）**，返回的说明里带着按系统给的安装命令 ——这时要在对话框里和用户确认：'
-      + '问他要不要现在装 ffmpeg（给出他系统的命令，说明装好后首次生成可按原参数提交；已有进度则用原resume重试下载或合并），'
-      + '同意就调用 video_setup（install:true），宿主确认后安装并自动验证，然后首次生成按原参数提交；已有进度则使用原resume；'
-      + '用户不想装就带 merge:false 重发，插件只返回分段列表（每段上游链接，不下载本地文件）。'
-      + '拿到 ffmpegMissing=true 的结果时也要照 installHint 引导安装，别只丢一句「已跳过合并」。'
+      + 'ffmpeg 只用于本地合并，不得在视频生成前因缺少 ffmpeg 阻止模型调用。'
+      + '多段任务第二段预览交付后，如结果带 ffmpegInstallReminder，清楚告知用户可现在安装，'
+      + '也可先按正常预览确认和费用确认继续生成剩余分段；安装失败或用户暂不安装时，询问是否继续生成并之后自行合并。'
+      + '最终合并缺少 ffmpeg 时，保留分段和原 resume，按 installHint 引导；安装成功后用原进度只重试下载/合并，不重新生成。'
       + '**人物形象 / 参考图**：公网图片 URL、base64（data URI 或纯 base64）、本机图片路径，'
       + '或简写 `latest` 都支持——要固定人物长相、服装、场景时传 referenceImages，按数组顺序逐张提交并以图片1、图片2等指代；'
       + '首帧 / 尾帧用 firstFrameUrl / lastFrameUrl 传。公网 URL 直接交给中转站取图；本地图片由插件读进来'
@@ -147,8 +145,8 @@ export function videoTool(liveConfig, deps, ctx) {
         merge: {
           type: 'boolean',
           description: '是否下载分段并用 ffmpeg 合并成一个本地成片，默认 true；'
-            + '本机没有 ffmpeg 时，长视频会被先拦回来让用户决定要不要装（见 description）；'
-            + '显式传 false 表示只返回分段列表，不再拦。',
+            + '缺少 ffmpeg 不阻止视频生成；达到第二段预览后会提示安装或继续生成；'
+            + '显式传 false 表示只返回分段列表，不下载、不合并。',
         },
         keepSegments: {
           type: 'boolean',
@@ -175,6 +173,7 @@ export function videoTool(liveConfig, deps, ctx) {
           segmentsDir: { type: 'string' },
           ffmpegMissing: { type: 'boolean' },
           installHint: { type: 'string' },
+          ffmpegInstallReminder: { type: 'string' },
           partial: { type: 'boolean' },
           paused: { type: 'boolean' },
           nextAction: { type: 'string' },

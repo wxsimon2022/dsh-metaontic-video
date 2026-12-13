@@ -176,6 +176,16 @@ test('480P/720P requests, estimates, defaults and validation agree',()=>fixture(
  await assert.rejects(()=>api.buildGenerationBody(h.config,{prompt:'test',resolution:'1080p'},5),/480P/);
 }));
 
+test('missing ffmpeg does not block paid video preflight before the normal cost approval',()=>fixture(async h=>{
+ const decision=await api.preflightGate(h.ctx,h.config,{
+  name:'video_generate',arguments:{prompt:'test',duration:20,referenceImages:['https://example.com/person.png']},agent:h.exec.agent,
+ });
+ assert.equal(decision.kind,'ask',decision.reason);
+ assert.match(decision.reason,/制作确认/);
+ assert.doesNotMatch(decision.reason,/ffmpeg|安装/);
+ assert.equal(h.videos,0);
+}));
+
 for (const mode of ['metaontic']) test(`${mode}: independent image key covers submission, polling and artifacts without changing video key`,()=>fixture(async h=>{
  h.config.connectionMode=mode;h.config.imageUseVideoKey=false;h.config.imageApiKey='image-only';
  await api.prepareImageTool(h.config).execute({operation:'convert_reference',subjectKind:'person',characterType:'stylized',image:'https://example.com/ref.png',style:'动画'},{});

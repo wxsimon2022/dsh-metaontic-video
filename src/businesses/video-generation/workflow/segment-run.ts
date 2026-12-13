@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises';
 /** workflow/segment-run：video_generate 与 video_extend 的分段循环共用逻辑。 */
 import { CONTENT_REJECTION_HINT } from '../config.js';
 import { downloadSegmentsAndMerge } from '../media/merge.js';
+import { ffmpegInstallHint, hasFfmpeg } from '../media/ffmpeg.js';
 import { appendRequestLog } from '../../../shared/utils/logging.js';
 import { resumeHint } from './resume.js';
 
@@ -115,6 +116,23 @@ export async function runSegmentDelivery({
     // 被中断时请求信号已经 abort：收尾（下载 + 合并）不能被它打断，否则等于白生成。
     signal: interrupted || exec?.signal?.aborted ? undefined : exec?.signal,
   });
+  if (delivery.error && paused && delivery.ffmpegMissing) {
+    // FFmpeg 在预检后消失等竞态也不能把暂停任务锁成仅可重试交付。
+    result.segmentsDir = segmentsDir;
+    result.resumeDir = segmentsDir;
+    result.merged = false;
+    result.paused = true;
+    result.nextAction = 'show_video_then_wait_for_user';
+    result.previewPath = completed.at(-1)?.localPath;
+    result.remainingSeconds = remainingSeconds;
+    result.ffmpegInstallReminder = delivery.installHint;
+    result.installHint = delivery.installHint;
+    notes.push('累计预览的合并未完成，但已生成分段保留。可以继续生成剩余分段，之后再安装 ffmpeg 合并。');
+    notes.push(delivery.error);
+    notes.push(resumeHint(segmentsDir, remainingSeconds, toolName));
+    result.note = notes.join('\n');
+    return result;
+  }
   if (delivery.error) {
     result.deliveryError = delivery.error;
     if (delivery.ffmpegMissing) { result.ffmpegMissing = true; result.installHint = delivery.installHint; }
@@ -124,6 +142,23 @@ export async function runSegmentDelivery({
     return result;
   }
   if (delivery.ffmpegMissing) {
+    if (paused) {
+      // 暂停预览时缺少 ffmpeg 只影响累计预览；保留续做能力，不标记成仅可重试交付。
+      result.segmentsDir = segmentsDir;
+      result.resumeDir = segmentsDir;
+      result.merged = false;
+      result.paused = true;
+      result.nextAction = 'show_video_then_wait_for_user';
+      result.previewPath = completed.at(-1)?.localPath;
+      result.remainingSeconds = remainingSeconds;
+      result.ffmpegInstallReminder = delivery.installHint;
+      result.installHint = delivery.installHint;
+      notes.push('本机缺少 ffmpeg，无法生成累计预览；已生成分段保留。可以先继续后续分段，全部完成后再安装 ffmpeg 合并。');
+      notes.push(delivery.installHint);
+      notes.push(resumeHint(segmentsDir, remainingSeconds, toolName));
+      result.note = notes.join('\n');
+      return result;
+    }
     result.segmentsDir = delivery.segmentsDir;
     result.merged = false;
     result.ffmpegMissing = true;
@@ -153,6 +188,13 @@ export async function runSegmentDelivery({
     if (previewOnly) { result.merged = false; result.previewOnly = true; }
     await appendRequestLog({ event: 'preview_required', previewPath: result.previewPath, resumeDir: result.resumeDir });
     result.remainingSeconds = remainingSeconds;
+    if (!cumulativePreview && completed.length >= 2 && !(await hasFfmpeg(config, undefined))) {
+      const guide = ffmpegInstallHint(config);
+      result.ffmpegInstallReminder = guide.hint;
+      result.installHint = guide.hint;
+      notes.push('已经生成至少两段。本机没有 ffmpeg；可现在安装以便最终合并，也可先继续生成剩余分段，之后再统一合并。');
+      notes.push(guide.hint);
+    }
     notes.push(previewOnly ? '本次只下载并交付新段；最终完成后再合并完整成片。需要累计预览时可用原resume并传cumulativePreview:true，不新增生成费用。' : pauseNote);
     notes.push(resumeHint(segmentsDir, remainingSeconds, toolName));
     result.note = notes.join('\n');

@@ -165,8 +165,11 @@ test('paused runs download only new clips; cumulative preview never creates the 
   assert.equal(h.state.creates,1);assert.equal(h.state.downloads,1);
   const second=await h.execute('video_generate',{resume:first.resumeDir});
   assert.equal(second.previewOnly,true);assert.equal(h.state.creates,2);assert.equal(h.state.downloads,2);assert.equal(second.remainingSeconds,15);
+  assert.ok(second.ffmpegInstallReminder);assert.match(second.note,/可现在安装[\s\S]*可先继续生成剩余分段/);
+  assert.equal(second.paused,true);assert.equal((await h.record(first.resumeDir)).deliveryPending,false);
   const preview=await h.execute('video_generate',{resume:first.resumeDir,cumulativePreview:true});
   assert.equal(h.state.creates,2);assert.equal(preview.paused,true);assert.equal(preview.remainingSeconds,15);
+  assert.ok(preview.ffmpegInstallReminder);assert.equal((await h.record(first.resumeDir)).deliveryPending,false);
   assert.equal((await h.record(first.resumeDir)).done,2);
   const final=await h.execute('video_generate',{resume:first.resumeDir,merge:false});
   assert.equal(h.state.creates,3);assert.equal(final.paused,undefined);assert.equal(final.segments.length,3);

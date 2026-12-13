@@ -33,8 +33,9 @@ export function extendTool(liveConfig, deps, ctx) {
       + '每段延长完先返回成果供展示，用户预览并确认继续后再用resume续做；未确认时停在当前成果，'
       + '结果里带 paused=true、resumeDir、remainingSeconds；之后用户说「继续」时把 resumeDir '
       + '原样传给 video_extend 的 resume 参数接着做（前面几段不重新生成；新增剩余分段仍需确认费用并计费）。'
-      + '多段默认会下载分段并在本机合并成一条成片（需要 ffmpeg）：没有 ffmpeg 时会先拦下来问用户，'
-      + '结果里也会带 ffmpegMissing 与安装引导。'
+      + '多段默认会下载分段并在本机合并成一条成片。ffmpeg 只用于本地合并，缺少它不阻止视频生成；'
+      + '第二段预览交付后会提示安装或继续生成。安装失败或用户暂不安装时，询问是否继续生成剩余分段；'
+      + '最终合并失败会保留已有分段和原resume，安装成功后只恢复交付，不重新生成。'
       + '中途被停止 / 等超时同理：已经延长好的段先交付，剩下的用 resume 接着做。',
     parameters: {
       type: 'object',
@@ -113,7 +114,7 @@ export function extendTool(liveConfig, deps, ctx) {
           type: 'boolean',
           description: '是否添加水印，默认 false。',
         },
-        merge: { type: 'boolean', description: '默认true：下载分段并在本机合并；false只返回上游链接。续做默认沿用原设置。' },
+        merge: { type: 'boolean', description: '默认true：下载分段并在本机合并；缺少ffmpeg不阻止生成，第二段预览后提示安装或继续；false只返回上游链接。续做默认沿用原设置。' },
         resolution: { type: 'string', enum: ['480p', '720p'], description: '视频清晰度，可选 480P 或 720P；按用户确认的脚本显式传入，续做未指定时沿用原清晰度。必须写成带引号的字符串，例如 "480p"。' },
         referenceImagesReviewed: { type: 'boolean', description: '仅当上一轮返回 review_required，已实际展示所有转换图片且用户明确确认非真人效果并同意视频重试后传 true；首次调用不得预先设置。' },
         resumeWithCurrentConfig: { type: 'boolean', description: '仅在用户明确确认更换原进度的模型或接入渠道后设为true；有待查询任务时必须恢复原渠道。' },
@@ -145,6 +146,7 @@ export function extendTool(liveConfig, deps, ctx) {
           segmentsDir: { type: 'string' },
           ffmpegMissing: { type: 'boolean' },
           installHint: { type: 'string' },
+          ffmpegInstallReminder: { type: 'string' },
           partial: { type: 'boolean' },
           paused: { type: 'boolean' },
           nextAction: { type: 'string' },

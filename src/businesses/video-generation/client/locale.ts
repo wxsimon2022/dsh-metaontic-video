@@ -379,7 +379,7 @@ const zh = {
       ffprobeBinary: 'ffprobe 路径',
       ffmpegTitle: '长视频合并需要 ffmpeg',
       ffmpegBody: '视频超过模型单次上限（2.0 为 15 秒、2.5 为 30 秒）时会拆成几段分别生成、再在本机合并成一条——合并这一步用的是 ffmpeg。'
-        + '默认合并前会检查是否安装；明确选择只生成分段时可不合并。',
+        + '缺少 ffmpeg 不会阻止生成；第二段预览后会提示安装，也可以先完成后续分段再统一合并。',
       ffmpegInstallFor: '按你的系统装一下（点右边按钮复制命令）：',
       ffmpegCopy: '复制',
       ffmpegCopied: '已复制',

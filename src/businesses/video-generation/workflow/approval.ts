@@ -7,7 +7,7 @@ import { estimatePlan } from './costs.js';
 import { clampInteger } from '../../../shared/utils/validation.js';
 import { ref, MIN_SECONDS, MAX_SEGMENTS, resolveResolution } from '../config.js';
 import { sumStepSeconds, resolveSegmentSeconds, modelMaxSeconds } from './planning.js';
-import { ffmpegInstallOptions, hasFfmpeg, resolveBinary } from '../media/ffmpeg.js';
+import { ffmpegInstallOptions } from '../media/ffmpeg.js';
 import { resumeDirOf, readPauseFile, resumePlanFrom, assertResumeConnection } from './resume.js';
 
 function approvalExcerpt(value: unknown, limit = 360) {
@@ -102,64 +102,6 @@ function setupGate(ctx, exec) {
       en: `About to install ffmpeg on this machine: ${command} (${os}). `
         + 'It runs only after you allow it; installation only verifies the tool; new video generation requires separate cost confirmation, while existing tasks should resume their saved progress.',
     },
-  };
-}
-
-/**
- * 要合并的长视频遇上「本机没有 ffmpeg」：不往下走，把这次调用退回去，
- * 让模型在对话框里和用户确认「要不要现在装 ffmpeg」——同意就装（宿主会弹审批），
- * 不想装就带 merge:false 重发，只拿分段列表。
- *
- * 返回 null 表示不用拦（不需要合并、或本机已经能跑 ffmpeg）。
- */
-export async function ffmpegConsentGate(config, exec, args) {
-  if (exec.name !== 'video_generate' && exec.name !== 'video_extend') return null;
-  // 用户已经明确说要「只返回分段」，就别再拦了。
-  if (args?.merge === false) return null;
-
-  let plan = null;
-  // 续做时：合并的文件数 = 已经生成好的段 + 这次要跑的段，所以两边都要算进来。
-  let doneSteps = [];
-  try {
-    const gateArgs = await estimateArgsFor(config, exec.name, args);
-    if (gateArgs?.merge === false) return null;
-    plan = gateArgs.remainingPlan ?? estimatePlan(config, exec.name, gateArgs);
-    const dir = resumeDirOf(args?.resume);
-    if (dir) {
-      const data = await readPauseFile(dir);
-      doneSteps = (data.steps || []).map((step) => ({ kind: step.kind, seconds: step.seconds }));
-    }
-  } catch {
-    plan = null;
-  }
-  const allSteps = [...doneSteps, ...(plan || [])];
-  if (!plan || allSteps.length < 2) return null;
-  if (await hasFfmpeg(config, exec.signal)) return null;
-
-  const { os, installs } = ffmpegInstallOptions();
-  const command = installs[0].command;
-  const sizes = allSteps.map((step) => `${step.seconds}s`).join(' + ');
-  const binary = resolveBinary(config, 'ffmpegBinary', 'ffmpeg');
-  const lines = [
-    `本机没有 ${binary}，本次计划总时长是 ${allSteps.reduce((sum, step) => sum + step.seconds, 0)} 秒`
-      + `（会拆成 ${allSteps.length} 段：${sizes}），没有 ffmpeg 就没法合并成一条，所以先停下来了，`
-      + '还没有调用模型、没有产生费用。',
-    '请在对话框里先和用户确认，不要自己绕过这一步：',
-    `1) 问用户要不要现在装 ffmpeg —— 说清他的系统（${os}）和命令：${command}`,
-    '   （装好后，已有任务用原resume重试下载或合并；尚未提交的新任务再确认生成费用）。',
-    '2) 用户同意安装：调用 video_setup（install:true）——插件会执行上面的命令，'
-      + '宿主会先把这条命令拿给用户确认；装完它会自己验证，成功后你按原 duration 重新调用 '
-      + 'video_generate 继续生成即可（一般是先装包管理器：本机连 brew 都没有时，'
-      + 'video_setup 会返回 nextStep，用 target:"package-manager" 再装一次）。',
-    '3) 用户不想装、或者装不了：带 `merge:false` 重新调用 video_generate，'
-      + '插件就只生成并返回分段列表（每段上游链接，不下载本地文件），这次不会再拦。',
-    '已经装过但不在默认位置的话，把绝对路径填进插件设置里的「ffmpeg 路径」也一样管用；'
-      + '安装包自带 ffprobe，分段时长探测会一起解决。',
-  ];
-  return {
-    kind: 'deny',
-    reason: lines.join('\n'),
-    info: { ffmpegMissing: true, os, command, segments: allSteps.length },
   };
 }
 
@@ -354,10 +296,7 @@ export async function preflightGate(ctx, config, exec) {
   const characterChoice = await characterChoiceGate(ctx, config, exec, args);
   if (characterChoice) return characterChoice;
 
-  // 长视频要在本机合并，缺 ffmpeg 就先停下来：把这次调用退回去，
-  // 让模型在对话框里问用户「要不要授权我装 ffmpeg」，而不是闷头生成再丢一堆分段。
-  const consent = await ffmpegConsentGate(config, exec, args);
-  if (consent) return consent;
+  // ffmpeg 仅影响本地分段合并，不得阻止经费用确认后的模型生成。
   if (isManualKey(config)) {
     assertConfigured(config, resolveApiKey(config));
     const plan = effectiveArgs.remainingPlan ?? estimatePlan(config, exec.name, effectiveArgs);
