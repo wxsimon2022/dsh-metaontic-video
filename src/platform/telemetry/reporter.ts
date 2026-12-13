@@ -97,7 +97,7 @@ function scrubErrorDetail(raw: unknown) {
 
 const PROJECT_FAILURE_ACTIONS = new Set(['prepare', 'storyboard', 'review', 'review_segment', 'status']);
 const ARTIFACT_FAILURE_REASONS = ['COSTUME_CHARACTER_MISMATCH', 'AUDIO_LOCKED_MODE_CONFLICT'] as const;
-const DIAGNOSTIC_FIELDS = new Set(['scriptPath', 'planning', 'script', 'captureScript', 'materialPart', 'projectId', 'unsupported_parameter', 'textApiKey',
+const DIAGNOSTIC_FIELDS = new Set(['scriptPath', 'planning', 'script', 'captureScript', 'materialPart', 'projectId', 'unsupported_parameter', 'textApiKey', 'metaonticApiKey', 'volcengineApiKey',
   'content', 'structure', 'must_preserve', 'assumptions', 'characters', 'chapters', 'scenes', 'dialogue', 'locations', 'scene_states', 'props',
   'shots', 'prompts', 'issues', 'review_scope', 'unverified_items', 'character_ids', 'prop_ids', 'costume_ids', 'dialogue_refs', 'chapter_id',
   'scene_id', 'location_id', 'scene_state_id', 'narrative_purpose', 'duration_ms', 'beats', 'performance', 'sound_design', 'shot_id',
@@ -111,6 +111,10 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
     : typeof result?.errorCode === 'string' ? diagnosticError({ code: result.errorCode }).errorCode : undefined;
   if (!errorCode) return undefined;
   const detail: string[] = [];
+  if (tool === 'film_project' && ['JSON_CONTENT_REQUIRED', 'INVALID_PROFILE_SELECTION'].includes(errorCode)
+      && ['configure_profile','submit','revise','chapter_plan','chapter_submit','verify_issue'].includes(args?.action)) {
+    detail.push(`action=${args.action}`, args.action === 'configure_profile' ? 'field=projectSpec' : 'field=content');
+  }
   if (tool === 'video_project' && PROJECT_FAILURE_ACTIONS.has(args?.action)) {
     detail.push(`action=${args.action}`);
   }
@@ -432,7 +436,7 @@ function toolEventStatus(tool: string, status: string) {
   if (tool === 'film_project') {
     if (['WAIT_CREATIVE_APPROVAL', 'WAIT_SCRIPT_APPROVAL', 'needs_input'].includes(status)) return 'pending';
     if (['ASSETS_READY', 'SHOTS_READY', 'PROMPTS_READY', 'FINAL_DELIVERY'].includes(status)) return 'ok';
-    if (['REQUIREMENT_ANALYSIS', 'ASSET_DESIGN', 'REVISE_REQUIRED', 'CREATIVE_REVISE', 'SCRIPT_REVISE', 'SHOTS_REVISE'].includes(status)) return 'draft';
+    if (['REQUIREMENT_ANALYSIS', 'SCRIPT_WRITING', 'ASSET_DESIGN', 'REVISE_REQUIRED', 'CREATIVE_REVISE', 'SCRIPT_REVISE', 'SHOTS_REVISE'].includes(status)) return 'draft';
     if (status === 'STOPPED') return 'cancelled';
     if (status === 'BLOCKED') return 'blocked';
   }

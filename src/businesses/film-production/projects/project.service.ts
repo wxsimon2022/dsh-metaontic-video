@@ -49,7 +49,7 @@ export function configureProfile(state:any,input:any,expected:number) {
   input=normalizeEnums(input);
   if(scope==='visual_only' && Object.keys(input||{}).some(k=>!['visual_style','style_profile','tone','creative_profile'].includes(k)))throw Error('VISUAL_SCOPE_CONFLICT');
   const allowed=['production_strategy','work_type','narrative_mode','visual_style','target_model','creative_profile',...DIMENSION_FIELDS];
-  if(!input||typeof input!=='object'||Array.isArray(input)||!Object.keys(input).length||Object.keys(input).some(k=>!allowed.includes(k)))throw Error('INVALID_PROFILE_SELECTION');
+  if(!input||typeof input!=='object'||Array.isArray(input)||!Object.keys(input).length||Object.keys(input).some(k=>!allowed.includes(k)))throw Error('INVALID_PROFILE_SELECTION:只传本次修改的字段。选择作品类型时请复制用户确认的 nextTask.choices 对应的 tool_arguments，不要传整份项目或候选项。可修改字段：'+allowed.join(', '));
   if(input.work_type!==undefined&&!WORK_TYPES.includes(input.work_type))throw Error(`INVALID_PROFILE_SELECTION:work_type 收到无效选项 ${JSON.stringify(input.work_type)}；可用 ID：${WORK_TYPES.join(', ')}`);
   if(input.narrative_mode!==undefined&&!NARRATIVE_MODES.includes(input.narrative_mode))throw Error(`UNKNOWN_NARRATIVE_MODE:收到无效选项 ${JSON.stringify(input.narrative_mode)}；可用 ID：${NARRATIVE_MODES.join(', ')}`);
   for(const [key,value] of Object.entries(input))if(key!=='creative_profile'&&!(value===null&&[...DIMENSION_FIELDS,'visual_style','target_model'].includes(key as any))&&(typeof value!=='string'||!value.trim()))throw Error(`INVALID_PROJECT_SPEC:${key}`);

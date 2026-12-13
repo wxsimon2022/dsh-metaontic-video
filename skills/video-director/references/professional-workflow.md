@@ -50,7 +50,7 @@ compile禁止在生成段边界截断完整镜头与台词，同一生成段不�
 
 work_type与visual_style（视觉风格）、narrative_mode（叙事方式）、generation_mode（生成方式）独立。类型为DRAMA剧情、COMEDY喜剧、LIFESTYLE生活Vlog/氛围、DOCUMENTARY纪录/知识、COMMERCIAL产品广告、PROMOTIONAL品牌/地域宣传。用户已明确就采用；未明确推荐一个方向，合并到创意确认，不把推断当批准。create的projectSpec可带work_type与narrative_mode；配置修订由系统绑定，next/route返回work_profile及当前职责的类型规则。新项目在创意批准前须明确类型；旧项目缺少该字段时沿原流程，不强制迁移。
 
-修改类型用configure_profile，projectSpec为仅含work_type与可选narrative_mode的JSON字符串，expectedRevision来自最新状态。修改保留原材料并将全部标为stale、清除原创意/剧本批准、使制作绑定过期；先按新类型重写创意再走审批，不能继续用旧版制作。类型未变化时不无故重写。
+用户明确选择后优先复制最新 nextTask.choices 对应项的 tool_arguments，不默认选择第一项。修改类型用configure_profile，projectSpec为仅含work_type与可选narrative_mode的JSON字符串，expectedRevision来自最新状态。修改保留原材料并将全部标为stale、清除原创意/剧本批准、使制作绑定过期；先按新类型重写创意再走审批，不能继续用旧版制作。类型未变化时不无故重写。
 
 creative/script按角色指令增加type_details对象，填写当前配置所列字段的具体非空文本，不复述规则。六类侧重点分别是选择与后果、铺垫与回收、观察与感官节奏、证据来源与事实边界、卖点依据与使用过程、辨识细节与情绪载体。纪录和广告证据缺失标待核实，不编造。
 

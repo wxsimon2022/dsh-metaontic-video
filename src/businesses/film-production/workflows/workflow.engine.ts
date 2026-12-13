@@ -31,8 +31,20 @@ export function nextTask(state: any) {
       return boundedTask(chapterTask(state,{ context_metrics:promptMetrics(instructions,inputs), action:'submit', workflow_mode:context.mode.mode, workflow_mode_reasons:context.mode.reasons, narrative_diagnostics:narrativeDiagnostics(state.artifacts.script?.data), submission_contract:submissionContract(stage), ...context.project, work_profile:context.workProfile, input_revisions:context.inputRevisions, revision_scope:artifact?.stale_entity_ids || [], model_profile:context.modelProfile, stage, role:roles[stage], inputs, instructions,expectedRevision:state.revision }));
     }
     if (['creative','script'].includes(stage) && state.approvals[stage] !== artifact.revision) {
-      if(stage==='creative'&&profileContext(state).status==='UNSELECTED')return {action:'configure_profile',role:'director',...projectContext(state),work_profile:profileContext(state),expectedRevision:state.revision,instructions:'创意批准前确认作品类型，用configure_profile保存选择；保存会使当前草稿失效，需按类型更新后重新提交。不得把未回答当作同意。'};
-      return {action:'approve',stage,work_profile:profileContext(state),expectedRevision:state.revision};
+      const workProfile = profileContext(state);
+      if (stage === 'creative' && workProfile.status === 'UNSELECTED') {
+        const choices = workProfile.available_profiles.map(({work_type, label}) => ({
+          work_type, label,
+          tool_arguments: {
+            action: 'configure_profile', projectId: state.project_id, expectedRevision: state.revision,
+            projectSpec: JSON.stringify({work_type}),
+          },
+        }));
+        return {action:'configure_profile', role:'director', ...projectContext(state),
+          work_profile:workProfile, expectedRevision:state.revision, choices,
+          instructions:'创意批准前确认作品类型。只在用户明确选择后，复制对应 choices 项的 tool_arguments 调用 film_project，不传整份项目规格或选项描述。保存会使当前草稿失效，需按类型更新后重新提交。不得把未回答当作同意。'};
+      }
+      return {action:'approve',stage,work_profile:workProfile,expectedRevision:state.revision};
     }
   }
   const report=state.artifacts.review.data;

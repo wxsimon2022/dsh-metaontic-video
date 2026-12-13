@@ -8,6 +8,7 @@ const result=await build({stdin:{contents:`export * from './src/businesses/film-
 export * from './src/businesses/film-production/projects/project.service.ts';
 export {filmDirectorBusiness} from './src/businesses/film-production/index.ts';
 export * from './src/businesses/film-production/roles/index.ts';
+export * from './src/businesses/film-production/contracts/commands.ts';
 export * from './src/businesses/film-production/contracts/submission.ts';
 export * from './src/businesses/film-production/workflows/workflow.engine.ts';
 export * from './src/businesses/film-production/artifacts/artifact.service.ts';
@@ -300,4 +301,20 @@ test('作品类型检查从明确证据恢复真实问题编号，证据不明�
  assert.equal(api.normalizeReviewIssueReferences(report),true);
  assert.equal(check.status,'NOT_EVALUATED');
  assert.equal(report.delivery_allowed,false);
+});
+
+test('作品类型候选可以直接用于当前修订，拒绝冲突选择',()=>{
+  const s=api.commitArtifact({...state(),project_id:'42acda42-69d1-49d9-b60a-955ba8da12b4'},'creative',{theme:'x',logline:'y'},0);
+  const choices=api.nextTask(s).choices;
+  assert.deepEqual(choices.map(c=>c.work_type),api.WORK_TYPES);
+  for(const {work_type,tool_arguments} of choices){
+    const {projectSpec,...args}=tool_arguments;
+    const parsed=api.parseFilmCommand(tool_arguments);
+    assert.deepEqual(api.parseFilmCommand({...args,content:projectSpec}).payload,parsed.payload);
+    assert.throws(()=>api.parseFilmCommand({...tool_arguments,content:projectSpec}),/INVALID_PROFILE_SELECTION/);
+    assert.throws(()=>api.parseFilmCommand(args),/JSON_CONTENT_REQUIRED/);
+    const updated=api.configureProfile(s,parsed.payload,parsed.expectedRevision);
+    assert.equal(updated.project_spec.work_type,work_type);
+    assert.ok(updated.artifacts.creative.stale);
+  }
 });

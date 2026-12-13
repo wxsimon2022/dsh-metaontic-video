@@ -422,6 +422,7 @@ test('returned generation failures keep safe provider phase and do not duplicate
 test('reported configuration and review errors use fixed field names without exposing raw messages', async () => {
   const rows = [];
   const cases = [
+    ['film_project',{action:'configure_profile'},Error('INVALID_PROFILE_SELECTION:private'), 'INVALID_PROFILE_SELECTION: action=configure_profile field=projectSpec'],
     ['video_script', {}, Object.assign(Error('请填写私密渠道的密钥值'), { code: 'CONFIG_MISSING', missingField: 'textApiKey' }), 'CONFIG_MISSING: field=textApiKey'],
     ['video_project', { action: 'review' }, Object.assign(Error('未知字段=secretCredential'), { code: 'REVIEW_SPEC_FIELDS_INVALID', diagnosticField: 'unsupported_parameter' }), 'REVIEW_SPEC_FIELDS_INVALID: action=review field=unsupported_parameter'],
     ['video_project', { action: 'storyboard' }, Object.assign(Error('/Users/private/script.md'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'scriptPath' }), 'TOOL_INPUT_INVALID: action=storyboard field=scriptPath'],
@@ -452,7 +453,7 @@ test('非终态流程与工具状态不误报未知，带错误码的阻塞审�
  for(const [name,status,expected] of [
   ['video_stage','started','ok'],['video_stage','finished','ok'],['video_setup','ready','ok'],
   ['video_setup','missing','pending'],['video_setup','installed','ok'],['film_project','WAIT_SCRIPT_APPROVAL','pending'],
-  ['film_project','SHOTS_READY','ok'],['film_project','REQUIREMENT_ANALYSIS','draft'],['film_project','STOPPED','cancelled'],
+  ['film_project','SCRIPT_WRITING','draft'],['film_project','SHOTS_READY','ok'],['film_project','REQUIREMENT_ANALYSIS','draft'],['film_project','STOPPED','cancelled'],
   ['film_project','REVISE_REQUIRED','draft'],['video_generate','unknown','unknown'],
  ]){
   const rows=[];

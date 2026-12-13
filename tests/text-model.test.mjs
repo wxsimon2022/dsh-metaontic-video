@@ -272,3 +272,15 @@ test('可切换思考的DeepSeek型号请求正文，未知模型与reasoner不�
   assert.deepEqual(body.thinking,disabled?{type:'disabled'}:undefined);
  }
 });
+
+test('文本模型按故障分类且不自动重试',async()=>{
+  for(const [status,code] of [[401,'provider_auth'],[403,'provider_auth'],[402,'provider_quota_exceeded'],[429,'provider_rate_limited'],[502,'provider_failed'],[200,'provider_bad_response'],[0,'provider_network_error']]){
+    let calls=0;
+    await assert.rejects(()=>api.writeScript(config,{idea:'清晨',totalSeconds:15},{fetcher:async()=>{
+      calls++;
+      if(!status) throw Error('socket hang up');
+      return response({choices:[]},status===200,status);
+    }}),{code});
+    assert.equal(calls,1);
+  }
+});

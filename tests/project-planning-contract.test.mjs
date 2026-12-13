@@ -141,12 +141,12 @@ test('普通项目拒绝超过 60 秒的 prepare', () => withHome(async (dir) =>
 }));
 
 test('video_script 按实际接入模式提示缺失的密钥', async () => {
-  for (const [config, message] of [
-    [{}, /MetaOntic AI API密钥/],
-    [{ imageUseVideoKey: false, metaonticApiKey: 'unused' }, /文本模型 API密钥/],
-    [{ connectionMode: 'volcengine', textApiKey: 'unused' }, /火山引擎 API密钥/],
+  for (const [config, message, missingField] of [
+    [{}, /MetaOntic AI API密钥/, 'metaonticApiKey'],
+    [{ imageUseVideoKey: false, metaonticApiKey: 'unused' }, /文本模型 API密钥/, 'textApiKey'],
+    [{ connectionMode: 'volcengine', textApiKey: 'unused' }, /火山引擎 API密钥/, 'volcengineApiKey'],
   ]) {
-    await assert.rejects(() => api.scriptTool(config).execute({}, {}), { code: 'CONFIG_MISSING', message });
+    await assert.rejects(() => api.scriptTool(config).execute({}, {}), { code: 'CONFIG_MISSING', message, missingField });
   }
 });
 

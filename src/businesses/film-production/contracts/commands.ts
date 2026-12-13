@@ -62,6 +62,12 @@ export function parseFilmCommand(raw: any): FilmCommand & Record<string, any> {
   if (args.action==='submit' && typeof args.content!=='string') {
     throw Error(`JSON_CONTENT_REQUIRED:submit(${args.stage}) 缺少材料。复制最近 nextTask.tool_arguments 的项目、阶段和修订参数，再在工具参数顶层传完整 artifact 对象；也可用 content JSON 字符串，二选一。沿用原项目和已有产物。`);
   }
+  // 兼容使用通用 content 字段提交的配置；不合并两份可能冲突的选择。
+  if (args.action === 'configure_profile' && args.content !== undefined) {
+    if (args.projectSpec !== undefined) throw Error('INVALID_PROFILE_SELECTION:只传 projectSpec，不要同时传 content。');
+    args.projectSpec = args.content;
+    delete args.content;
+  }
   const jsonField = args.action === 'configure_profile' ? 'projectSpec'
     : ['submit', 'revise', 'chapter_plan', 'chapter_submit', 'verify_issue'].includes(args.action) ? 'content' : null;
   if (jsonField) {

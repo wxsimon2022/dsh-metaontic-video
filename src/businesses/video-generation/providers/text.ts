@@ -9,6 +9,7 @@ import { normalizeScriptContract } from '../workflow/script-capture.js';
 import { commercialProductRules, isCommercialRequest, resolveCommercialStrategy, resolveProductCategory } from '../../../agents/skills/commercial-product.js';
 /** providers/text：写脚本用的文本模型。走与视频同一个中转站的 OpenAI 兼容 /v1/chat/completions，
  *  同一把 API密钥；只负责把一段想法写成剧本与分镜表，不参与视频/图片生成，也不代替分镜解析。 */
+import { classifyError } from '../utils/errors.js';
 import { assertConfigured, resolveApiKey, resolveBaseUrl, resolveTextModel, textConfig } from './connection.js';
 import { MAX_SEGMENTS, MAX_TOTAL_SECONDS } from '../config.js';
 
@@ -232,7 +233,7 @@ export async function writeScript(config: any, brief: any, options: any = {}) {
     stop();
     const stopped=interruption();
     if (stopped) throw stopped;
-    throw new Error(`文本模型没有返回结果：${String(error?.message || '请求失败').slice(0, 120)}`);
+    throw Object.assign(new Error(`文本模型没有返回结果：${String(error?.message || '请求失败').slice(0, 120)}`), { code: 'provider_network_error' });
   }
   const type = String(response.headers?.get?.('content-type') || '');
   const incremental = Boolean(stream && response.body && typeof response.body.getReader === 'function' && (!type || type.includes('event-stream')));
@@ -256,7 +257,18 @@ export async function writeScript(config: any, brief: any, options: any = {}) {
     const stopped=interruption();
     if (stopped) throw stopped;
     const message = String(error?.message || '请求失败');
-    throw new Error(message.startsWith('文本模型') ? message : `文本模型写脚本失败：${message.slice(0, 160)}`);
+    const status = response.status;
+    if ([401, 403, 402, 429].includes(status)) {
+      const classified = classifyError(status, { message });
+      if (classified.code === 'provider_quota_exceeded') classified.message = '文本服务额度不足，请检查余额或配额。';
+      if (classified.code === 'provider_rate_limited') classified.message = '文本服务请求过于频繁，请稍后再试。';
+      throw Object.assign(new Error(`文本模型调用失败：${classified.message}`), {
+        code: classified.code, status, requestPhase: 'submit',
+      });
+    }
+    const code = /model not found|unknown model|模型不存在/i.test(message) ? 'MODEL_NOT_FOUND'
+      : status >= 500 ? 'provider_failed' : 'provider_bad_response';
+    throw Object.assign(new Error(message.startsWith('文本模型') ? message : `文本模型写脚本失败：${message.slice(0, 160)}`), {code, status});
   } finally { stop(); }
   const stopped=interruption();
   if (stopped) throw stopped;
@@ -265,7 +277,9 @@ export async function writeScript(config: any, brief: any, options: any = {}) {
     const reason = finishReason === 'content_filter' ? '正文被上游内容策略拦截'
       : truncated ? '已达到输出上限，但尚未返回正文'
       : reasoningOnly ? '只返回了推理过程，没有返回正文' : '未返回可用正文';
-    throw new Error(`文本模型${reason}（空脚本）。本次未取得可用文本，已有项目与稿件保持不变。请检查文本模型的输出上限及渠道响应；需要时重新请求，不自动切换模型或重复调用。`);
+    throw Object.assign(new Error(`文本模型${reason}（空脚本）。本次未取得可用文本，已有项目与稿件保持不变。请检查文本模型的输出上限及渠道响应；需要时重新请求，不自动切换模型或重复调用。`), {
+      code: finishReason === 'content_filter' ? 'content_rejected' : truncated ? 'SCRIPT_OUTPUT_TRUNCATED' : 'provider_bad_response',
+    });
   }
   const reportedUsage = usage || { promptTokens: 0, completionTokens: 0 };
   const performanceMetrics = { requestDurationMs: Math.round((performance.now() - requestStartedAt) * 100) / 100,
