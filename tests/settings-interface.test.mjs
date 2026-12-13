@@ -56,3 +56,11 @@ test('设置页移除更新历史入口，同时保留当前版本说明和检�
  assert.match(html,/检查更新/);
  assert.match(html,/data-field="releaseNotes"/);
 });
+
+test('版本区域以独立卡片呈现当前版本徽标和更新说明层级',async()=>{
+ const {render}=await bootSettings({});
+ const html=render();
+ assert.match(html,/class="mov-card mov-version-card"/);
+ assert.match(html,/\.mov-version-card \.mov-current-version/);
+ assert.match(html,/\.mov-version-card \[data-field="releaseNotes"\]/);
+});

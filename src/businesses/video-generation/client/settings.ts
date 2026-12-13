@@ -362,7 +362,7 @@ function makePage({ form, t, manager }) {
         const versionBox = h('div', {
           key: 'version',
           'data-field': 'version',
-          className: 'mov-card',
+          className: 'mov-card mov-version-card',
         }, [
           h('div', { key: 'head', className: 'mov-card-head' }, [
             h('span', { key: 'title', className: 'mov-card-title' }, t('versionTitle')),
@@ -452,6 +452,13 @@ function makePage({ form, t, manager }) {
 .mov-apply-key:focus-visible + .mov-apply-key-tooltip { display:block; }
 .mov-apply-key:hover { text-decoration:underline; text-underline-offset:3px; }
 .mov-apply-key:focus-visible { outline:2px solid ${TOKENS.accent || TOKENS.primaryFill}; outline-offset:4px; }
+.mov-page .mov-version-card { gap:12px; padding:14px 16px; border:1px solid ${TOKENS.border}; border-radius:10px; background:${TOKENS.cardFill}; }
+.mov-page .mov-version-card .mov-card-head { gap:8px 12px; }
+.mov-page .mov-version-card .mov-card-title { font-size:14px; line-height:1.4; }
+.mov-page .mov-version-card .mov-current-version { flex:0 1 auto; min-height:24px; padding:2px 8px; border-radius:999px; background:var(--dsw-alias-interactive-bg-hover, #f0f0f2); }
+.mov-page .mov-version-card [data-field="releaseNotes"] { border-top:1px solid ${TOKENS.border}; padding-top:10px; }
+.mov-page .mov-version-card [data-field="releaseNotes"] > summary { display:flex; align-items:center; gap:6px 10px; flex-wrap:wrap; }
+.mov-page .mov-version-card [data-field="releaseNotes"] > summary .mov-card-title { font-size:12px; }
 `),
           !notice || snapshot.value ? renderUpdateNotice({
             h, t, available: updateAvailable, latest: updateLatest, deferred: updateDeferred,
