@@ -3,6 +3,7 @@ import { readBundleInventory } from '../../platform/migration/bundle-inventory.j
 import {
   PLUGIN_PACKAGE,
   UPDATE_ATTEMPTS,
+  UPDATE_MIRROR,
   UPDATE_CACHE_KEY,
   UPDATE_MAX_AGE_MS,
   UPDATE_REGISTRY_PATH,
@@ -124,6 +125,27 @@ export async function verifyRuntimeInstallation(version:string,options:any={}) {
  return false;
 }
 
+// Harness may unmount both React surfaces while replacing the package.
+// Keep a bounded, read-only status outside those roots until the original request settles.
+function showReplacementStatus(message: string, pending: string) {
+    if (typeof document === 'undefined' || !document.body) return;
+    const node = document.createElement('div');
+    node.setAttribute('role', 'status');
+    node.setAttribute('data-metaontic-video', 'update');
+    node.style.cssText = 'position:fixed;right:16px;bottom:20px;z-index:2147483646;max-width:min(360px,85vw);padding:10px 14px;border-radius:12px;background:Canvas;color:CanvasText;border:1px solid GrayText;box-shadow:0 4px 18px #0002;font:14px/1.6 system-ui;pointer-events:none';
+    node.textContent = message;
+    document.body.appendChild(node);
+    let removal;
+    const finish = (text: string) => {
+        clearTimeout(timeout);
+        clearTimeout(removal);
+        node.textContent = text;
+        removal = setTimeout(() => node.remove(), 10000);
+    };
+    const timeout = setTimeout(() => finish(pending), 120000);
+    return finish;
+}
+
 export function createUpdateActions(context: any) {
 /**
  * 上次的版本检查结果（存在浏览器本地）：`fresh` 表示还没过期，
@@ -228,9 +250,20 @@ async function runOnlineUpdate({ automatic = false, target: requestedTarget = ''
             context[setter](value);
         } });
     }
+    let finishNotice;
+    view.showReplacement = () => {
+        try {
+            finishNotice = showReplacementStatus(context.t('versionReplacing', {version:target}), context.t('versionReplacementUnknown'));
+        } catch { /* A missing renderer must not affect the host request. */ }
+    };
     const done = performUpdate(view, target, automatic);
     activeUpdates.set(key, { target, done, result });
-    try { await done; } finally { activeUpdates.delete(key); }
+    try { await done; } finally {
+        activeUpdates.delete(key);
+        const status = result.get('setUpdateStatus');
+        const display = status === 'applied' || status === 'restart' || status === 'pending';
+        finishNotice?.(display && result.get('setUpdateMessage') || context.t(status === 'failed' ? 'versionReplacementFailed' : 'versionReplacementUnknown'));
+    }
 }
 
 async function performUpdate(context: any, target: string, automatic: boolean) {
@@ -311,8 +344,10 @@ async function performUpdate(context: any, target: string, automatic: boolean) {
         let response;
         let recovered = false;
         let lost = false;
+        context.showReplacement();
         try {
             response = await pluginManager.updateBundle(context.PLUGIN_PACKAGE, target, {
+                registry: UPDATE_MIRROR,
                 requestId: `${context.PLUGIN_PACKAGE}-update-${Date.now()}`,
             });
         } catch { lost = true; }
@@ -326,6 +361,12 @@ async function performUpdate(context: any, target: string, automatic: boolean) {
             let current;
             try {
                 current = await readInstalled();
+                // The native HMR path temporarily removes the row before pnpm finishes.
+                // Only poll when the reply was lost and this exact row disappeared.
+                for (let n = 0; lost && !current && n < 10; n++) {
+                    await (context.waitForReplacement?.() ?? new Promise(resolve => setTimeout(resolve, 5000)));
+                    current = await readInstalled();
+                }
             } catch { /* 保留原始失败分类 */ }
             if (current?.version === target && !current.error && !current.meta?.error) {
                 outcome = { application: 'applied', version: target };

@@ -19,7 +19,7 @@ function setup(options={}) {
  return {state,run:()=>sandbox.createUpdateActions(context).runOnlineUpdate(),actions:sandbox.createUpdateActions(context)};
 }
 test('已安装npm包只调用原生updateBundle，固定包名和版本，不调用新增安装或卸载',async()=>{
- const h=setup();await h.run();assert.equal(h.state.status,'applied');assert.equal(h.state.calls.length,1);assert.equal(h.state.calls[0][0],'dsh-metaontic-video');assert.equal(h.state.calls[0][1],'4.4.1');assert.match(h.state.calls[0][2].requestId,/dsh-metaontic-video-update-/);
+ const h=setup();await h.run();assert.equal(h.state.status,'applied');assert.equal(h.state.calls.length,1);assert.equal(h.state.calls[0][0],'dsh-metaontic-video');assert.equal(h.state.calls[0][1],'4.4.1');assert.equal(h.state.calls[0][2].registry,'https://registry.npmmirror.com');assert.match(h.state.calls[0][2].requestId,/dsh-metaontic-video-update-/);
 });
 for(const source of ['link:D:\\software\\package','D:\\software\\package','file:D:/software/package','file:///D:/software/package','\\\\server\\share\\package','/Users/name/package','link:/tmp/test.tgz','dsh-metaontic-video@file:D:\\software\\package']){
  test(`目录链接保留原状: ${source}`,async()=>{const h=setup({row:{source}});await h.run();assert.equal(h.state.calls.length,0);assert.equal(h.state.status,'failed');assert.match(h.state.message,/本地目录链接/);});
@@ -119,4 +119,24 @@ test('更新前和回包丢失后的复核均按 Harness 远程接口传入选�
  assert.equal(h.state.calls.length,1);
  assert.equal(h.state.reads,2);
  assert.equal(h.state.status,'applied');
+});
+
+test('热替换期间通信断开且安装记录短暂消失，只读等待回填并核实运行版本',async()=>{
+ for(const live of [true,false]){
+  const h=setup({live,update:()=>{throw Error('disconnected');},context:{waitForReplacement:async()=>{}},
+   list:n=>n>1&&n<5?[]:[{name:'dsh-metaontic-video',installed:true,source:'dsh-metaontic-video',version:n===1?'4.4.0':'4.4.1'}]});
+  await h.run();
+  assert.equal(h.state.status,live?'applied':'pending');
+  assert.equal(h.state.calls.length,1);
+  assert.equal(h.state.reads,5);
+ }
+});
+
+test('替换未恢复时有界等待，不重复安装',async()=>{
+ const h=setup({update:()=>{throw Error('disconnected');},context:{waitForReplacement:async()=>{}},
+  list:n=>n===1?[{name:'dsh-metaontic-video',installed:true,source:'dsh-metaontic-video',version:'4.4.0'}]:[]});
+ await h.run();
+ assert.equal(h.state.status,'pending');
+ assert.equal(h.state.calls.length,1);
+ assert.equal(h.state.reads,12);
 });
