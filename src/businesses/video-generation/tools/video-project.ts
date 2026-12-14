@@ -254,7 +254,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         }
         const missingFields = (['prompt', 'duration', 'ratio', 'resolution'] as const).filter(field => !spec?.[field]);
         if (missingFields.length) throw Object.assign(new Error(`review需完整specification，缺少或无效：${missingFields.join('、')}。请沿用已确认的制作参数。`), { code: 'REVIEW_SPEC_REQUIRED', missingFields });
-        if (spec.projectId) throw Object.assign(new Error('review的specification不能包含projectId或approvedPlan。'), { code: 'REVIEW_SPEC_FIELDS_INVALID', diagnosticField: 'projectId' });
+        if (spec.projectId !== undefined || spec.approvedPlan !== undefined) throw Object.assign(new Error('review的specification不能包含projectId或approvedPlan。'), { code: 'REVIEW_SPEC_FIELDS_INVALID', diagnosticField: 'projectId' });
         if (!data.choice) throw new Error('角色图选择未完成，请先prepare。');
         if (data.subjectType === 'product' && !hasProjectImages(spec)) throw new Error('商品项目必须先提供或生成商品参考图，并将已确认图片作为referenceImages提交审核。');
         if (data.subjectType === 'product' && Array.isArray(spec.characterReferenceImages) && spec.characterReferenceImages.length > 0) throw new Error('商品图片请放入referenceImages，不得作为人物角色参考图提交。');
@@ -311,7 +311,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
           resolveSegmentPrompts(spec.segmentPrompts, planning.steps.length);
         }
         const fingerprint = productionFingerprint(config, name, spec);
-        const bound = data.filmSource && name==='video_generate' && !spec.resume;
+        const bound = name==='video_generate' && !spec.resume;
         const nextAction = bound ? '只传 generationArguments 调用 video_generate，无需重填时长、画幅或其他参数；制作费用仍需单独确认。' : `直接调用${name}并带projectId和本次specification；工具付费审批承担制作确认，不再另问一次。`;
         const approvedResult=(approval:any)=>{
           const generationArguments=bound?{projectId:data.id,approvedPlan:approvedPlanReference(data,approval)}:null;

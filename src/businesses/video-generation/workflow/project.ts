@@ -78,18 +78,19 @@ export async function resolveApprovedVideoArgs(config, exec, args) {
   if (args?.approvedPlan === undefined) return args;
   if (exec.name !== 'video_generate' || !args.projectId || typeof args.approvedPlan !== 'string'
     || Object.keys(args).some(key => !['projectId','approvedPlan'].includes(key))) {
-    throw Error('批准方案生成只传 projectId 和 approvedPlan；续做使用原 resume。');
+    throw Object.assign(new Error('批准方案生成只传 projectId 和 approvedPlan；续做使用原 resume。'), {code:'INVALID_APPROVED_PLAN_ARGS'});
   }
   const data = await readProject(args.projectId, exec);
   const approval = data.approved;
-  if (!data.filmSource || approval?.name !== 'video_generate' || approval.resumeDir
+  if (approval?.name !== 'video_generate' || approval.resumeDir || approval.specification?.resume || approval.specification?.approvedPlan !== undefined
     || approvedPlanReference(data,approval) !== args.approvedPlan
     || !matchesProductionApproval(config,approval,approval.name,approval.specification)) {
-    throw Error('批准方案已失效，请读取当前项目并审核当前编译方案。');
+    throw Object.assign(new Error('批准方案已失效，请读取当前项目并审核当前制作方案。'), {code:'APPROVED_PLAN_MISMATCH'});
   }
   const board=data.storyboard;
-  if(!board?.imageHash || await scriptDigest(board.path).catch(()=>'')!==board.imageHash) {
-    throw Error('绑定分镜已改变，请重新展示并审核当前制作材料。');
+  if(!board?.imageHash || board.projectId!==data.id || board.scriptPath!==approval.scriptPath || board.scriptHash!==approval.scriptHash
+    || await scriptDigest(board.path).catch(()=>'')!==board.imageHash) {
+    throw Object.assign(new Error('绑定分镜已改变，请重新展示并审核当前制作材料。'), {code:'STORYBOARD_MISMATCH'});
   }
   return {...approval.specification,projectId:args.projectId};
 }
@@ -119,11 +120,11 @@ export async function assertProjectApproved(config, exec, args) {
     const source = await readCompiledSource(data.filmSource.path);
     assertCompiledProduction(data,source,args.resume?{...data.approved?.specification,...candidate}:candidate,resolveModel(config));
   }
-  if (!data.approved) throw new Error('本项目脚本尚未审核通过，请先展示脚本和分镜，再调用 video_project(action:review)。');
-  if (await scriptDigest(data.approved.scriptPath) !== data.approved.scriptHash) throw new Error('脚本已修改，请重新审核当前版本。');
+  if (!data.approved) throw Object.assign(new Error('本项目脚本尚未审核通过，请先展示脚本和分镜，再调用 video_project(action:review)。'), {code:'PROJECT_APPROVAL_REQUIRED'});
+  if (await scriptDigest(data.approved.scriptPath) !== data.approved.scriptHash) throw Object.assign(new Error('脚本已修改，请重新审核当前版本。'), {code:'SCRIPT_MISMATCH'});
   // 续做时沿用完整审核参数，只覆盖用户本次明确传入的字段。
   const parameters = args.resume ? { ...data.approved.specification, ...args } : candidate;
-  if (!matchesProductionApproval(config,data.approved,exec.name,parameters)) throw new Error('制作参数或接入配置已变化，请重新审核脚本和本次完整 specification。');
+  if (!matchesProductionApproval(config,data.approved,exec.name,parameters)) throw Object.assign(new Error('制作参数或接入配置已变化，请重新审核脚本和本次完整 specification。'), {code:'PRODUCTION_SPEC_MISMATCH'});
   if (!args.resume && exec.name === 'video_generate' && !data.filmSource && data.planning) {
     const actual = buildProjectPlanning(config, {
       duration: parameters.duration,

@@ -452,3 +452,36 @@ test('invalid independent pricing plan reports the mismatched duration without c
   assert.deepEqual(valid.plugin.segments.map(segment=>segment.seconds),[5,7]);
   assert.equal(h.posts,0);
 }));
+
+test('普通项目直接沿用审核参数，费用审批、配置和分镜校验仍生效',()=>fixture(async h=>{
+ const {projectId}=await h.prepare();
+ const approved=await h.review(projectId);
+ const args=approved.generationArguments;
+ assert.deepEqual(args,{projectId,approvedPlan:approved.approvedPlan});
+ assert.match(args.approvedPlan,/^[a-f0-9]{64}$/);
+ const generate=h.tools.get('video_generate');
+ assert.equal((await h.gate({...h.exec,name:'video_generate',arguments:args})).kind,'ask');
+ await assert.rejects(generate.execute({...args,duration:5},h.exec),{code:'INVALID_APPROVED_PLAN_ARGS'});
+ await assert.rejects(generate.execute({...args,approvedPlan:'invalid'},h.exec),{code:'APPROVED_PLAN_MISMATCH'});
+ const model=h.config.model;
+ h.config.model='different';
+ await assert.rejects(generate.execute(args,h.exec),{code:'APPROVED_PLAN_MISMATCH'});
+ h.config.model=model;
+ assert.equal(h.posts,0);
+ assert.equal((await generate.execute(args,h.exec)).status,'succeeded');
+ assert.equal(h.posts,1);
+ const saved=await api.readProject(projectId,h.exec);
+ await writeFile(saved.storyboard.path,'changed');
+ await assert.rejects(generate.execute(args,h.exec),{code:'STORYBOARD_MISMATCH'});
+ assert.equal(h.posts,1);
+}));
+
+test('查询接受生成结果的 pendingTaskId，拒绝空值与冲突编号，不发起生成',()=>fixture(async h=>{
+ const status=h.tools.get('video_status');
+ for(const args of [{},{taskId:' '},{pendingTaskId:{}}])await assert.rejects(status.execute(args,h.exec),{code:'TASK_ID_REQUIRED'});
+ await assert.rejects(status.execute({taskId:'a',pendingTaskId:'b'},h.exec),{code:'TASK_ID_MISMATCH'});
+ const result=await status.execute({pendingTaskId:' task-2 '},h.exec);
+ assert.equal(result.taskId,'task-2');
+ assert.equal(result.status,'succeeded');
+ assert.equal(h.posts,0);
+}));

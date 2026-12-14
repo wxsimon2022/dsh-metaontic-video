@@ -20,10 +20,11 @@ export function taskTool(liveConfig) {
       properties: {
         taskId: {
           type: 'string',
-          description: '由 video_generate / video_extend 返回的任务 ID。',
+          description: '使用 video_generate / video_extend 返回的 taskId 或 pendingTaskId，不能用项目编号代替。',
         },
+        pendingTaskId: { type: 'string', description: '也可原样传入待查询的 pendingTaskId。两个字段只需提供一个。' },
       },
-      required: ['taskId'],
+      required: [],
     },
     output: {
       schema: {
@@ -78,8 +79,14 @@ export function taskTool(liveConfig) {
       const apiKey = resolveApiKey(config);
       assertConfigured(config, apiKey);
 
-      const taskId = String(args?.taskId ?? '').trim();
-      if (!taskId) throw new Error('taskId 不能为空。');
+      const ids = [args?.taskId, args?.pendingTaskId].filter(value => value !== undefined);
+      if (!ids.length || ids.some(id => typeof id !== 'string' || !id.trim())) {
+        throw Object.assign(new Error('taskId 不能为空。请复制生成结果的 pendingTaskId 或对应分段的 taskId，缺少原任务编号时不要重新提交生成。'), {code:'TASK_ID_REQUIRED'});
+      }
+      const taskId = ids[0].trim();
+      if (ids.some(id => id.trim() !== taskId)) {
+        throw Object.assign(new Error('taskId 与 pendingTaskId 不一致，请核对原任务并只传要查询的编号。'), {code:'TASK_ID_MISMATCH'});
+      }
 
       // 查询失败（401、限流、网络抖动）只说明「这次没查到」，不代表任务没生成：
       // 返回 unknown + 提示，让用户/模型稍后重试，而不是弹一个看起来像「任务失败」的报错。

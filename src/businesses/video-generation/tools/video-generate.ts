@@ -55,7 +55,7 @@ export function videoTool(liveConfig, deps, ctx) {
     parameters: {
       type: 'object',
       properties: {
-        approvedPlan: { type: 'string', description: '专业项目首次生成可直接使用审核返回的 approvedPlan，只与 projectId 一起传入。' },
+        approvedPlan: { type: 'string', description: '普通和专业项目首次生成均可直接使用审核返回的 approvedPlan，只与 projectId 一起传入。' },
         productionStrategy: {type:'string',enum:['continuous_segments','independent_shots'],description:'默认连续续拍。仅用户明确选择并审核独立镜头方案时用independent_shots，每镜独立计费，复用已审参考图，不输入上一段视频；每镜完成仍须审核后resume。'},
         shotFrames:{type:'array',items:{type:'object',properties:{firstFrameUrl:{type:'string'},lastFrameUrl:{type:'string'}}},description:'独立镜头逐镜首尾帧，与shotDurations等长；无素材的镜头填{}。全局firstFrameUrl仅用于首镜，lastFrameUrl仅用于末镜；人物参考图可共享。改素材须重审。'},
         shotDurations: {type:'array',items:{type:'integer',minimum:4},description:'独立镜头各秒数，之和必须等于duration，每镜不超模型上限；与segmentPrompts逐项对应。'},
