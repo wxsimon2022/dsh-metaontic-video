@@ -137,7 +137,7 @@ test('V3.1完整链路校验地点状态道具服装与对白原文',()=>{
  const prompts=structuredClone(state.artifacts.prompts.data);prompts.prompts[0].prompt='老人说“出发吧”。';
  assert.throws(()=>api.validateArtifact('prompts',prompts,state),/DIALOGUE_TEXT_MISMATCH/);
  const shots=structuredClone(state.artifacts.shots.data);shots.shots[0].dialogue_refs=[];
- assert.throws(()=>api.validateArtifact('shots',shots,state),/DIALOGUE_COVERAGE_GAP/);
+ assert.throws(()=>api.validateArtifact('shots',shots,state),/DIALOGUE_COVERAGE_GAP.*dialogue_refs.*编号 d/);
 });
 test('分镜服装归属错误返回镜号和登记的服装编号',()=>{
  const state=v31Project();

@@ -371,6 +371,7 @@ async function requestReview(config:any,batch:any,instructions:string,options:an
  if(instructions!==GLOBAL_INSTRUCTIONS&&batch.input.verified_issues?.length)contract+='\nverified_issues 是工具登记的当前版本复核证据；已修复项可省略，确有新证据表明问题仍存在时沿用原 ID 并标 OPEN 或 IN_PROGRESS。';
  const input=modelReviewInput(batch.input);
  if(instructions!==GLOBAL_INSTRUCTIONS && instructions!==LOCAL_REVIEW_INSTRUCTIONS) {
+  if (!input.chapter_scope) contract+='\n只有完整核查所有阶段且具备逐项故事评价证据后才可通过。PASS 或 PASS_WITH_WARNINGS 必须填写 review_stage="FINAL_REVIEW" 并在 review_scope 中列出全部五个阶段。缺少材料或证据时返回 REVISE_REQUIRED，明确列出未核实项，不得补造评价。';
   const warnings=narrativeDiagnostics(input.inputs.script?.data);
   if(warnings.length) {
    input.speech_budget_warnings=warnings;

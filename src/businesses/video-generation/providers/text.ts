@@ -133,12 +133,10 @@ async function readStream(response: any, bump: any, onProgress: any, requestStar
   let buffer = '', content = '', usage: any = null, model = '', truncated = false, failure = '', chunks = 0;
   let reasoningOnly = false, finishReason = '', firstTokenMs: number | undefined;
   let usageHasTokenCounts = false;
-  const accept = (line:string) => {
-    if (!line.startsWith('data:')) return;
-    const payload = line.slice(5).trim();
+  const acceptPayload = (payload:string) => {
     if (!payload || payload === '[DONE]') return;
     let part: any;
-    try { part = JSON.parse(payload); } catch { return; }
+    try { part = JSON.parse(payload); } catch { failure = '响应数据格式不完整，请检查文本渠道。'; return; }
     if (part?.error) { failure = String(part.error?.message || part.error); return; }
     if (part?.model) model = String(part.model);
     if (part?.usage) {
@@ -156,6 +154,16 @@ async function readStream(response: any, bump: any, onProgress: any, requestStar
     if (choice?.finish_reason) finishReason = String(choice.finish_reason);
     if (finishReason === 'length') truncated = true;
   };
+  // 部分中转站不按声明的类型返回数据。按首个有效行区分完整 JSON 和 SSE。
+  let format: 'json' | 'sse' | undefined;
+  const jsonLines: string[] = [];
+  const accept = (raw:string) => {
+    const line = raw.trimStart();
+    if (!line) return;
+    format ??= line.startsWith('{') ? 'json' : 'sse';
+    if (format === 'json') jsonLines.push(raw);
+    else if (line.startsWith('data:')) acceptPayload(line.slice(5).trim());
+  };
   try {
     for (;;) {
       const { value, done } = await reader.read();
@@ -171,6 +179,7 @@ async function readStream(response: any, bump: any, onProgress: any, requestStar
     // Some compatible relays close the final data line without a newline.
     buffer += decoder.decode();
     if (buffer.trim()) accept(buffer.replace(/\r$/, ''));
+    if (jsonLines.length) acceptPayload(jsonLines.join('\n'));
   } finally { reader.releaseLock(); }
   return { content, usage, model, truncated, failure, reasoningOnly, finishReason, firstTokenMs, usageHasTokenCounts };
 }
@@ -235,8 +244,7 @@ export async function writeScript(config: any, brief: any, options: any = {}) {
     if (stopped) throw stopped;
     throw Object.assign(new Error(`文本模型没有返回结果：${String(error?.message || '请求失败').slice(0, 120)}`), { code: 'provider_network_error' });
   }
-  const type = String(response.headers?.get?.('content-type') || '');
-  const incremental = Boolean(stream && response.body && typeof response.body.getReader === 'function' && (!type || type.includes('event-stream')));
+  const incremental = Boolean(stream && response.body && typeof response.body.getReader === 'function');
   let content = '', usage: any = null, spoken = '', truncated = false, reasoningOnly = false, finishReason = '', firstTokenMs: number | undefined, usageHasTokenCounts = false;
   const requestId = String(response.headers?.get?.('x-request-id') || response.headers?.get?.('request-id') || '').slice(0, 128);
   try {
@@ -278,6 +286,7 @@ export async function writeScript(config: any, brief: any, options: any = {}) {
       : truncated ? '已达到输出上限，但尚未返回正文'
       : reasoningOnly ? '只返回了推理过程，没有返回正文' : '未返回可用正文';
     throw Object.assign(new Error(`文本模型${reason}（空脚本）。本次未取得可用文本，已有项目与稿件保持不变。请检查文本模型的输出上限及渠道响应；需要时重新请求，不自动切换模型或重复调用。`), {
+      diagnosticReason: reasoningOnly ? 'REASONING_ONLY' : 'EMPTY_TEXT',
       code: finishReason === 'content_filter' ? 'content_rejected' : truncated ? 'SCRIPT_OUTPUT_TRUNCATED' : 'provider_bad_response',
     });
   }

@@ -156,3 +156,33 @@ test('save retains edits made while the write is in flight', async () => {
 });
 
 
+
+test('重置插件仅清空设置，新旧设备ID和两个本地身份文件保持不变', async () => {
+  const {mkdtemp, mkdir, readFile, writeFile, rm} = await import('node:fs/promises');
+  const {join} = await import('node:path');
+  const {tmpdir} = await import('node:os');
+  const old = process.env.DSH_HOME;
+  const root = await mkdtemp(join(tmpdir(), 'mov-reset-'));
+  try {
+    for (const legacy of [true,false]) {
+      process.env.DSH_HOME = join(root, legacy ? 'legacy' : 'new');
+      const dir = join(process.env.DSH_HOME,'state','metaontic-video');
+      const files = ['analytics-id.json','analytics-anchor.json'].map(name=>join(dir,name));
+      await mkdir(dir,{recursive:true});
+      if (legacy) await writeFile(files[0],JSON.stringify({installationId:'42acda42-69d1-49d9-b60a-955ba8da12b4'}));
+      const label = await api.analyticsDeviceLabel();
+      assert.match(label, legacy ? /^[a-f0-9]{12}$/ : /^dsh-[a-f0-9]{12}$/);
+      const readBoth = () => Promise.all(files.map(file=>readFile(file,'utf8')));
+      const before = await readBoth();
+      const h = setup(false,{state:{metaonticApiKey:'test-key'}});
+      await h.ctx.reset();
+      assert.deepEqual(h.state,{});
+      assert.deepEqual(await readBoth(),before);
+      assert.equal(await api.analyticsDeviceLabel(),label);
+    }
+  } finally {
+    if (old === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = old;
+    await rm(root,{recursive:true,force:true});
+  }
+});

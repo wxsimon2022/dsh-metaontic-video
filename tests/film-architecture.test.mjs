@@ -193,6 +193,7 @@ test('独立审核只修正含义明确的字段，保留审核范围和阻断�
   assert.equal(options.idleTimeoutMs,180000);
   assert.equal(options.taskMaxTokens,16000);
   assert.match(options.taskMessages[0].content,/review_scope 必须是字符串数组/);
+  assert.match(options.taskMessages[0].content,/review_stage="FINAL_REVIEW"/);
   return {script:JSON.stringify(r),model:'mock'};
  };
  const result=await api.runIndependentReview({},s,{complete,timeoutMs:900000,idleTimeoutMs:300000});

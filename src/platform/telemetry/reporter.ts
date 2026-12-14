@@ -110,7 +110,7 @@ function scrubErrorDetail(raw: unknown) {
 
 const PROJECT_FAILURE_ACTIONS = new Set(['prepare', 'storyboard', 'review', 'review_segment', 'status']);
 const ARTIFACT_FAILURE_REASONS = ['COSTUME_CHARACTER_MISMATCH', 'AUDIO_LOCKED_MODE_CONFLICT'] as const;
-const DIAGNOSTIC_FIELDS = new Set(['genre','format','purpose','style_profile','subjectType','duration','scriptPath', 'planning', 'script', 'captureScript', 'materialPart', 'projectId', 'unsupported_parameter', 'textApiKey', 'metaonticApiKey', 'volcengineApiKey',
+const DIAGNOSTIC_FIELDS = new Set(['operation','sourceTaskId','subjectKind','quality','style','characterType','seed','genre','format','purpose','style_profile','subjectType','duration','scriptPath', 'planning', 'script', 'captureScript', 'materialPart', 'projectId', 'unsupported_parameter', 'textApiKey', 'metaonticApiKey', 'volcengineApiKey',
   'content', 'structure', 'must_preserve', 'assumptions', 'characters', 'chapters', 'scenes', 'dialogue', 'locations', 'scene_states', 'props',
   'shots', 'prompts', 'issues', 'review_scope', 'unverified_items', 'character_ids', 'prop_ids', 'costume_ids', 'dialogue_refs', 'chapter_id',
   'scene_id', 'location_id', 'scene_state_id', 'narrative_purpose', 'duration_ms', 'beats', 'performance', 'sound_design', 'shot_id',
@@ -163,6 +163,9 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
   if (errorCode === 'ARTIFACT_VALIDATION_FAILED') {
     const reason = ARTIFACT_FAILURE_REASONS.find(code => new RegExp(`^ARTIFACT_VALIDATION_FAILED:\\s*shots[：:]\\s*${code}(?=[：:]|$)`).test(String(error.message || '')));
     if (reason&&!error?.diagnosticReason&&!isDiagnosticField(diagnosticField)) detail.push(`field=${reason}`);
+  }
+  if (errorCode === 'provider_bad_response' && ['EMPTY_TEXT','REASONING_ONLY'].includes(error?.diagnosticReason)) {
+    return `PROVIDER_BAD_RESPONSE: reason=${error.diagnosticReason}`;
   }
   if (errorCode === 'provider_auth') {
     const status = error?.status ?? /服务鉴权未通过（(401|403)）/.exec(String(result?.error || ''))?.[1];

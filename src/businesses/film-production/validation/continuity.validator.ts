@@ -134,7 +134,8 @@ export function validateReferences(stage: string, value: any, state: any) {
     }
     if(stage==='shots' && dialogue.size) {
       const covered=new Set(shots.flatMap(s=>s.dialogue_refs || []));
-      if([...dialogue.keys()].some(id=>!covered.has(id))) throw Error('DIALOGUE_COVERAGE_GAP');
+      const missing=[...dialogue.keys()].filter(id=>!covered.has(id));
+      if(missing.length) throw Error(`DIALOGUE_COVERAGE_GAP: 缺少 ${missing.length} 条对白引用，请在对应场次的镜头 dialogue_refs 中补齐批准稿编号 ${missing.slice(0,12).join('、')}${missing.length>12?' 等':''}。`);
       if(script?.document_source==='structured_script_v1') {
         const placements=new Map<string,{shot_id:string;start_ms:number}>();
         for(const shot of shots) for(const id of shot.dialogue_refs || []) {

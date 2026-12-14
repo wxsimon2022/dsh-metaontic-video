@@ -394,6 +394,8 @@ test('reported failures retain safe project action, storyboard counts, validatio
     return {ok:true};
   });
   const cases = [
+    ['video_script',{},Object.assign(Error('private'),{code:'provider_bad_response',diagnosticReason:'EMPTY_TEXT'}),'PROVIDER_BAD_RESPONSE: reason=EMPTY_TEXT'],
+    ['video_prepare_image',{},Object.assign(Error('private'),{code:'TOOL_INPUT_INVALID',diagnosticField:'operation'}),'TOOL_INPUT_INVALID: field=operation'],
     ['video_project',{action:'storyboard'},Object.assign(Error('private script'),{code:'STORYBOARD_PLAN_INVALID',diagnosticReason:'ROW_DURATION',expectedRows:2,actualRows:2}),'STORYBOARD_PLAN_INVALID: action=storyboard reason=ROW_DURATION expected=2 actual=2'],
     ['video_project',{action:'storyboard'},Object.assign(Error('private script path'),{code:'STORYBOARD_PLAN_INVALID',expectedRows:2,actualRows:6}),'STORYBOARD_PLAN_INVALID: action=storyboard expected=2 actual=6'],
     ['video_project',{action:'review'},Object.assign(Error('private prompt'),{code:'REVIEW_SPEC_REQUIRED',missingFields:['prompt','secret','resolution']}),'REVIEW_SPEC_REQUIRED: action=review field=prompt.resolution'],

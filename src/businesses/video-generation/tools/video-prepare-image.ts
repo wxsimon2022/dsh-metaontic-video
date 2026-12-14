@@ -297,30 +297,31 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
         catch { output.contextWarning = '图片任务已查询，但本地图片版本索引无法更新；当前结果仍可使用。'; }
         return { ...output, model, reviewRequired: !standaloneTask };
       }
+      const imageInputError = (diagnosticField:string, message:string) => Object.assign(new Error(message), {code:'TOOL_INPUT_INVALID', diagnosticField});
       const operation = args?.operation;
-      if (!operation) throw new Error('请明确指定图片用途 operation；商品参考图使用 create_image，人物角色图使用 create_character，真人照片转换仅使用 convert_reference 并须用户明确同意。');
+      if (!operation) throw imageInputError('operation', '请明确指定图片用途 operation；商品参考图使用 create_image，人物角色图使用 create_character，真人照片转换仅使用 convert_reference 并须用户明确同意。');
       const standalone = operation === 'create_image' || operation === 'edit_image';
-      if (!standalone && !['convert_reference', 'create_character'].includes(operation)) throw new Error('不支持的图片操作。');
-      if (args?.sourceTaskId && operation !== 'edit_image') throw new Error('sourceTaskId 仅可用于 edit_image 选择历史图片底图。');
-      if (args?.sourceTaskId && args?.image) throw new Error('历史版本和 image 不能同时指定底图，请二选一。');
-      if (['create_character', 'convert_reference'].includes(operation) && args?.subjectKind !== 'person') throw new Error(`${operation}仅用于人物主体；商品、场景和道具请使用create_image或edit_image并传subjectKind。`);
+      if (!standalone && !['convert_reference', 'create_character'].includes(operation)) throw imageInputError('operation', '不支持的图片操作。请将 operation 设为 create_image、edit_image、create_character 或 convert_reference。');
+      if (args?.sourceTaskId && operation !== 'edit_image') throw imageInputError('sourceTaskId', 'sourceTaskId 仅可用于 edit_image 选择历史图片底图。');
+      if (args?.sourceTaskId && args?.image) throw imageInputError('sourceTaskId', '历史版本和 image 不能同时指定底图，请二选一。');
+      if (['create_character', 'convert_reference'].includes(operation) && args?.subjectKind !== 'person') throw imageInputError('subjectKind', `${operation}仅用于人物主体；商品、场景和道具请使用create_image或edit_image并传subjectKind。`);
       const ratio = String(args?.ratio || (standalone ? '' : '1:1')).trim() as ImageRatio;
-      if (!IMAGE_RATIOS.includes(ratio)) throw new Error('请先选择图片比例：1:1、4:3、3:2、16:9、3:4、2:3 或 9:16。');
+      if (!IMAGE_RATIOS.includes(ratio)) throw imageInputError('ratio', '请先选择图片比例：1:1、4:3、3:2、16:9、3:4、2:3 或 9:16。');
       const quality = args?.quality ?? (standalone ? 'preview' : 'high');
-      if (quality !== 'preview' && quality !== 'high') throw new Error('图片质量只支持 preview 或 high。');
-      if (args?.subjectKind === 'product' && !standalone) throw new Error('商品参考图不得进入人物角色生成或真人照片转换流程，请使用create_image或edit_image。');
+      if (quality !== 'preview' && quality !== 'high') throw imageInputError('quality', '图片质量只支持 preview 或 high。');
+      if (args?.subjectKind === 'product' && !standalone) throw imageInputError('subjectKind', '商品参考图不得进入人物角色生成或真人照片转换流程，请使用create_image或edit_image。');
       const style = String(args?.style || '').trim();
-      if (!standalone && !style) throw new Error('请先确定画面风格。');
+      if (!standalone && !style) throw imageInputError('style', '请先确定画面风格。');
       const characterType = args?.characterType ?? 'stylized';
-      if (!['realistic', 'stylized'].includes(characterType)) throw new Error('不支持的角色风格类型。');
-      if (operation === 'convert_reference' && characterType !== 'stylized') throw new Error('真人限制转换必须使用非真人风格，不能转换为真人写实。');
-      if (args?.seed !== undefined && !Number.isSafeInteger(args.seed)) throw new Error('seed 必须是安全整数。');
+      if (!['realistic', 'stylized'].includes(characterType)) throw imageInputError('characterType', '不支持的角色风格类型。');
+      if (operation === 'convert_reference' && characterType !== 'stylized') throw imageInputError('characterType', '真人限制转换必须使用非真人风格，不能转换为真人写实。');
+      if (args?.seed !== undefined && !Number.isSafeInteger(args.seed)) throw imageInputError('seed', 'seed 必须是安全整数。');
       let input;
       let prompt;
       let parentTaskId = '';
       if (standalone) {
         prompt = String(args?.prompt || '').trim();
-        if (!prompt || prompt.length > 5000) throw new Error('请填写 1–5000 字的图片描述或修改指令。');
+        if (!prompt || prompt.length > 5000) throw imageInputError('prompt', '请填写 1–5000 字的图片描述或修改指令。');
         if (operation === 'edit_image') {
           if (args?.sourceTaskId) {
             const sourceTaskId = String(args.sourceTaskId).trim();

@@ -284,3 +284,22 @@ test('文本模型按故障分类且不自动重试',async()=>{
     assert.equal(calls,1);
   }
 });
+
+test('流式请求兼容错标类型的 JSON 和 SSE，保留用量且不重发', async () => {
+  const part = {choices:[{message:{content:'完整正文'}}],usage:{completion_tokens:8}};
+  for (const reply of [
+    new Response(JSON.stringify(part,null,2),{headers:{'content-type':'text/event-stream'}}),
+    sseResponse([part],{headers:{'content-type':'application/json'}})
+  ]) {
+    let calls = 0;
+    const result = await api.writeScript(config,{idea:'x'},{fetcher:async()=>{calls++;return reply;}});
+    assert.equal(result.script,'# 完整正文');
+    assert.equal(result.usage.completionTokens,8);
+    assert.equal(calls,1);
+  }
+});
+
+test('流中出现损坏的数据时不交付残缺正文',async()=>{
+  const fetcher = async()=>new Response('data: {"choices":[{"delta":{"content":"片段"}}]}\n\ndata: {\n\n');
+  await assert.rejects(api.writeScript(config,{idea:'x'},{fetcher}),/格式不完整/);
+});
