@@ -27,7 +27,7 @@ export async function recoverGiteeQuota({
   client,
   apply = applyCleanup,
 } = {}) {
-  const gitee = client || createGiteeClient({ slug: 'hackloop/metaontic-video', token, request });
+  const gitee = client || createGiteeClient({ slug: 'hackloop/dsh-metaontic-video', token, request });
   const [releases, tags] = await Promise.all([gitee.listReleases(), gitee.listTags()]);
   const plan = planCleanup({
     tags,

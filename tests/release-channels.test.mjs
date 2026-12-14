@@ -42,7 +42,7 @@ test('old channel response cannot overwrite new selection',async()=>{
 test('installation never falls back to master or URLs when a fixed npm version fails to resolve',async()=>{
  const ctx=setup([]);const specs=[];
  const actions=ctx.createUpdateActions({verifyRuntime:async()=>true,updateConfirm:true,updateLatest:'3.10.0',availableVersions:['3.10.0','3.8.2'],
- setUpdateConfirm(){},setUpdateStatus(){},setUpdateMessage(){},t:key=>key,UPDATE_SPEC:'git+https://gitee.com/hackloop/metaontic-video.git',
+ setUpdateConfirm(){},setUpdateStatus(){},setUpdateMessage(){},t:key=>key,UPDATE_SPEC:'git+https://gitee.com/hackloop/dsh-metaontic-video.git',
  PLUGIN_PACKAGE:'metaontic-video',UPDATE_ATTEMPTS:1,manager:()=>({manager:{
  listBundles: async () => ({ok:true,value:[{name:'metaontic-video',installed:true,source:'metaontic-video@3.0.0'}]}), updateBundle:async (name,version)=>{const spec=`${name}@${version}`;specs.push(spec);return {ok:false,error:{message:'Could not resolve'}};},
  removeBundle:()=>assert.fail('must not uninstall'),}})});

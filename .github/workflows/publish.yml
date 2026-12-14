@@ -54,7 +54,7 @@ jobs:
           fi
           test "$GITHUB_REF_NAME" = "v$VERSION" || { echo 'Run this workflow on the matching version tag.'; exit 1; }
           # Gitee 流水线先发 Release：Gitee 上已经有这一版时，GitHub 直接镜像同一份成品，两边不会各打一份包。
-          if curl -fsSL --max-time 30 -o /tmp/gitee-release.json "https://gitee.com/api/v5/repos/hackloop/metaontic-video/releases/tags/v$VERSION" \
+          if curl -fsSL --max-time 30 -o /tmp/gitee-release.json "https://gitee.com/api/v5/repos/hackloop/dsh-metaontic-video/releases/tags/v$VERSION" \
             && node -e 'const r=JSON.parse(require("node:fs").readFileSync("/tmp/gitee-release.json","utf8")); if(!r||!r.tag_name) process.exit(1)'; then
             echo "Gitee 已有 v$VERSION 正式版：按原成品镜像到 GitHub"
             echo "mirror=1" >> "$GITHUB_OUTPUT"; echo "version=$VERSION" >> "$GITHUB_OUTPUT"; echo "sha=-" >> "$GITHUB_OUTPUT"

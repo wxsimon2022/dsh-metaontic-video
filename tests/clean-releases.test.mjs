@@ -211,7 +211,7 @@ test('执行阶段汇总失败项，保留版本的多余附件按当前远端�
 
 test('文档里写死的下载地址对应版本受保护，不会被回收', () => {
   const guide = [
-    'https://gitee.com/hackloop/metaontic-video/releases/download/v3.13.10/metaontic-video-3.13.10.tgz',
+    'https://gitee.com/hackloop/dsh-metaontic-video/releases/download/v3.13.10/metaontic-video-3.13.10.tgz',
     '形如 https://github.com/x/y/releases/download/v数字版本号/metaontic-video-数字版本号.tgz',
     'https://github.com/x/y/releases/download/v3.13.10/MetaOnticVideo-Windows-3.13.10.zip',
   ];

@@ -27,7 +27,7 @@ export function createSupportAction({ React, t, PAGE_CSS }: any) {
         style: { alignSelf: 'center', whiteSpace: 'nowrap' }, 'aria-haspopup': 'dialog', 'aria-expanded': open,
         onClick: () => setOpen(true),
       }, t('communityContact')),
-      h('a', { className: 'mov-btn mov-support-action', 'data-action': 'submit-feedback', href: 'https://gitee.com/hackloop/metaontic-video/issues/new', target: '_blank', rel: 'noopener noreferrer', style: { alignSelf: 'center', whiteSpace: 'nowrap', textDecoration: 'none' } }, t('submitFeedback')),
+      h('a', { className: 'mov-btn mov-support-action', 'data-action': 'submit-feedback', href: 'https://gitee.com/hackloop/dsh-metaontic-video/issues/new', target: '_blank', rel: 'noopener noreferrer', style: { alignSelf: 'center', whiteSpace: 'nowrap', textDecoration: 'none' } }, t('submitFeedback')),
       h('div', { className: 'mov-sponsor-group', style: { alignSelf: 'center' } },
         h('span', { className: 'mov-sponsor-label' }, t('sponsor')),
         ...SPONSOR_LINKS.map((sponsor) => h('a', { key: sponsor.id, className: 'mov-sponsor-logo', href: sponsor.href,

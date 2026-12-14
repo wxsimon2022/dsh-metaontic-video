@@ -62,7 +62,7 @@ test('流水线发版：正式版标签打包发布并核对附件，记录成�
   const logs = [];
   try {
     const calls = [];
-    const publish = async args => { calls.push(args); return 'https://gitee.com/hackloop/metaontic-video/releases/tag/v1.0.0'; };
+    const publish = async args => { calls.push(args); return 'https://gitee.com/hackloop/dsh-metaontic-video/releases/tag/v1.0.0'; };
     const result = await runCiRelease({ cwd: dir, dist: 'dist', tag: 'v1.0.0', env: { TOKEN_GITEE: 'pipeline-token' }, publish, log: line => logs.push(line) });
     assert.equal(result.status, 'published');
     assert.equal(result.version, '1.0.0');
@@ -114,7 +114,7 @@ test('手动运行流水线：RELEASE_TAG 指标签、RELEASE_NOTES 指发版描
   const dir = await fixture();
   try {
     const calls = [];
-    const publish = async args => { calls.push(args); return 'https://gitee.com/hackloop/metaontic-video/releases/tag/v1.0.0'; };
+    const publish = async args => { calls.push(args); return 'https://gitee.com/hackloop/dsh-metaontic-video/releases/tag/v1.0.0'; };
     await runCiRelease({ cwd: dir, dist: 'dist', tag: '', env: { RELEASE_TAG: 'v1.0.0', RELEASE_NOTES: '优化：连拍跳过已有成果的段。', GITEE_TOKEN: 't' }, publish, log: () => {} });
     assert.equal(calls[0].tag, 'v1.0.0');
     assert.equal(calls[0].notes, 'MetaOnticVideo v1.0.0\n\n优化\n- 连拍跳过已有成果的段。\n', '发行版正文用手动填写的描述');
@@ -131,7 +131,7 @@ test('Gitee Go 仅手动补录，GitHub 流水线校验原成品后同步', asyn
   const gitee = await readFile(new URL('../.workflow/MetaOnticVideo.yml', import.meta.url), 'utf8');
   assert.match(gitee, /triggers:\n(?: *#[^\n]*\n)*  trigger: manual\nstages:/);
   assert.match(gitee, /if \[ -n "\$RELEASE_TAG" \]; then.*node scripts\/ci-release\.mjs/);
-  assert.doesNotMatch(gitee, /github\.com\/wxsimon2022\/metaontic-video\.git/);
+  assert.doesNotMatch(gitee, /github\.com\/wxsimon2022\/dsh-metaontic-video\.git/);
   assert.match(gitee, /- step: publish@general_artifacts/);
   assert.match(gitee, /dependArtifact: PLUGIN_PACKAGE/);
   const mirror = await readFile(new URL('../.github/workflows/sync-gitee.yml', import.meta.url), 'utf8');

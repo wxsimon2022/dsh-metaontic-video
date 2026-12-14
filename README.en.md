@@ -22,13 +22,13 @@ Fallback online installation links:
 Gitee:
 
 ```text
-https://gitee.com/hackloop/metaontic-video/releases/download/latest/metaontic-video.tgz
+https://gitee.com/hackloop/dsh-metaontic-video/releases/download/latest/metaontic-video.tgz
 ```
 
 GitHub fallback:
 
 ```text
-https://github.com/wxsimon2022/metaontic-video/releases/latest/download/metaontic-video.tgz
+https://github.com/wxsimon2022/dsh-metaontic-video/releases/latest/download/metaontic-video.tgz
 ```
 
 ## Get started
@@ -41,4 +41,4 @@ Example: “Make a 30-second vertical 720P video showing a peaceful lake at dawn
 
 ## Links
 
-[Website & user guide](https://ai.mybfs.cn) · [AI-readable product summary](https://ai.mybfs.cn/llms.txt) · [Issues](https://github.com/wxsimon2022/metaontic-video/issues) · [Changelog](./CHANGELOG.md) · [Development](./docs/engineering/development.md) · [Source license: no modifications or source sales](./LICENSE)
+[Website & user guide](https://ai.mybfs.cn) · [AI-readable product summary](https://ai.mybfs.cn/llms.txt) · [Issues](https://github.com/wxsimon2022/dsh-metaontic-video/issues) · [Changelog](./CHANGELOG.md) · [Development](./docs/engineering/development.md) · [Source license: no modifications or source sales](./LICENSE)

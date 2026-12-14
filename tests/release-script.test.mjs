@@ -52,7 +52,7 @@ test('release dry run changes no files, tags or git index and starts no publicat
    assert.notEqual(piped.status,0);assert.match(piped.stderr,/Gitee Go 自动发版已停用/);
   }
   const both=spawnSync(process.execPath,[path.join(dir,'scripts/release.mjs'),'1.0.1','--notes',path.join(dir,'plan.json'),'--dry-run','--both'],{encoding:'utf8',timeout:10000,env});
-  assert.equal(both.status,0,both.stderr);assert.match(both.stdout,/Gitee \+ GitHub/);assert.match(both.stdout,/github\.com\/wxsimon2022\/metaontic-video\/releases\/tag\/v1\.0\.1/);
+  assert.equal(both.status,0,both.stderr);assert.match(both.stdout,/Gitee \+ GitHub/);assert.match(both.stdout,/github\.com\/wxsimon2022\/dsh-metaontic-video\/releases\/tag\/v1\.0\.1/);
   const all=spawnSync(process.execPath,[path.join(dir,'scripts/release.mjs'),'1.0.1','--notes',path.join(dir,'plan.json'),'--dry-run','--all'],{encoding:'utf8',timeout:10000,env});
   assert.equal(all.status,0,all.stderr);assert.match(all.stdout,/GitHub \+ npm，流水线同步 Gitee/);assert.match(all.stdout,/npm 提交确认/);
   const invalidAll=spawnSync(process.execPath,[path.join(dir,'scripts/release.mjs'),'1.0.1','--all','--pipeline','--dry-run'],{encoding:'utf8',timeout:10000,env});

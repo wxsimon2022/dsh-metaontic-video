@@ -1149,7 +1149,7 @@
 
 ## v3.12.1
 
-日期：2026-11-02 · 正式版 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.12.1)
+日期：2026-11-02 · 正式版 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.12.1)
 
 ### 修复
 
@@ -1163,7 +1163,7 @@
 
 ## v3.12.0
 
-日期：2026-11-02 · 正式版 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.12.0)
+日期：2026-11-02 · 正式版 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.12.0)
 
 ### 新增
 
@@ -1182,7 +1182,7 @@
 
 ## v3.11.4
 
-日期：2026-11-02 · 正式版 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.11.4)
+日期：2026-11-02 · 正式版 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.11.4)
 
 ### 优化
 
@@ -1196,7 +1196,7 @@
 
 ## v3.11.3
 
-日期：2026-11-01 · 正式版 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.11.3)
+日期：2026-11-01 · 正式版 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.11.3)
 
 ### 优化
 
@@ -1208,7 +1208,7 @@
 
 ## v3.11.2
 
-日期：2026-11-01 · 正式版 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.11.2)
+日期：2026-11-01 · 正式版 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.11.2)
 
 ### 优化
 
@@ -1222,7 +1222,7 @@
 
 ## v3.11.1
 
-日期：2026-11-01 · 正式版 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.11.1)
+日期：2026-11-01 · 正式版 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.11.1)
 
 ### 新增
 
@@ -1244,7 +1244,7 @@
 
 ## v3.11.0
 
-日期：2026-11-01 · 正式版 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.11.0)
+日期：2026-11-01 · 正式版 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.11.0)
 
 ### 新增
 
@@ -1264,7 +1264,7 @@
 
 ## v3.10.0
 
-日期：2026-11-01 · 正式版 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.10.0)
+日期：2026-11-01 · 正式版 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.10.0)
 
 ### 新增
 
@@ -1285,7 +1285,7 @@
 
 ## v3.10.0-beta.2
 
-日期：2026-11-01 · 预发布 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.10.0-beta.2)
+日期：2026-11-01 · 预发布 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.10.0-beta.2)
 
 ### 修复
 
@@ -1298,7 +1298,7 @@
 
 ## v3.10.0-beta.1
 
-日期：2026-11-01 · 预发布 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.10.0-beta.1)
+日期：2026-11-01 · 预发布 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.10.0-beta.1)
 
 ### 新增
 
@@ -1318,7 +1318,7 @@
 
 ## v3.9.0
 
-日期：2026-11-01 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.9.0)
+日期：2026-11-01 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.9.0)
 
 ### 新增
 
@@ -1337,7 +1337,7 @@
 
 ## v3.8.2
 
-日期：2026-11-01 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.8.2)
+日期：2026-11-01 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.8.2)
 
 ### 新增
 
@@ -1351,7 +1351,7 @@
 
 ## v3.8.1
 
-日期：2026-11-01 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.8.1)
+日期：2026-11-01 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.8.1)
 
 ### 优化
 
@@ -1366,7 +1366,7 @@
 
 ## v3.8.0
 
-日期：2026-11-01 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.8.0)
+日期：2026-11-01 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.8.0)
 
 ### 新增
 
@@ -1380,7 +1380,7 @@
 
 ## v3.7.0
 
-日期：2026-11-01 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.7.0)
+日期：2026-11-01 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.7.0)
 
 ### 新增
 
@@ -1402,7 +1402,7 @@
 
 ## v3.6.0
 
-日期：2026-10-31 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.6.0)
+日期：2026-10-31 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.6.0)
 
 ### 新增
 
@@ -1425,7 +1425,7 @@
 
 ## v3.5.0
 
-日期：2026-10-31 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.5.0)
+日期：2026-10-31 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.5.0)
 
 ### 新增
 
@@ -1442,7 +1442,7 @@
 
 ## v3.4.0
 
-日期：2026-10-31 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.4.0)
+日期：2026-10-31 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.4.0)
 
 ### 新增
 
@@ -1507,7 +1507,7 @@
 
 ## v3.3.2
 
-日期：2026-10-31 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.3.2)
+日期：2026-10-31 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.3.2)
 
 - 修复脚本审核展示约束：首次与每次改稿先保存并完整展示当前版脚本，只给路径、摘要或修改点不算展示。
 - 文件展示完成后才发起审核提问，禁止并行或同批调用；展示失败时回退完整正文。
@@ -1525,7 +1525,7 @@
 
 ## v3.3.0
 
-日期：2026-10-31 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.3.0)
+日期：2026-10-31 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.3.0)
 
 - 新增设置页后台更新检查：发现新版本时在当前版本号旁显示摇摆铃铛，自动检查失败静默处理，不影响正常操作。
 - 修复接缝裁剪覆盖用户合并方式的问题，裁剪后仍遵循所选拼接方式。
@@ -1536,7 +1536,7 @@
 
 ## v3.2.2
 
-日期：2026-10-31 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.2.2)
+日期：2026-10-31 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.2.2)
 
 - 登录与设备凭据同步改为批量保存，避免逐字段重载造成配置不完整。
 - 重置配置改为批量清除，检查结果并反馈成功或失败，失败时保留本机登录凭据。
@@ -1547,7 +1547,7 @@
 
 ## v3.2.1
 
-日期：2026-10-31 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.2.1)
+日期：2026-10-31 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.2.1)
 
 - 优化设置页中英文文案：统一密钥用词，精简登录、保存、更新与异常提示，移除固定价格倍数和绝对化描述。
 - 接入方式名称调整为「MetaOnticVideo」。
@@ -1557,7 +1557,7 @@
 
 ## v3.2.0
 
-日期：2026-10-31 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.2.0)
+日期：2026-10-31 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.2.0)
 
 发布状态：GitHub、Gitee 源码与标签已推送；npm 工作流因缺少有效发布凭据失败，尚未验证 npm 发布成功。
 
@@ -1571,7 +1571,7 @@
 
 ## v3.1.0
 
-日期：2026-10-31 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.1.0)
+日期：2026-10-31 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.1.0)
 
 - 新增创意完善流程：先展开故事看点、发展和结尾，再编写视频脚本。
 - 按题材选择画面风格、对白、音乐与镜头，支持短剧、产品展示、风景和动画等表达。
@@ -1582,7 +1582,7 @@
 
 ## v3.0.1
 
-日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v3.0.1)
+日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v3.0.1)
 
 - 修复设置页更新内容与当前版本不一致的问题，始终显示本机当前版本的更新说明。
 - 检查更新和历史缓存不再覆盖当前版本说明。
@@ -1591,7 +1591,7 @@
 
 ## v2.16.0
 
-日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v2.16.0)
+日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v2.16.0)
 
 - 新增生成等待卡片：旋转动画、流动条纹、扫光、动态状态点和实时等待计时。
 - 新增估算进度：等待期间最高99%，识别成功后100%；失败或停止明确显示，动效结束。
@@ -1601,7 +1601,7 @@
 
 ## v2.15.4
 
-日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v2.15.4)
+日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v2.15.4)
 
 - 修复交付单文件时移动原片的问题，两段原片与合成成片分别保留。
 - 优化30秒脚本分段与续拍交接，明确本段新动作、新对白和结束状态，减少剧情重演。
@@ -1610,7 +1610,7 @@
 
 ## v2.15.3
 
-日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v2.15.3)
+日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v2.15.3)
 
 - 新增本地脱敏请求日志，按日保存创建任务与查询任务的请求记录。
 - 记录独立请求ID、耗时、HTTP状态、模型、任务ID和上游请求ID，便于排查重复提交。
@@ -1618,7 +1618,7 @@
 
 ## v2.15.2
 
-日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v2.15.2)
+日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v2.15.2)
 
 - 修复插件启动失败：客户端打包为独立普通脚本，消除顶层 import。
 - 优化版本检测：多源并发取最高版本，提交号查询不再阻塞结果，刷新旧缓存。
@@ -1627,7 +1627,7 @@
 
 ## v2.15.1
 
-日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v2.15.1)
+日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v2.15.1)
 
 - 按当前能力重整README，更新接入方式、逐段预览续做、原始分段保留、素材输入及接缝裁剪说明。
 - 规范后续发布：使用带新增、优化、修复和验证说明的附注标签，版本更新内容与包版本同步维护。
@@ -1635,7 +1635,7 @@
 
 ## v2.15.0
 
-日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v2.15.0)
+日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v2.15.0)
 
 - 新增 A 服务端领 Key / B 火山 API Key 直连，保存时清理非当前方式配置。
 - 按模型映射单次时长：2.0 为15秒、2.5 为30秒；暂隐藏2.5选项，保留兼容逻辑。
@@ -1647,95 +1647,95 @@
 
 ## v2.14.2
 
-日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v2.14.2)
+日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v2.14.2)
 
 - 优化请求恢复与导演提示词的一致性。
 
 ## v2.14.1
 
-日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v2.14.1)
+日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v2.14.1)
 
 - 新增续做锁，同一份暂停进度同时只允许一次续做，减少重复提交与扣费；支持过期锁恢复。
 
 ## v2.14.0
 
-日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v2.14.0)
+日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v2.14.0)
 
 - 视频延长支持本地合并、逐段确认与断点续做。
 - 中断或超时时先交付已生成片段；修复并发任务临时文件冲突。
 
 ## v2.13.0
 
-日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v2.13.0)
+日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v2.13.0)
 
 - 长视频改为逐段生成，每段完成后确认是否继续；支持从暂停进度续做。
 
 ## v2.12.0
 
-日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v2.12.0)
+日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v2.12.0)
 
 - 参考图支持 latest 最近上传图片简写。
 - 支持单独调整接缝音频淡化时长，减轻音乐衔接突变。
 
 ## v2.11.0
 
-日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v2.11.0)
+日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v2.11.0)
 
 - 新增人物形象参考图，支持本机图片、Base64 与公网 URL。
 - 检查更新增加镜像源兜底。
 
 ## v2.10.5
 
-日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v2.10.5)
+日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v2.10.5)
 
 - 完善更新检测镜像兜底与版本标签安装，验证在线更新流程。
 
 ## v2.10.4
 
-日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v2.10.4)
+日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v2.10.4)
 
 - 更新检测支持 Gitee API 限流时回退镜像源；安装依次尝试提交号、版本标签与旧格式。
 
 ## v2.10.3
 
-日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v2.10.3)
+日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v2.10.3)
 
 - 发布用于验证一键在线更新。
 
 ## v2.10.2
 
-日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v2.10.2)
+日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v2.10.2)
 
 - 修复并发分段文件名冲突，完善轮询重试、下载超时和临时文件清理。
 - 修复任务无视频链接时的状态判断，并贯通取消信号。
 
 ## v2.10.1
 
-日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v2.10.1)
+日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v2.10.1)
 
 - 查询暂时失败时重试，不再直接判断为未生成；保留任务 ID，支持后续查询恢复。
 
 ## v2.10.0
 
-日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v2.10.0)
+日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v2.10.0)
 
 - 视频导演增加脚本审核与制作确认两道人工确认，统一人物形象相关术语。
 
 ## v2.9.1
 
-日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v2.9.1)
+日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v2.9.1)
 
 - 在线更新改为带提交号的原地重装，支持限流自动重试与提示。
 
 ## v2.9.0
 
-日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v2.9.0)
+日期：2026-10-30 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v2.9.0)
 
 - 单条成片上限调整为 120 秒，中间分段失败时交付已完成片段。
 
 ## v1.1.0
 
-日期：2026-10-29 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v1.1.0)
+日期：2026-10-29 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v1.1.0)
 
 - 视频生成前增加人工确认与费用预估，额度不足时阻止调用。
 - 设置页新增使用记录、费用合计；长视频按最少段数拆分。
@@ -1743,12 +1743,12 @@
 
 ## v1.0.2
 
-日期：2026-10-29 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v1.0.2)
+日期：2026-10-29 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v1.0.2)
 
 
 ## v1.0.1
 
-日期：2026-10-29 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v1.0.1)
+日期：2026-10-29 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v1.0.1)
 
 - 增加邮箱验证码注册、设备绑定与本机密钥恢复，服务端统一下发密钥。
 - 设置页展示剩余与已用额度，优化注册状态和配置保存交互。
@@ -1758,7 +1758,7 @@
 
 ## v1.0.0
 
-日期：2026-10-27 · [查看版本源码](https://github.com/wxsimon2022/metaontic-video/tree/v1.0.0)
+日期：2026-10-27 · [查看版本源码](https://github.com/wxsimon2022/dsh-metaontic-video/tree/v1.0.0)
 
 - 首次提供 MetaOnticVideo 插件，支持 Seedance 视频延长与插件配置页。
 - 完善插件描述，配置尚未就绪时显示原因，避免设置页空白。

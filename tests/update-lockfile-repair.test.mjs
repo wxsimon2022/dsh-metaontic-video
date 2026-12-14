@@ -19,7 +19,7 @@ function load(overrides = {}) {
 
 const { stripUnverifiableEntries, locateProfileDir, locateLockfiles, locateStagingLockfiles, updateLockfilesToWatch, repairUpdateLockfile, startUpdateLockfileRepair } = load();
 const URL_OLD = 'https://gitee.com/hackloop/metaontic-video/releases/download/v3.13.10/metaontic-video-3.13.10.tgz';
-const URL_NEW = 'https://gitee.com/hackloop/metaontic-video/releases/download/v3.13.11/metaontic-video-3.13.11.tgz';
+const URL_NEW = 'https://gitee.com/hackloop/dsh-metaontic-video/releases/download/v3.13.11/metaontic-video-3.13.11.tgz';
 
 const lockfile = (resolutionOf, extra = '') => `lockfileVersion: '9.0'
 
@@ -81,7 +81,7 @@ snapshots:
   const { text, removed } = stripUnverifiableEntries(withOld);
   assert.deepEqual([...removed], [`metaontic-video@${URL_OLD}`]);   // vm 里的数组跨 realm，先拷回宿主数组再比
   assert.doesNotMatch(text, new RegExp(URL_OLD.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
-  assert.match(text, /metaontic-video@https:\/\/gitee\.com\/hackloop\/metaontic-video\/releases\/download\/v3\.13\.11/);
+  assert.match(text, /metaontic-video@https:\/\/gitee\.com\/hackloop\/dsh-metaontic-video\/releases\/download\/v3\.13\.11/);
 });
 
 test('Windows 的 CRLF 锁文件保持同样的换行风格', () => {
@@ -223,17 +223,17 @@ packages:
     resolution: {integrity: sha512-CCC=, tarball: ${URL_NEW}}
     version: 3.13.11
 
-  metaontic-video@https://gitee.com/hackloop/metaontic-video/releases/download/v3.13.12/metaontic-video-3.13.12.tgz:
-    resolution: {tarball: https://gitee.com/hackloop/metaontic-video/releases/download/v3.13.12/metaontic-video-3.13.12.tgz}
+  metaontic-video@https://gitee.com/hackloop/dsh-metaontic-video/releases/download/v3.13.12/metaontic-video-3.13.12.tgz:
+    resolution: {tarball: https://gitee.com/hackloop/dsh-metaontic-video/releases/download/v3.13.12/metaontic-video-3.13.12.tgz}
     version: 3.13.12
 
 snapshots:
 
   metaontic-video@${URL_NEW}: {}
-  metaontic-video@https://gitee.com/hackloop/metaontic-video/releases/download/v3.13.12/metaontic-video-3.13.12.tgz: {}
+  metaontic-video@https://gitee.com/hackloop/dsh-metaontic-video/releases/download/v3.13.12/metaontic-video-3.13.12.tgz: {}
 `;
   const { text, removed } = stripUnverifiableEntries(before);
-  assert.deepEqual([...removed], ['metaontic-video@https://gitee.com/hackloop/metaontic-video/releases/download/v3.13.12/metaontic-video-3.13.12.tgz']);
+  assert.deepEqual([...removed], ['metaontic-video@https://gitee.com/hackloop/dsh-metaontic-video/releases/download/v3.13.12/metaontic-video-3.13.12.tgz']);
   assert.doesNotMatch(text, /3\.13\.12/);
   assert.match(text, /sha512-CCC=/);                              // 正常记录与 importers 声明都留着
   assert.match(text, new RegExp(`version: ${URL_NEW}`.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));

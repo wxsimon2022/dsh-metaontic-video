@@ -10,7 +10,7 @@ export function previousRelease(releases,current){
  return valid[0].tag_name;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- const repo=process.env.GITHUB_REPOSITORY||'wxsimon2022/metaontic-video';
+ const repo=process.env.GITHUB_REPOSITORY||'wxsimon2022/dsh-metaontic-video';
  const releases=JSON.parse(execFileSync('gh',['api',`repos/${repo}/releases?per_page=100`],{encoding:'utf8'}));
  const version=JSON.parse(readFileSync('package.json','utf8')).version;
  const tag=previousRelease(releases,version);

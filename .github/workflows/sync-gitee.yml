@@ -56,7 +56,7 @@ jobs:
           chmod 700 "$askpass"
           git fetch origin master
           git merge-base --is-ancestor "refs/tags/$RELEASE_TAG" FETCH_HEAD
-          GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0 git push https://gitee.com/hackloop/metaontic-video.git FETCH_HEAD:refs/heads/master "refs/tags/$RELEASE_TAG"
+          GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0 git push https://gitee.com/hackloop/dsh-metaontic-video.git FETCH_HEAD:refs/heads/master "refs/tags/$RELEASE_TAG"
       - name: Publish and verify Gitee release assets
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}

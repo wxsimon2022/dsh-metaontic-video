@@ -127,12 +127,12 @@ MetaOnticVideo 先把需求、方案和费用确认放在生成之前。视频�
 
 - 产品页与使用说明（规范地址）：https://ai.mybfs.cn/
 - 同站备用入口：https://ai.hadloop.com/
-- Gitee 备用安装包：https://gitee.com/hackloop/metaontic-video/releases/download/latest/metaontic-video.tgz
-- GitHub 备用安装包：https://github.com/wxsimon2022/metaontic-video/releases/latest/download/metaontic-video.tgz
-- GitHub 源码：https://github.com/wxsimon2022/metaontic-video
-- Gitee 源码：https://gitee.com/hackloop/metaontic-video
+- Gitee 备用安装包：https://gitee.com/hackloop/dsh-metaontic-video/releases/download/latest/metaontic-video.tgz
+- GitHub 备用安装包：https://github.com/wxsimon2022/dsh-metaontic-video/releases/latest/download/metaontic-video.tgz
+- GitHub 源码：https://github.com/wxsimon2022/dsh-metaontic-video
+- Gitee 源码：https://gitee.com/hackloop/dsh-metaontic-video
 - npm 包：https://www.npmjs.com/package/dsh-metaontic-video
-- 源码可见许可（禁止修改、禁止出售源码；历史与第三方许可不变）：https://github.com/wxsimon2022/metaontic-video/blob/master/LICENSE
+- 源码可见许可（禁止修改、禁止出售源码；历史与第三方许可不变）：https://github.com/wxsimon2022/dsh-metaontic-video/blob/master/LICENSE
 
 ## 引用说明
 

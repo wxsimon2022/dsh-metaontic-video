@@ -23,16 +23,16 @@ export const ANALYTICS_URL = 'https://ai.hadloop.com/api/v1/analytics/events';
 
 /** 发布仓库：Gitee 是主发布渠道，GitHub 是镜像。 */
 export const GITEE = {
-  slug: 'hackloop/metaontic-video',
-  web: 'https://gitee.com/hackloop/metaontic-video',
-  api: 'https://gitee.com/api/v5/repos/hackloop/metaontic-video',
-  transport: 'git@gitee.com:hackloop/metaontic-video.git',
+  slug: 'hackloop/dsh-metaontic-video',
+  web: 'https://gitee.com/hackloop/dsh-metaontic-video',
+  api: 'https://gitee.com/api/v5/repos/hackloop/dsh-metaontic-video',
+  transport: 'git@gitee.com:hackloop/dsh-metaontic-video.git',
 };
 export const GITHUB = {
-  slug: 'wxsimon2022/metaontic-video',
-  web: 'https://github.com/wxsimon2022/metaontic-video',
-  api: 'https://api.github.com/repos/wxsimon2022/metaontic-video',
-  transport: 'git@ssh.github.com:wxsimon2022/metaontic-video.git',
+  slug: 'wxsimon2022/dsh-metaontic-video',
+  web: 'https://github.com/wxsimon2022/dsh-metaontic-video',
+  api: 'https://api.github.com/repos/wxsimon2022/dsh-metaontic-video',
+  transport: 'git@ssh.github.com:wxsimon2022/dsh-metaontic-video.git',
 };
 export const CHANGELOG_URL = `${GITHUB.web}/blob/master/CHANGELOG.md`;
 

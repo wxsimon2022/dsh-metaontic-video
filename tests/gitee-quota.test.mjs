@@ -19,7 +19,7 @@ test('只把 Gitee 附件配额错误识别为可自动清理的情形', () => {
 test('配额清理按仓库保留最近 5 个正式版，只清理更旧的发行版', async () => {
   const versions = Array.from({ length: 10 }, (_, index) => `v4.0.${index + 1}`);
   const client = {
-    slug: 'hackloop/metaontic-video',
+    slug: 'hackloop/dsh-metaontic-video',
     listReleases: async () => versions.map(release),
     listTags: async () => versions,
   };

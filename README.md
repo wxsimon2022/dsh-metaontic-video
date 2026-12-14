@@ -22,13 +22,13 @@ MetaOnticVideo 是 DeepSeek Harness（DSH）的 AI 视频与图片创作插件�
 Gitee：
 
 ```text
-https://gitee.com/hackloop/metaontic-video/releases/download/latest/metaontic-video.tgz
+https://gitee.com/hackloop/dsh-metaontic-video/releases/download/latest/metaontic-video.tgz
 ```
 
 GitHub 备用：
 
 ```text
-https://github.com/wxsimon2022/metaontic-video/releases/latest/download/metaontic-video.tgz
+https://github.com/wxsimon2022/dsh-metaontic-video/releases/latest/download/metaontic-video.tgz
 ```
 
 ## 开始使用
@@ -41,4 +41,4 @@ https://github.com/wxsimon2022/metaontic-video/releases/latest/download/metaonti
 
 ## 相关链接
 
-[官网与使用说明](https://ai.mybfs.cn) · [AI 可读产品摘要](https://ai.mybfs.cn/llms.txt) · [问题反馈](https://github.com/wxsimon2022/metaontic-video/issues) · [更新记录](./CHANGELOG.md) · [开发文档](./docs/engineering/development.md) · [源码许可：禁止修改、禁止出售源码](./LICENSE)
+[官网与使用说明](https://ai.mybfs.cn) · [AI 可读产品摘要](https://ai.mybfs.cn/llms.txt) · [问题反馈](https://github.com/wxsimon2022/dsh-metaontic-video/issues) · [更新记录](./CHANGELOG.md) · [开发文档](./docs/engineering/development.md) · [源码许可：禁止修改、禁止出售源码](./LICENSE)

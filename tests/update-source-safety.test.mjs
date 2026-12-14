@@ -24,7 +24,7 @@ test('已安装npm包只调用原生updateBundle，固定包名和版本，不�
 for(const source of ['link:D:\\software\\package','D:\\software\\package','file:D:/software/package','file:///D:/software/package','\\\\server\\share\\package','/Users/name/package','link:/tmp/test.tgz','dsh-metaontic-video@file:D:\\software\\package']){
  test(`目录链接保留原状: ${source}`,async()=>{const h=setup({row:{source}});await h.run();assert.equal(h.state.calls.length,0);assert.equal(h.state.status,'failed');assert.match(h.state.message,/本地目录链接/);});
 }
-for(const source of ['file:D:\\软件 路径\\plugin.tgz','C:\\Downloads\\plugin.tar.gz','file:/tmp/中文 空格/plugin.tgz','https://example.com/plugin.tgz','git+https://gitee.com/hackloop/metaontic-video.git']){
+for(const source of ['file:D:\\软件 路径\\plugin.tgz','C:\\Downloads\\plugin.tar.gz','file:/tmp/中文 空格/plugin.tgz','https://example.com/plugin.tgz','git+https://gitee.com/hackloop/dsh-metaontic-video.git']){
  test(`旧成品来源不误走新增安装，给出迁移指引: ${source}`,async()=>{const h=setup({row:{source}});await h.run();assert.equal(h.state.calls.length,0);assert.match(h.state.message,/尚未迁移为npm包/);assert.match(h.state.message,/不要先卸载/);});
 }
 for(const row of [{source:''},{error:'ENOENT'},{meta:{error:'unreadable'}}]){

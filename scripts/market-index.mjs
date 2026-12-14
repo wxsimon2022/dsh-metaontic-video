@@ -3,7 +3,7 @@
  *
  * 索引格式由宿主的 @deepseek-ai/dsh-plugin-market-index 定义，DSH 的「插件 → 发现」页
  * 只读取用户自己添加的索引源；官方目前不提供内置市场，收录即“把这份索引作为索引源交给用户添加”。
- * 索引随仓库发布：https://gitee.com/hackloop/metaontic-video/raw/master/market/index.json
+ * 索引随仓库发布：https://gitee.com/hackloop/dsh-metaontic-video/raw/master/market/index.json
  *
  * 已发布到 npm 的版本用 npm 来源（大陆会经 registry.npmmirror.com 安装，详细介绍走 CDN），
  * 其余版本退回 Git 来源固定到发布提交。加 --no-registry 可跳过 npm 查询，全部按 Git 来源生成。
@@ -20,7 +20,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 // 索引里的安装来源：Git 来源固定到提交，所以直接指向 Gitee 主仓库。
 // 市场安装来源固定为 Gitee 发布提交；GitHub 提供同版本正式包镜像。
-const REPOSITORY = 'https://gitee.com/hackloop/metaontic-video.git';
+const REPOSITORY = 'https://gitee.com/hackloop/dsh-metaontic-video.git';
 const HOMEPAGE = 'https://ai.mybfs.cn';
 const MAX_VERSIONS = 5;
 const NPM_REGISTRY = 'https://registry.npmjs.org/';

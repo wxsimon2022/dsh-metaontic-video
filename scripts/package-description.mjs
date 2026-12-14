@@ -10,5 +10,5 @@ export function packageDescription(markdown) {
     const url=new URL(image);
     if(url.protocol!=='https:')throw Error('Package description images must use absolute HTTPS URLs');
   }
-  return markdown.replace(/\]\(\.\/([^\s)]+)\)/g, (_match,file)=>`](https://github.com/wxsimon2022/metaontic-video/blob/master/${file})`).trim()+'\n';
+  return markdown.replace(/\]\(\.\/([^\s)]+)\)/g, (_match,file)=>`](https://github.com/wxsimon2022/dsh-metaontic-video/blob/master/${file})`).trim()+'\n';
 }

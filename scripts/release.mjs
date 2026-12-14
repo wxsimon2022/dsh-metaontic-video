@@ -77,7 +77,7 @@ export async function main(argv) {
   }
   if (!argv.length || argv.includes('--help') || argv.includes('-h')) { console.log(help); return; }
   const version = argv[0]; if (!validVersion(version)) throw Error('版本号必须为X.Y.Z正式版');
-  const opts={branch:'master',targets:'gitee',github:'git@ssh.github.com:wxsimon2022/metaontic-video.git',gitee:'git@ssh.gitee.com:hackloop/metaontic-video.git'};
+  const opts={branch:'master',targets:'gitee',github:'git@ssh.github.com:wxsimon2022/dsh-metaontic-video.git',gitee:'git@ssh.gitee.com:hackloop/dsh-metaontic-video.git'};
   for(let i=1;i<argv.length;i++) {
     const key=argv[i];
     if(['--dry-run','--resume','--no-promo'].includes(key)) opts[key.slice(2)]=true;
@@ -106,7 +106,7 @@ export async function main(argv) {
   const githubOnly=opts.targets==='github';
   const channel=opts.all?'GitHub + npm，流水线同步 Gitee':githubOnly?'仅 GitHub':includeGithub?'Gitee + GitHub':'仅 Gitee';
   // Current workflow mirrors to this configured Gitee repository. Reject silently publishing elsewhere.
-  if(gitee.slug!=='hackloop/metaontic-video')throw Error('当前CI绑定hackloop/metaontic-video，变更目标前请同步CI镜像配置');
+  if(gitee.slug!=='hackloop/dsh-metaontic-video')throw Error('当前CI绑定hackloop/dsh-metaontic-video，变更目标前请同步CI镜像配置');
   process.chdir(root);
   const withdrawnFile=path.join(root,'docs/engineering/withdrawn-releases.json');
   if (existsSync(withdrawnFile) && JSON.parse(readFileSync(withdrawnFile,'utf8')).includes(version)) throw Error(`v${version} 已撤回，禁止重新发布或续跑；请使用新版本号`);

@@ -22,12 +22,12 @@
 
 - 文件：`market/index.json`，随仓库主干发布。
 - 索引源地址（用户要粘贴的就是这一行）：
-  `https://gitee.com/hackloop/metaontic-video/raw/master/market/index.json`
+  `https://gitee.com/hackloop/dsh-metaontic-video/raw/master/market/index.json`
 - 条目：`dsh-metaontic-video`，分类 `video`，标签 `video-director`（视频创作），
   图标内联为 `data:` SVG（不依赖外部主机），`repository` 指向 Gitee 主仓库，`homepage` 指向 `https://ai.mybfs.cn`。
 - 安装来源：已发布到 npm 的版本用 `npm` 来源（大陆自动走 `registry.npmmirror.com`），
   其余版本用 `git` 来源固定到发布提交，例如
-  `git+https://gitee.com/hackloop/metaontic-video.git#9b2759b48c8949ddbf112acf7099c60dd6694fbe`。
+  `git+https://gitee.com/hackloop/dsh-metaontic-video.git#9b2759b48c8949ddbf112acf7099c60dd6694fbe`。
 
 ### 用户怎么用
 
@@ -112,11 +112,11 @@ CI 里要做这一步的话，在 Gitee 流水线加一个 `NPM_TOKEN` 变量，
 ```bash
 ASAR="/Applications/DeepSeek Harness.app/Contents/Resources/app.asar"
 # 把 @deepseek-ai/dsh-plugin-market-index 与它的依赖 semver 从 asar 解出来，再
-# parseMarketIndex(index, 'https://gitee.com/hackloop/metaontic-video/raw/master/market/index.json')
+# parseMarketIndex(index, 'https://gitee.com/hackloop/dsh-metaontic-video/raw/master/market/index.json')
 ```
 
 判定标准是 `parseMarketIndex` 不抛 `MarketIndexError`；`marketInstallTarget('metaontic-video', version)`
-应还原出 `git+https://gitee.com/hackloop/metaontic-video.git#<commit>`。
+应还原出 `git+https://gitee.com/hackloop/dsh-metaontic-video.git#<commit>`。
 
 ## 官方渠道投稿草稿（`show-your-plugins`）
 
@@ -129,8 +129,8 @@ ASAR="/Applications/DeepSeek Harness.app/Contents/Resources/app.asar"
 > - 插件：`metaontic-video`，在 DSH 里显示为「MetaOnticVideo」。
 > - 作用：说出想法 → 助手带你完善创意 → 写脚本确认 → 生成视频；通过分段续拍与本机合并做低成本长视频。
 > - 安装：在线安装包与说明见 `https://ai.mybfs.cn`。
-> - 索引源：`https://gitee.com/hackloop/metaontic-video/raw/master/market/index.json`（格式 1，条目随版本刷新）。
-> - 仓库：`https://gitee.com/hackloop/metaontic-video`（GitHub 为镜像）。
+> - 索引源：`https://gitee.com/hackloop/dsh-metaontic-video/raw/master/market/index.json`（格式 1，条目随版本刷新）。
+> - 仓库：`https://gitee.com/hackloop/dsh-metaontic-video`（GitHub 为镜像）。
 > - 如果官方后续提供默认市场或精选列表，希望把这个索引源/条目纳入；在此之前我们按第三方索引源分发。
 
 ## 待办与风险

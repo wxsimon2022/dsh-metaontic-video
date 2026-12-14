@@ -2,7 +2,7 @@
 
 市场最终使用以下地址，仅在 GitHub 正式发行版已经包含固定名称附件且下载核对成功后才切换：
 
-`https://github.com/wxsimon2022/metaontic-video/releases/latest/download/metaontic-video.tgz`
+`https://github.com/wxsimon2022/dsh-metaontic-video/releases/latest/download/metaontic-video.tgz`
 
 ## 发布顺序
 
@@ -26,7 +26,7 @@ GitHub 文档：https://docs.github.com/en/repositories/releasing-projects-on-gi
 
 ## Gitee 固定地址
 
-`https://gitee.com/hackloop/metaontic-video/releases/download/latest/metaontic-video.tgz`
+`https://gitee.com/hackloop/dsh-metaontic-video/releases/download/latest/metaontic-video.tgz`
 
 Gitee 的 latest 位于 download 后。`publishGiteeWithAlias` 统一接入本机、流水线及手动同步入口；从已公开版本附件下载原字节，上传固定名称后下载核对 SHA-256，已有附件只核对、不覆盖。宣传页使用此地址，后续只同步展示版本。插件市场仍使用其规范要求的 GitHub 地址。
 

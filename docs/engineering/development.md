@@ -105,7 +105,7 @@ git show --no-patch "v<版本>"
 
 ### 插件包下载
 
-版本包在 [GitHub Releases](https://github.com/wxsimon2022/metaontic-video/releases) 或 [Gitee Releases](https://gitee.com/hackloop/metaontic-video/releases) 下载，通用插件包为 `metaontic-video-<版本>.tgz`。Windows与Mac使用同一个 `.tgz`，不再发布ZIP；指南和PDF已包含在通用包中。三端发布会将同一份成品发布到 npm 官方并核对中国镜像同步；凭据优先取 `NPM_TOKEN`、本地 `.local/npm-token`，再取 npm 登录态。
+版本包在 [GitHub Releases](https://github.com/wxsimon2022/dsh-metaontic-video/releases) 或 [Gitee Releases](https://gitee.com/hackloop/dsh-metaontic-video/releases) 下载，通用插件包为 `metaontic-video-<版本>.tgz`。Windows与Mac使用同一个 `.tgz`，不再发布ZIP；指南和PDF已包含在通用包中。三端发布会将同一份成品发布到 npm 官方并核对中国镜像同步；凭据优先取 `NPM_TOKEN`、本地 `.local/npm-token`，再取 npm 登录态。
 
 `v*` 标签触发完整构建与测试，通过双平台安装检查后，使用 GitHub 自动令牌上传通用tgz。`--both`发布脚本再下载这个同一成品，用本地 `GITEE_TOKEN` 发布Gitee；CI未通过时不上传Gitee，不将单仓成功报告为双仓成功。手动运行工作流时须选择与包版本匹配的标签。发版默认仍由本机打包发布：`node scripts/release.mjs X.Y.Z --notes .local/release-plan.json` 在本机构建、测试、打包后直接建 Gitee Release 并核对附件（需要本机 `GITEE_TOKEN`）；要让流水线打包发布则加 `--pipeline`（`--ci` 是同义写法），本机只做准备、提交并推标签，打包、制品库归档与 Gitee Release 都交给流水线，本地不需要 `GITEE_TOKEN`。两条路径不会互相覆盖：同标签已有同名附件时后到的一方只核对、不再上传，成品以先发布的那份为准。
 
@@ -230,7 +230,7 @@ npm run release -- 3.13.3
 npm run release -- 3.13.3 --resume
 ```
 
-也可指定 `--notes /你的实际路径/说明.json`、`--branch master`、`--both`、`--github https://github.com/wxsimon2022/metaontic-video.git`、`--gitee https://gitee.com/hackloop/metaontic-video.git`。默认只发 Gitee 且默认在本机打包发布，交给流水线用 `--pipeline`（`--ci` 同义），`--both`（或带地址的 `--github`）才同步 GitHub，默认使用当前仓库的 SSH 443 地址；本机发 Gitee Release 需要环境变量 `GITEE_TOKEN`（`--pipeline` 时由流水线变量提供），Gitee 目标与当前 CI 镜像配置绑定，修改项目归属前需同步 CI，不会静默发布到其他仓库。
+也可指定 `--notes /你的实际路径/说明.json`、`--branch master`、`--both`、`--github https://github.com/wxsimon2022/dsh-metaontic-video.git`、`--gitee https://gitee.com/hackloop/dsh-metaontic-video.git`。默认只发 Gitee 且默认在本机打包发布，交给流水线用 `--pipeline`（`--ci` 同义），`--both`（或带地址的 `--github`）才同步 GitHub，默认使用当前仓库的 SSH 443 地址；本机发 Gitee Release 需要环境变量 `GITEE_TOKEN`（`--pipeline` 时由流水线变量提供），Gitee 目标与当前 CI 镜像配置绑定，修改项目归属前需同步 CI，不会静默发布到其他仓库。
 
 脚本依赖事先写好的完整说明，不能自动判断业务变化或代替指南审核。推送或上传中断时会明确报告未全部完成，使用 `--resume` 重试，不要重新递增版本；默认的仅 Gitee 发布不含 GitHub 双平台安装校验，缺少 Windows 实测证据时要在发布记录里写明；流水线发布失败时先看流水线日志（标签与包版本、成品路径、令牌来源、sha256），不要重新打版本。
 
