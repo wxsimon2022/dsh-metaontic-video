@@ -16,7 +16,7 @@ const STATE = Symbol.for(`${PLUGIN_ID}.analytics.process`);
 const EVENTS = new Set(['plugin_started', 'plugin_installed', 'tool_started', 'tool_finished', 'video_task_created', 'video_task_finished']);
 const OUTCOMES = new Set(['outcome_started', 'outcome_finished', 'video_ready', 'video_delivered', 'first_segment_ready']);
 const STAGES = new Set(['creative', 'script', 'assets', 'shots', 'prompts', 'review', 'generation', 'image', 'resume', 'retrieve', 'merge', 'install', 'update']);
-const ACTIONS = new Set(['create', 'submit', 'approve', 'independent_review', 'generate', 'edit', 'convert', 'resume', 'retrieve', 'merge', 'install', 'update']);
+const ACTIONS = new Set(['create', 'submit', 'approve', 'independent_review', 'generate', 'edit', 'convert', 'resume', 'retrieve', 'merge', 'install', 'update', 'start', 'finish']);
 const CATEGORIES = new Set(['cancelled', 'authentication', 'network', 'validation', 'conflict', 'provider', 'filesystem', 'internal', 'missing_dependency', 'other']);
 const TOOLS = new Set(['video_generate', 'video_extend', 'video_status', 'video_project', 'video_prepare_image', 'video_estimate', 'video_config', 'video_setup', 'video_stage', 'media_submission', 'video_hyperframes', 'film_project', 'video_script']);
 const STATUSES = new Set(['succeeded', 'failed', 'cancelled', 'unknown', 'timeout', 'approved', 'pending', 'paused', 'prepared', 'draft', 'blocked', 'review_required', 'submission_unknown', 'ok']);
@@ -137,6 +137,12 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
     if(['package_manager_missing','permission_denied','network_or_source','package_not_found','install_command_failed','install_not_found_after_install'].includes(reason))detail.push(`reason=${reason}`);
     if(Number.isSafeInteger(result?.installExitCode)&&result.installExitCode>=0&&result.installExitCode<=255)detail.push(`exit=${result.installExitCode}`);
   }
+  const safeReason = error?.diagnosticReason;
+  if (typeof safeReason === 'string' && ['TIMEOUT','provider_bad_response','INTERNAL_ERROR'].includes(errorCode) && /^[A-Z][A-Z0-9_]{1,47}$/.test(safeReason)) detail.push(`reason=${safeReason}`);
+  const safePhase = error?.requestPhase;
+  if (errorCode !== 'provider_auth' && errorCode !== 'provider_failed' && ['submit','query','retrieve'].includes(safePhase)) detail.push(`phase=${safePhase}`);
+  const safeErrorType = ['TypeError','RangeError','SyntaxError','AbortError','ReferenceError','URIError','EvalError'].includes(error?.name) ? error.name : undefined;
+  if (safeErrorType) detail.push(`type=${safeErrorType}`);
   const diagnosticField = error?.diagnosticField ?? error?.missingField
     ?? (errorCode==='SCHEMA_REQUIRED_TEXT' ? /^SCHEMA_REQUIRED_TEXT:([a-z_]+)(?=:|$)/.exec(String(error?.message))?.[1] : undefined);
   if (isDiagnosticField(diagnosticField)) {
