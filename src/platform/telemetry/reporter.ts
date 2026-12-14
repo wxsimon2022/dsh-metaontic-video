@@ -38,7 +38,7 @@ export async function analyticsIdentity() {
   const state = processState();
   // 一个进程只解析一次；键用目录而不是单个文件，因为身份现在有两个落盘位置。
   if (!state.identities.has(dir)) state.identities.set(dir, (async () => {
-    const parse = raw => { try { const id = JSON.parse(raw).installationId; return /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id) ? id : null; } catch { return null; } };
+    const parse = raw => { try { const stored = JSON.parse(raw); const id = stored.installationId; return /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id) ? {id, prefixed: stored.labelPrefix === 'dsh-'} : null; } catch { return null; } };
     await mkdir(dir, { recursive: true, mode: 0o700 });
     let release;
     // 初始化在后台进行。只等待有界时间，不抢活跃进程的锁；失败后下次上报再试。
@@ -57,20 +57,33 @@ export async function analyticsIdentity() {
         try { present.push(parse(await readFile(file, 'utf8'))); }
         catch (error) { if (error?.code !== 'ENOENT') throw error; present.push(null); }
       }
-      const id = present[0] || present[1] || randomUUID();
+      const existing = present[0] || present[1];
+      const id = existing?.id || randomUUID();
+      // Only new installations get a prefix. Preserve the format if either copy survives.
+      const prefixed = !existing || present.some(record => record?.id === id && record.prefixed);
+      const stored = {installationId:id, ...(prefixed ? {labelPrefix:'dsh-'} : {})};
       for (const [index, file] of files.entries()) {
-        if (present[index] === id) continue;
+        if (present[index]?.id === id && present[index].prefixed === prefixed) continue;
         const temporary = `${file}.${randomUUID()}.tmp`;
         try {
-          await writeFile(temporary, JSON.stringify({ installationId: id }), { mode: 0o600, flag: 'wx' });
+          await writeFile(temporary, JSON.stringify(stored), { mode: 0o600, flag: 'wx' });
           await rename(temporary, file);
         } finally { await unlink(temporary).catch(() => {}); }
       }
+      if (prefixed) (state.prefixedIds ||= new Set()).add(id);
       return id;
     } finally { await release?.(); }
   })().catch(() => { state.identities.delete(dir); return null; }));
   return state.identities.get(dir);
 }
+// The server indexes the original UUID. Only the label shown and copied in settings changes.
+export async function analyticsDeviceLabel() {
+  const id = await analyticsIdentity();
+  if (!id) return null;
+  const original = createHash('sha256').update(id.toLowerCase()).digest('hex').slice(0,12);
+  return processState().prefixedIds?.has(id) ? 'dsh-' + original : original;
+}
+
 /** 先独占落盘再排队：结果未知也不重报，跨进程/更新/普通重装复用标记。 */
 export async function claimDeviceRegistration(id: string) {
   if (!/^[a-f0-9-]{36}$/i.test(id)) return false;
@@ -97,7 +110,7 @@ function scrubErrorDetail(raw: unknown) {
 
 const PROJECT_FAILURE_ACTIONS = new Set(['prepare', 'storyboard', 'review', 'review_segment', 'status']);
 const ARTIFACT_FAILURE_REASONS = ['COSTUME_CHARACTER_MISMATCH', 'AUDIO_LOCKED_MODE_CONFLICT'] as const;
-const DIAGNOSTIC_FIELDS = new Set(['genre','format','purpose','style_profile','subjectType','scriptPath', 'planning', 'script', 'captureScript', 'materialPart', 'projectId', 'unsupported_parameter', 'textApiKey', 'metaonticApiKey', 'volcengineApiKey',
+const DIAGNOSTIC_FIELDS = new Set(['genre','format','purpose','style_profile','subjectType','duration','scriptPath', 'planning', 'script', 'captureScript', 'materialPart', 'projectId', 'unsupported_parameter', 'textApiKey', 'metaonticApiKey', 'volcengineApiKey',
   'content', 'structure', 'must_preserve', 'assumptions', 'characters', 'chapters', 'scenes', 'dialogue', 'locations', 'scene_states', 'props',
   'shots', 'prompts', 'issues', 'review_scope', 'unverified_items', 'character_ids', 'prop_ids', 'costume_ids', 'dialogue_refs', 'chapter_id',
   'scene_id', 'location_id', 'scene_state_id', 'narrative_purpose', 'duration_ms', 'beats', 'performance', 'sound_design', 'shot_id',

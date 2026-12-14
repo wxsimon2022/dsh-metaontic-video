@@ -14,8 +14,10 @@ export function reviseEntities(state: any, stage: string, replacements: any[], e
       throw Error(`INVALID_COLLECTION:${stage} 修订须传 {collection,entity}，collection 可用 ${fields[stage].join('、')}；entity 使用原 ID 并保留未修改字段，从 read 读取完整实体。`);
     }
     const key=keys[replacement.collection];const id=replacement.entity?.[key];
-    const index=data[replacement.collection].findIndex(v=>v[key]===id);
-    if (index<0 || changed.has(`${replacement.collection}:${id}`)) throw Error('UNKNOWN_OR_DUPLICATE_ENTITY');
+    const items=data[replacement.collection];
+    const index=Array.isArray(items)&&typeof id==='string'&&id.trim()?items.findIndex(v=>v?.[key]===id):-1;
+    if(index<0)throw Error(`UNKNOWN_OR_DUPLICATE_ENTITY:${replacement.collection} 未找到对应的 ${key}。请 read 当前阶段，复制已有实体的原编号和完整字段；新增实体使用完整 submit。`);
+    if(changed.has(`${replacement.collection}:${id}`))throw Error(`UNKNOWN_OR_DUPLICATE_ENTITY:${replacement.collection} 中同一个 ${key} 被多次修改。请合并为一份完整实体再提交。`);
     data[replacement.collection][index]=replacement.entity;changed.add(`${replacement.collection}:${id}`);
   }
   const next=commitArtifact(state,stage,data,expected);

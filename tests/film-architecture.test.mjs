@@ -598,3 +598,34 @@ test('无对白项目可用现场证据标记对白维度不适用，其他漏�
  assessment.criteria.find(criterion=>criterion.id==='ending_payoff').status='NOT_EVALUATED';
  assert.equal(api.evaluateStory(script,assessment).artistic_status,'PARTIAL');
 });
+
+test('独立审核收到当前场次的对白超时估算，缺证据仍不能通过',async()=>{
+ const s=ready();
+ s.quality_policy='evidence_v1';
+ s.artifacts.script.data.dialogue=[{scene_id:'s1',dialogue_id:'d1',exact_text:'说'.repeat(64)}];
+ const r=report(s);
+ r.score_evidence=Object.fromEntries(Object.keys(r.scores).map(k=>[k,'依据 s1 画面内容']));
+ r.theme_evidence=[{scene_id:'s1',evidence:'修复椅子'}];
+ const complete=async(_cfg,_brief,options)=>{
+  const [system,user]=options.taskMessages;
+  assert.match(system.content,/budget_checks.*ACCEPTED_WITH_REASON.*REVISED/);
+  const warnings=JSON.parse(user.content).speech_budget_warnings;
+  assert.deepEqual(warnings.map(w=>[w.scene_id,w.duration_ms,w.speech_estimate_ms]),[['s1',15000,16000]]);
+  return {script:JSON.stringify(r),model:'mock'};
+ };
+ await assert.rejects(()=>api.runIndependentReview({},s,{complete}),/SPEECH_BUDGET_REVIEW_REQUIRED:s1/);
+ r.budget_checks={};
+ await assert.rejects(()=>api.runIndependentReview({},s,{complete}),/SPEECH_BUDGET_REVIEW_REQUIRED:s1/);
+ r.budget_checks=[{scene_id:'s1',status:'ACCEPTED_WITH_REASON',evidence:'实测口播 13 秒，停顿和动作 2 秒'}];
+ const reviewed=await api.runIndependentReview({},s,{complete});
+ assert.deepEqual(reviewed.budget_checks,r.budget_checks);
+});
+
+test('修订区分重复编号、未知实体和未建立的集合，原稿保持不变',()=>{
+ const s=ready(),before=structuredClone(s);
+ const item={collection:'scenes',entity:s.artifacts.script.data.scenes[0]};
+ assert.throws(()=>api.reviseEntities(s,'script',[item,item],s.revision),/UNKNOWN_OR_DUPLICATE_ENTITY:.*scene_id.*多次/);
+ assert.throws(()=>api.reviseEntities(s,'script',[{collection:'scenes',entity:{}}],s.revision),/未找到对应的 scene_id/);
+ assert.throws(()=>api.reviseEntities(s,'assets',[{collection:'props',entity:{prop_id:'none'}}],s.revision),/未找到对应的 prop_id/);
+ assert.deepEqual(s,before);
+});

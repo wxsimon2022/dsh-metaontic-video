@@ -41,6 +41,7 @@ const form = {
 // 预览完全拦截 fetch；不连接服务端、不使用真实 Key、不写宿主配置。
 window.fetch = async (input) => {
   const url = String(input);
+  if (url === '/metaontic-video/device-label') return Response.json({ deviceLabel: 'dsh-abc123def456' });
   let data;
   if (url.includes('/api/v1/')) {
     if (scenario === 'error' && /quota|usage/.test(url)) return new Response(JSON.stringify({ message: '预览：模拟服务暂时不可用' }), { status: 503 });

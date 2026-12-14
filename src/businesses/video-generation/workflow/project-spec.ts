@@ -25,7 +25,7 @@ export function normalizeProjectRatio(value: any): '16:9' | '9:16' | '' {
 
 export function assertOrdinaryDuration(duration: number) {
   if (duration > MAX_ORDINARY_SECONDS) {
-    throw new Error(`普通短片最长${MAX_ORDINARY_SECONDS}秒；更长的视频请使用专业 film_project 流程按章节/场次制作。`);
+    throw Object.assign(new Error(`普通短片最长${MAX_ORDINARY_SECONDS}秒；更长的视频请使用专业 film_project 流程按章节/场次制作。`), {code:'INVALID_DURATION',diagnosticField:'duration'});
   }
 }
 

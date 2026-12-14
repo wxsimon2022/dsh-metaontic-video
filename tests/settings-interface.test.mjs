@@ -73,3 +73,10 @@ test('开关轨道和滑块使用 Harness 插件启用开关的圆角与品牌�
  assert.match(html,/\.mov-switch input::after \{[^}]*border-radius: 50%; corner-shape: round;/);
  assert.match(html,/\.mov-switch input:checked \{[^}]*--dsw-alias-brand-primary/);
 });
+
+test('设备唯一标识紧跟当前版本横向排列，窄屏可换行',async()=>{
+ const {render}=await bootSettings({});
+ const html=render();
+ assert.match(html,/\.mov-version-identity \{[^}]*flex-flow:row wrap/);
+ assert.match(html,/data-field="versionCurrent"[\s\S]*data-field="deviceLabel"[\s\S]*设备唯一标识[\s\S]*data-field="releaseNotes"/);
+});

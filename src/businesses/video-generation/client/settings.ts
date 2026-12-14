@@ -42,6 +42,31 @@ function makePage({ form, t, manager }) {
         const versionPolicy = useVersionPolicy();
         const updateLatest = versionPolicy.required && (!checkedLatest || isNewerVersion(versionPolicy.minimum, checkedLatest)) ? versionPolicy.minimum : checkedLatest;
         const updateRequest = React.useRef(0);
+        const [deviceLabel,setDeviceLabel] = React.useState('');
+        const [copyState,setCopyState] = React.useState('');
+        React.useEffect(() => {
+          if (props?.view === 'summary' || !snapshot.value) return;
+          const controller = new AbortController();
+          let active = true;
+          const timer = setTimeout(() => controller.abort(), 6000);
+          (async () => {
+            try {
+              const response = await window.fetch('/metaontic-video/device-label', {
+                credentials:'same-origin', mode:'same-origin', cache:'no-store',
+                headers:{'X-Mov-Settings':'1'}, signal:controller.signal,
+              });
+              const label = response.ok && (await response.json())?.deviceLabel;
+              if (active) setDeviceLabel(typeof label === 'string' && /^(?:dsh-)?[a-f0-9]{12}$/.test(label) ? label : null);
+            } catch { if (active) setDeviceLabel(null); }
+            finally { clearTimeout(timer); }
+          })();
+          return () => { active = false; clearTimeout(timer); controller.abort(); };
+        }, [props?.view, Boolean(snapshot.value)]);
+        React.useEffect(() => {
+          if (!copyState) return;
+          const timer = setTimeout(() => setCopyState(''), 2500);
+          return () => clearTimeout(timer);
+        }, [copyState]);
         const [autoUpdateTarget, setAutoUpdateTarget] = React.useState('');
         // 更新说明固定使用本机包内内容，不受远端版本和检查缓存影响。
         const releaseNotes = packageInfo.releaseNotes;
@@ -366,6 +391,7 @@ function makePage({ form, t, manager }) {
         }, [
           h('div', { key: 'head', className: 'mov-card-head' }, [
             h('span', { key: 'title', className: 'mov-card-title' }, t('versionTitle')),
+            h('div', { key:'identity', className:'mov-version-identity' }, [
             h('span', {
               key: 'current',
               'data-field': 'versionCurrent',
@@ -373,6 +399,17 @@ function makePage({ form, t, manager }) {
             }, [
               h('span', { key: 'label' }, PLUGIN_VERSION ? t('versionCurrent', { version: PLUGIN_VERSION }) : ''),
               updateBell(t, updateLatest, PLUGIN_VERSION),
+            ]),
+            h('div', { key:'device', className:'mov-hint mov-device-label', 'data-field':'deviceLabel' }, [
+              h('span', {key:'name'}, t('deviceLabel')),
+              h('code', {key:'value'}, deviceLabel || (deviceLabel === null ? t('deviceLabelUnavailable') : '…')),
+              deviceLabel ? h('button', {key:'copy',type:'button','data-action':'copy-device-label','aria-live':'polite',
+                onClick:async () => {
+                  try { await window.navigator.clipboard.writeText(deviceLabel); setCopyState('deviceLabelCopied'); }
+                  catch { setCopyState('deviceLabelManual'); }
+                },
+              }, t(copyState || 'deviceLabelCopy')) : null,
+            ]),
             ]),
             h('button', {
               key: 'check',
@@ -455,6 +492,11 @@ function makePage({ form, t, manager }) {
 .mov-page .mov-version-card { gap:12px; padding:14px 16px; border:1px solid ${TOKENS.border}; border-radius:10px; background:${TOKENS.cardFill}; }
 .mov-page .mov-version-card .mov-card-head { gap:8px 12px; }
 .mov-page .mov-version-card .mov-card-title { font-size:14px; line-height:1.4; }
+.mov-page .mov-version-identity { display:flex; flex-flow:row wrap; align-items:center; gap:4px 12px; min-width:0; }
+.mov-page .mov-device-label { display:flex; align-items:center; flex-wrap:wrap; gap:4px 7px; font-size:12px; }
+.mov-page .mov-device-label code { font:inherit; font-family:ui-monospace,monospace; user-select:all; -webkit-user-select:all; }
+.mov-page .mov-device-label button { min-width:3.5em; font:inherit; color:${TOKENS.accent || TOKENS.primaryFill}; padding:2px; background:none; border:0; cursor:pointer; }
+.mov-page .mov-device-label button:hover { text-decoration:underline; }
 .mov-page .mov-version-card .mov-current-version { flex:0 1 auto; min-height:24px; padding:2px 8px; border-radius:999px; background:var(--dsw-alias-interactive-bg-hover, #f0f0f2); }
 .mov-page .mov-version-card [data-field="releaseNotes"] { border-top:1px solid ${TOKENS.border}; padding-top:10px; }
 .mov-page .mov-version-card [data-field="releaseNotes"] > summary { display:flex; align-items:center; gap:6px 10px; flex-wrap:wrap; }

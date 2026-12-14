@@ -140,7 +140,7 @@ test('重建普通项目 prepare 会清除旧作品类型标识，脚本工具�
 
 test('普通项目拒绝超过 60 秒的 prepare', () => withHome(async (dir) => {
   const { exec, tool } = projectFixture(dir);
-  await assert.rejects(() => tool.execute({ action: 'prepare', subjectType: 'scenery', duration: 61, ratio: '16:9', resolution: '480p' }, exec), /普通短片最长60秒/);
+  await assert.rejects(() => tool.execute({ action: 'prepare', subjectType: 'scenery', duration: 61, ratio: '16:9', resolution: '480p' }, exec), {code:'INVALID_DURATION',diagnosticField:'duration',message:/普通短片最长60秒/});
 }));
 
 test('video_script 按实际接入模式提示缺失的密钥', async () => {
@@ -242,4 +242,17 @@ test('prepare 缺少主体或清晰度时等待补齐，沿用确认过的画幅
   assert.equal(prepared.duration,12);
   assert.equal(prepared.ratio,'9:16');
   assert.equal(prepared.resolution,'720p');
+}));
+
+test('按生成段组织分镜仍须逐行匹配原计划，行数不符提供完整秒数',()=>{
+ const script=scriptTable('| 1 | 清晨 | 10秒 |\n| 2 | 入夜 | 5秒 |').replace('镜号','生成段').replace('画面','分镜内容');
+ assert.equal(api.validateStoryboardPlan(script,[{seconds:10},{seconds:5}],15).totalSeconds,15);
+ assert.throws(()=>api.validateStoryboardPlan(script,[{seconds:15}],15),/需要1行.*15 秒.*保留原动作与对白/);
+});
+
+test('项目准备拒绝无效操作、错误主体和无编号审核，给出可操作的对应提示',()=>withHome(async dir=>{
+ const {tool,exec}=projectFixture(dir);
+ await assert.rejects(()=>tool.execute({action:'create'},exec),{code:'INVALID_PROJECT_ACTION',message:/prepare.*film_project/});
+ await assert.rejects(()=>tool.execute({action:'prepare',subjectType:'other'},exec),{code:'INVALID_SUBJECT_TYPE',diagnosticField:'subjectType'});
+ await assert.rejects(()=>tool.execute({action:'review'},exec),{code:'INVALID_PROJECT_ID',diagnosticField:'projectId'});
 }));

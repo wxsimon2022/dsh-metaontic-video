@@ -1,8 +1,8 @@
-import {registerUpdateDiagnostic, registerRuntimeVersion} from '../platform/installation/runtime-version.js';
+import {registerDeviceLabel, registerUpdateDiagnostic, registerRuntimeVersion} from '../platform/installation/runtime-version.js';
 import { bindAgentRegistry, createAgentRegistry, type AgentDefinition } from './registry/agent.registry.js';
 import { createToolRegistry } from '../platform/dsh/tool.adapter.js';
 import { PLUGIN_ID } from '../shared/constants/plugin.js';
-import { createAnalyticsReporter } from '../platform/telemetry/reporter.js';
+import { analyticsDeviceLabel, createAnalyticsReporter } from '../platform/telemetry/reporter.js';
 import { startUpdateLockfileRepair } from '../platform/installation/update-lockfile.js';
 import { createVersionGuard } from '../platform/installation/update-policy.js';
 import { createPromptScope } from './prompt-scope.js';
@@ -64,6 +64,7 @@ export function createPluginRuntime(definitions: { agents: readonly AgentDefinit
       try { defer(startUpdateLockfileRepair(import.meta.url, undefined, message => ctx.logger?.warn?.(`metaontic-video: ${message}`))); }
       catch { ctx.logger?.warn?.('metaontic-video: 安装目录锁文件自愈未启用。'); }
       defer(registerRuntimeVersion(ctx));
+      defer(registerDeviceLabel(ctx, analyticsDeviceLabel));
       defer(registerUpdateDiagnostic(ctx, analytics));
       analytics.start();
       return dispose;

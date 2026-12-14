@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {setImmediate as tick} from 'node:timers/promises';
@@ -25,6 +26,7 @@ test('匿名安装标识同机只发一份：重复与并发调用都是同一�
  await withHome(async (root) => {
   const first = await api.analyticsIdentity();
   assert.match(first, UUID_RE);
+  assert.equal(await api.analyticsDeviceLabel(),'dsh-'+createHash('sha256').update(first).digest('hex').slice(0,12));
   assert.equal(await api.analyticsIdentity(), first, '同一进程重复调用不换身份');
   const concurrent = await Promise.all([api.analyticsIdentity(), api.analyticsIdentity(), api.analyticsIdentity()]);
   assert.deepEqual(concurrent, [first, first, first], '并发调用也只有一个身份');
@@ -35,6 +37,7 @@ test('匿名安装标识同机只发一份：重复与并发调用都是同一�
 test('只有一个文件留下时仍用同一个身份：主文件丢了用锚点补回来，锚点丢了用主文件补回来', async () => {
  await withHome(async (root) => {
   const id = await api.analyticsIdentity();
+  const label=await api.analyticsDeviceLabel();
   // 主文件被删（手删或清状态），锚点还在：换一个宿主目录模拟「同一个锚点、没有主文件」。
   const mirrorOnly = path.join(root, '镜像 宿主');
   await mkdir(identityDir(mirrorOnly), { recursive: true });
@@ -42,12 +45,14 @@ test('只有一个文件留下时仍用同一个身份：主文件丢了用锚�
   process.env.DSH_HOME = mirrorOnly;
   assert.equal(await api.analyticsIdentity(), id, '主文件没了也不是新设备');
   assert.equal((await readIdentityFile(identityPath(mirrorOnly))).installationId, id, '主文件被补回来');
+  assert.equal(await api.analyticsDeviceLabel(),label);
   // 反过来：锚点被删，主文件还在。
   const primaryOnly = path.join(root, '另一 宿主');
   await mkdir(identityDir(primaryOnly), { recursive: true });
   await copyFile(identityPath(root), identityPath(primaryOnly));
   process.env.DSH_HOME = primaryOnly;
   assert.equal(await api.analyticsIdentity(), id);
+  assert.equal(await api.analyticsDeviceLabel(),label);
   assert.equal((await readIdentityFile(identityPath(primaryOnly, 'analytics-anchor.json'))).installationId, id, '锚点被补回来');
  });
 });
@@ -60,6 +65,7 @@ test('身份文件坏掉或对不上时按主文件为准并自愈，两边都�
   await writeFile(identityPath(root, 'analytics-anchor.json'), JSON.stringify({ installationId: good }));
   await writeFile(identityPath(root), 'not json at all');
   assert.equal(await api.analyticsIdentity(), good);
+  assert.equal(await api.analyticsDeviceLabel(),createHash('sha256').update(good).digest('hex').slice(0,12));
   assert.equal((await readIdentityFile(identityPath(root))).installationId, good);
   // 两个文件对不上（备份还原 / 手改）：主文件为准，锚点被对齐。
   const clash = path.join(root, '冲突 宿主');

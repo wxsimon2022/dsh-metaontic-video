@@ -41,3 +41,26 @@ test('更新诊断只接收同源固定分类，丢弃请求正文并抑制重�
  assert.deepEqual(events.map(e=>[e.stage,e.errorCode,e.status]),[['update','UPDATE_UNCONFIRMED','unknown'],['update','UPDATE_RESTORE_FAILED','failed']]);
  assert.doesNotMatch(JSON.stringify(events),/private|token/);
 });
+
+test('设备标识与后台 12 位匿名编号一致，只允许同源设置页请求',async()=>{
+ const id='42ACDA42-69D1-49D9-B60A-955BA8DA12B4';
+ let route,calls=0;
+ api.registerDeviceLabel({inject:(_,fn)=>fn({webServer:{register:r=>{route=r;}}})},async()=>[null,"dsh-abc123def456","abc123def456",id][++calls]);
+ assert.equal(route.path,'/metaontic-video/device-label');
+ const call=async(method,headers)=>{
+  const res={statusCode:200,headers:{},setHeader(k,v){this.headers[k]=v;},end(raw){this.content=JSON.parse(raw);}};
+  await route.handler({method,headers},res);
+  return res;
+ };
+ const headers={'x-mov-settings':'1'};
+ assert.equal((await call('GET',{})).statusCode,403);
+ assert.equal((await call('GET',{...headers,'sec-fetch-site':'cross-site'})).statusCode,403);
+ assert.equal((await call('POST',headers)).statusCode,405);
+ assert.equal(calls,0);
+ const res=await call('GET',headers);
+ assert.equal(res.headers['Cache-Control'],'no-store');
+ assert.deepEqual(res.content,{deviceLabel:'dsh-abc123def456'});
+ assert.deepEqual((await call('GET',headers)).content,{deviceLabel:'abc123def456'});
+ assert.equal((await call('GET',headers)).statusCode,503);
+ assert.equal((await call('GET',headers)).statusCode,503);
+});

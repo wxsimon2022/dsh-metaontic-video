@@ -26,6 +26,8 @@ export function validateContentEvidence(stage:string,value:any,state:any) {
   const scenes=state.artifacts.script.data.scenes;
   if(!Array.isArray(value.theme_evidence)||!value.theme_evidence.length||value.theme_evidence.some(e=>!scenes.some(s=>s.scene_id===e.scene_id)||!text(e.evidence)))throw Error('THEME_EVIDENCE_REQUIRED');
   const warnings=narrativeDiagnostics(state.artifacts.script.data);
-  for(const warning of warnings)if(!value.budget_checks?.some(c=>c.scene_id===warning.scene_id&&['ACCEPTED_WITH_REASON','REVISED'].includes(c.status)&&text(c.evidence)))throw Error('SPEECH_BUDGET_REVIEW_REQUIRED:'+warning.scene_id);
+  const checks=Array.isArray(value.budget_checks)?value.budget_checks:[];
+  const missing=warnings.filter(w=>!checks.some(c=>c?.scene_id===w.scene_id&&['ACCEPTED_WITH_REASON','REVISED'].includes(c.status)&&text(c.evidence)));
+  if(missing.length)throw Error('SPEECH_BUDGET_REVIEW_REQUIRED:'+missing.map(w=>w.scene_id).join('、')+' 缺少对白时长复核依据。请核对实际语速、停顿与动作时间，无法容纳时修订剧本再审核。');
  }
 }

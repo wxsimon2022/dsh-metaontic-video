@@ -182,11 +182,12 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
           hint: '脚本已保存，后续review只传scriptPath，不传captureScript，也不重复展示同版脚本。把 markdown 与 link 原样放进用户可见正文一次，再调用review；不要预判SVG无法显示，不自行转PNG、截图或运行浏览器/系统转换命令，自行转换图不能替代审核绑定原图。补展示只贴presentation.markdown，不追加已经展示的图片或其他格式副本。示意图为本地符号草图，只辅助理解主体类别，不代表精确构图、真实文物外观或生成效果；未知主体会标注待细化。不要自己写绘图代码或 SVG，也不要调用付费出图模型。' };
         });
       }
-      if (!['prepare', 'review'].includes(args.action)) throw new Error('未知项目操作');
+      if (!['prepare', 'review'].includes(args.action)) throw Object.assign(new Error('未知项目操作。video_project 仅支持 prepare、status、storyboard、review、review_segment。新建普通项目用 prepare；专业项目的 create、read、submit 使用 film_project。'), {code:'INVALID_PROJECT_ACTION'});
       let data = args.projectId ? await readProject(args.projectId, exec) : null;
       if (!data) {
         if (args.action === 'prepare' && !args.subjectType) return {status:'pending',missingFields:['subjectType'],nextAction:'请先明确主体类型 subjectType，再用 prepare 继续。人物选 person，商品选 product，空镜选 scenery，已有参考图选 provided_images。尚未创建项目。'};
-        if (args.action !== 'prepare' || !['person', 'fixed_subject', 'product', 'scenery', 'provided_images'].includes(args.subjectType)) throw new Error('先prepare并明确subjectType。');
+        if (args.action !== 'prepare') throw Object.assign(new Error('review 必须使用 prepare 返回的 projectId，不能使用专业项目编号或新建项目代替。'),{code:'INVALID_PROJECT_ID',diagnosticField:'projectId'});
+        if (!['person', 'fixed_subject', 'product', 'scenery', 'provided_images'].includes(args.subjectType)) throw Object.assign(new Error('请核对 subjectType，人物选 person，商品选 product，空镜选 scenery，已有参考图选 provided_images。'),{code:'INVALID_SUBJECT_TYPE',diagnosticField:'subjectType'});
         data = await createProject(exec, args.subjectType);
       }
       return lockProject(data.id, async () => {

@@ -1,6 +1,7 @@
 /** media/ffmpeg：从宿主入口拆出的独立职责模块。 */
 import { ref } from '../config.js';
 import { type RunOptions } from '../providers/types.js';
+import { readdir } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { abortError } from '../utils/errors.js';
@@ -174,10 +175,39 @@ export async function probeBinaryVersion(binary, signal) {
   }
 }
 
-/** 装完之后在常见位置里找一次 ffmpeg：找到就把绝对路径交出去。 */
+/** WinGet 的便携包可能只有版本目录，且安装时没有创建 Links。只检查指定包的 bin。 */
+export async function wingetFfmpegPaths(env: NodeJS.ProcessEnv, list = (dir:string)=>readdir(dir,{withFileTypes:true})) {
+  const paths = new Set<string>();
+  const win = path.win32;
+  for (const base of [env.LOCALAPPDATA && win.join(env.LOCALAPPDATA,'Microsoft'), env.ProgramFiles, env['ProgramFiles(x86)']]) {
+    if (!base || !win.isAbsolute(base)) continue;
+    const root = win.join(base,'WinGet','Packages');
+    const dirs = async (dir:string, pattern:RegExp) => {
+      try {
+        return (await list(dir)).filter(entry=>entry.isDirectory() && pattern.test(entry.name))
+          .map(entry=>entry.name).sort((a,b)=>b.localeCompare(a,'en',{numeric:true})).slice(0,6);
+      } catch { return []; }
+    };
+    for (const name of await dirs(root,/^Gyan\.FFmpeg_Microsoft\.Winget\.Source_[a-z0-9]+$/i)) {
+      const pkg=win.join(root,name);
+      for (const folder of await dirs(pkg,/^ffmpeg-[a-z0-9._-]+$/i)) {
+        paths.add(win.join(pkg,folder,'bin','ffmpeg.exe'));
+      }
+    }
+  }
+  return [...paths];
+}
+
 export async function findInstalledFfmpeg(signal) {
   for (const candidate of commonFfmpegPaths()) {
+    if (signal?.aborted) return null;
     if (await probeBinaryVersion(candidate, signal)) return candidate;
+  }
+  if (currentPlatform()==='win32' && !signal?.aborted) {
+    for (const candidate of await wingetFfmpegPaths(process.env)) {
+      if (signal?.aborted) return null;
+      if (/^ffmpeg version\s/i.test(await probeBinaryVersion(candidate,signal)||'')) return candidate;
+    }
   }
   return null;
 }

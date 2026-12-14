@@ -17,7 +17,7 @@ export * from './src/agents/skills/commercial-product.ts';
 export * from './src/businesses/video-generation/providers/seedance-prompt.ts';
 export {assertCompiledProduction,productionDigest} from './src/businesses/film-production/production.binding.ts';
 export {setupTool,classifyFfmpegInstallFailure,manualInstallSteps} from './src/businesses/video-generation/tools/video-setup.ts';
-export {commonFfmpegPaths,ffmpegInstallOptions,ffmpegInstallHint} from './src/businesses/video-generation/media/ffmpeg.ts';
+export {wingetFfmpegPaths,commonFfmpegPaths,ffmpegInstallOptions,ffmpegInstallHint} from './src/businesses/video-generation/media/ffmpeg.ts';
 export {migrationManager} from './src/ui/installation/bundle-migration.ts';
 export {readBundleInventory} from './src/platform/migration/bundle-inventory.ts';
 export * from './src/businesses/film-production/profiles/index.ts';

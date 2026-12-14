@@ -55,3 +55,22 @@ export function registerUpdateDiagnostic(ctx: any, analytics: any) {
     }});
   });
 }
+
+// The numeric part matches the console's anonymous_id. Never expose the installation UUID or account credentials.
+export function registerDeviceLabel(ctx: any, readLabel: () => Promise<string | null>) {
+  return ctx.inject(['webServer'], scope => {
+    if (typeof scope.webServer?.register !== 'function') return;
+    return scope.webServer.register({kind:'exact', path:'/metaontic-video/device-label', async handler(req,res) {
+      res.setHeader('Cache-Control','no-store');
+      res.setHeader('Content-Type','application/json; charset=utf-8');
+      if (req.method !== 'GET' || req.headers?.['x-mov-settings'] !== '1'
+          || (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')) {
+        res.statusCode = req.method !== 'GET' ? 405 : 403;
+        return res.end('{}');
+      }
+      const deviceLabel = await readLabel().catch(() => null);
+      if (!deviceLabel || !/^(?:dsh-)?[a-f0-9]{12}$/.test(deviceLabel)) { res.statusCode = 503; return res.end('{}'); }
+      res.end(JSON.stringify({deviceLabel}));
+    }});
+  });
+}

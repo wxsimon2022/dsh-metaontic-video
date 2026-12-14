@@ -79,6 +79,7 @@ export function setupTool(config) {
           os: { type: 'string' },
           ffmpegVersion: { type: 'string' },
           ffmpegPath: { type: 'string' },
+          requiresConfiguration: { type: 'boolean' },
           ffprobeVersion: { type: 'string' },
           installCommand: { type: 'string' },
           manualSteps: { type: 'array', items: { type: 'string' } },
@@ -91,7 +92,9 @@ export function setupTool(config) {
           status, os, ffmpegVersion, ffmpegPath, ffprobeVersion, installCommand, manualSteps, output, note,
         } = value || {};
         const lines = [];
-        if (status === 'ready') {
+        if (value?.requiresConfiguration) {
+          lines.push('已找到 ffmpeg，请先在插件设置中保存下方路径，避免重复安装。');
+        } else if (status === 'ready') {
           lines.push('本机环境没问题：ffmpeg 已经能用了，长视频可以直接合并成一条。');
         } else if (status === 'installed') {
           lines.push('ffmpeg 装好了，长视频现在可以合并成一条。');
@@ -153,6 +156,15 @@ export function setupTool(config) {
         return { status: 'ready', ...base, ffmpegPath: binary, note };
       }
 
+      if (os === 'Windows' && target === 'ffmpeg') {
+        const existing = await findInstalledFfmpeg(signal);
+        if (existing) {
+          const version = await probeBinaryVersion(existing,signal);
+          if (version) return {status:'pending', ...base, ffmpegPath:existing, ffmpegVersion:version,
+            requiresConfiguration:true, note:'当前配置或 PATH 未命中，未执行安装。请先核对并保存 ffmpeg 路径，再检查环境。'};
+        }
+      }
+
       // 只检查：把安装方式交出去，等用户点头
       if (!wantsInstall) {
         return {
@@ -211,7 +223,7 @@ export function setupTool(config) {
           status: 'installed',
           ...base,
           ...(typeof foundVersion === 'string' ? { ffmpegVersion: foundVersion } : {}),
-          ffmpegPath: found,
+          ffmpegPath: found, requiresConfiguration:true,
           output,
           note: `装好了，但没进 PATH：把 ${found} 填进插件设置里的「ffmpeg 路径」`
             + '，保存后用原resume恢复已有任务。',

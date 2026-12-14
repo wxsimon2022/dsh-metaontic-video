@@ -1,3 +1,4 @@
+import { narrativeDiagnostics } from '../validation/content.validator.js';
 import { LOCAL_REVIEW_INSTRUCTIONS, localReviewBatch, mergeLocalReview, reviewInputManifest } from './local-review.js';
 import { GLOBAL_INSTRUCTIONS, globalReviewInput, applyGlobalReview } from './global-review.js';
 import { hasCurrentVerification } from './issue.service.js';
@@ -369,6 +370,13 @@ async function requestReview(config:any,batch:any,instructions:string,options:an
  if(instructions!==GLOBAL_INSTRUCTIONS)contract+='\n资产场次的主地点与默认状态用于定位；跨地点镜头按镜头自身 scene_state_id 与 scene_states 中对应的场次、地点核对。合法登记的同场次其他地点不构成冲突。';
  if(instructions!==GLOBAL_INSTRUCTIONS&&batch.input.verified_issues?.length)contract+='\nverified_issues 是工具登记的当前版本复核证据；已修复项可省略，确有新证据表明问题仍存在时沿用原 ID 并标 OPEN 或 IN_PROGRESS。';
  const input=modelReviewInput(batch.input);
+ if(instructions!==GLOBAL_INSTRUCTIONS && instructions!==LOCAL_REVIEW_INSTRUCTIONS) {
+  const warnings=narrativeDiagnostics(input.inputs.script?.data);
+  if(warnings.length) {
+   input.speech_budget_warnings=warnings;
+   contract+='\n逐项复核 speech_budget_warnings 中的场次，结合实际台词、动作、语速与停顿。若通过，budget_checks 必须为数组，每项含原 scene_id、status 和非空字符串 evidence。仅有具体可行依据时使用 ACCEPTED_WITH_REASON，已实际修订并核实时才用 REVISED。无法确认可执行时列出问题并返回 REVISE_REQUIRED，禁止虚构证据。';
+  }
+ }
  assertReviewBudget(contract,input,reviewInputBudget(options));
  const complete=()=> (options.complete||writeScript)(config,{segments:4},{...options,timeoutMs:REVIEW_TIMEOUT_MS,idleTimeoutMs:REVIEW_IDLE_TIMEOUT_MS,taskMessages:[{role:'system',content:contract},{role:'user',content:JSON.stringify(input)}],taskMaxTokens:16000});
  return options.request ? options.request(reviewCacheKey(config,batch,instructions),complete) : complete();

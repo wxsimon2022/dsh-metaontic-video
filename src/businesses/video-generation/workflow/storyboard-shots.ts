@@ -1,6 +1,6 @@
 import { readable } from '../../film-production/approvals/approval.presenter.js';
 /** workflow/storyboard-shots：从脚本正文里解析并校验真实分镜表。
- *  只认表头里同时有「镜号/镜头/镜」与「画面」的 Markdown 表；没有就返回空，不编造镜头或秒数。
+ *  识别同时包含镜头或生成段编号与画面描述的 Markdown 表；没有就返回空，不编造镜头或秒数。
  *  渲染使用宽松解析；脚本审核和分镜生成使用严格校验，行数、逐行时长和总时长必须与同一份生成计划一致。 */
 
 const isShotSizeColumn = (value: string) => /景别|镜别|shot\s*size/i.test(value);
@@ -25,10 +25,11 @@ export function inspectStoryboardTable(script: string) {
     if (fenced || !lines[i].includes('|')) continue;
     const header = cells(lines[i]), separator = cells(lines[i + 1]);
     if (separator.length !== header.length || !separator.every(value => /^:?-{3,}:?$/.test(value))) continue;
-    const titleAt = header.findIndex(value => /镜号|镜头|shot|^镜$/i.test(value));
-    const visualAt = header.findIndex(value => /画面|visual|详情|描述/i.test(value));
+    const titleAt = header.findIndex(value => /镜号|镜头|shot|^镜$|^段号$|^分段$|^生成段$/i.test(value));
+    const visualAt = header.findIndex(value => /画面|visual|详情|描述|^分镜内容$/i.test(value));
     if (titleAt < 0 || visualAt < 0 || titleAt === visualAt) continue;
     const timeAt = header.findIndex(value => /时间|时长|time|duration/i.test(value));
+    if (/^(?:段号|分段|生成段)$/.test(header[titleAt]) && timeAt < 0) continue;
     const framingAt = header.findIndex(isShotSizeColumn);
     const viewAt = header.findIndex(value => /视角|机位角度|view\s*angle|angle|perspective/i.test(value));
     const moveAt = header.findIndex(value => /运镜|camera|movement/i.test(value));
@@ -85,7 +86,7 @@ export function validateStoryboardPlan(script: string, plan: Array<{ kind?: stri
   const errors = [...table.errors];
   const expectedRows = Array.isArray(plan) ? plan : [];
   if (table.rows.length !== expectedRows.length) {
-    errors.push(`分镜表有${table.rows.length}行，生成计划需要${expectedRows.length}行`);
+    errors.push(`分镜表有${table.rows.length}行，生成计划需要${expectedRows.length}行，逐行时长为 ${expectedRows.map(step=>step.seconds).join("、")} 秒。按生成段组织，一段内多个镜头写在同一行，保留原动作与对白，不新增生成段`);
   }
   table.rows.forEach((row, index) => {
     const expected = expectedRows[index];
