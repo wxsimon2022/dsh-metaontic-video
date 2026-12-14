@@ -99,6 +99,10 @@ export function validateStoryboardPlan(script: string, plan: Array<{ kind?: stri
   if (errors.length) {
     throw Object.assign(new Error(`分镜表未通过执行校验：${[...new Set(errors)].slice(0, 8).join('；')}。请按固定分段计划修订后重新展示。`), {
       code: 'STORYBOARD_PLAN_INVALID',
+      diagnosticReason: table.rows.length !== expectedRows.length ? 'ROW_COUNT'
+        : table.errors.length ? 'TABLE_STRUCTURE'
+        : table.rows.some((row,i) => Number(row.duration) !== Number(expectedRows[i].seconds)) ? 'ROW_DURATION'
+        : 'TOTAL_DURATION',
       expectedRows: expectedRows.length,
       actualRows: table.rows.length,
     });

@@ -185,6 +185,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
       if (!['prepare', 'review'].includes(args.action)) throw new Error('未知项目操作');
       let data = args.projectId ? await readProject(args.projectId, exec) : null;
       if (!data) {
+        if (args.action === 'prepare' && !args.subjectType) return {status:'pending',missingFields:['subjectType'],nextAction:'请先明确主体类型 subjectType，再用 prepare 继续。人物选 person，商品选 product，空镜选 scenery，已有参考图选 provided_images。尚未创建项目。'};
         if (args.action !== 'prepare' || !['person', 'fixed_subject', 'product', 'scenery', 'provided_images'].includes(args.subjectType)) throw new Error('先prepare并明确subjectType。');
         data = await createProject(exec, args.subjectType);
       }
@@ -202,10 +203,16 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
             data.planning = compiled;
           } else {
             const previous = data.planning;
+            const ratio = args.ratio ?? previous?.ratio ?? data.approved?.specification?.ratio;
+            const resolution = args.resolution ?? previous?.resolution ?? data.approved?.specification?.resolution;
+            const missingFields = [!ratio && 'ratio', !resolution && 'resolution'].filter(Boolean);
+            if(missingFields.length)return {projectId:data.id,status:'pending',missingFields,
+              nextArguments:{action:'prepare',projectId:data.id,...(ratio?{ratio}:{}),...(resolution?{resolution}:{}),
+                ...(args.segmentSeconds!=null?{segmentSeconds:args.segmentSeconds}:{}),...(args.resetCharacterChoice?{resetCharacterChoice:true}:{})},
+              nextAction:`请确认缺少的制作参数 ${missingFields.join('、')}。画幅 ratio 选 16:9 或 9:16，清晰度 resolution 选 480p 或 720p。沿用已确认参数，用同一 projectId 再调用 prepare。`};
             const plan = buildProjectPlanning(config, {
               duration: data.duration,
-              ratio: args.ratio ?? previous?.ratio ?? data.approved?.specification?.ratio,
-              resolution: args.resolution ?? previous?.resolution ?? data.approved?.specification?.resolution,
+              ratio, resolution,
               ...((args.segmentSeconds ?? previous?.segmentSeconds) == null ? {} : { segmentSeconds: args.segmentSeconds ?? previous.segmentSeconds }),
             });
             replaceProjectPlanning(data, plan);

@@ -318,3 +318,12 @@ test('作品类型候选可以直接用于当前修订，拒绝冲突选择',()=
     assert.ok(updated.artifacts.creative.stale);
   }
 });
+
+test('同一维度内的唯一展示名称可直接使用，拒绝跨维度和猜测',()=>{
+ const spec=api.createProjectSpec('x','y',15000,{genre:'剧情',format:' 短片 '});
+ assert.equal(spec.genre,'drama');
+ assert.equal(spec.format,'short_film');
+ assert.throws(()=>api.createProjectSpec('x','y',15000,{format:'剧情'}),{diagnosticField:'format'});
+ assert.throws(()=>api.createProjectSpec('x','y',15000,{style_profile:'任意自定义风格'}),/visual_style/);
+ assert.throws(()=>api.createProjectSpec('x','y',15000,{genre:'constructor'}),/UNKNOWN_PROFILE_DIMENSION/);
+});

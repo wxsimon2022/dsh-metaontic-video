@@ -16,8 +16,14 @@ const DIMENSION_ALIASES: Partial<Record<Dimension, Record<string, string>>> = {
 export function canonicalDimensionId(dim: Dimension, id: string) {
  const text=id.trim();
  const lower=text.toLowerCase();
- const aliased=DIMENSION_ALIASES[dim]?.[lower] ?? lower;
- return Object.keys(REGISTRY[dim]).find(candidate=>candidate.toLowerCase()===aliased.toLowerCase()) ?? text;
+ const aliases=DIMENSION_ALIASES[dim];
+ const aliased=aliases&&Object.hasOwn(aliases,lower)?aliases[lower]:lower;
+ const ids=Object.keys(REGISTRY[dim]);
+ const exact=ids.find(candidate=>candidate.toLowerCase()===aliased.toLowerCase());
+ if(exact)return exact;
+ // Only a unique, exact label in the requested dimension can stand in for an ID.
+ const labels=ids.filter(key=>REGISTRY[dim][key].label===text);
+ return labels.length===1?labels[0]:text;
 }
 /** 在写入项目前规范化已知别名，避免合法意图因两套注册表混用而失败。 */
 export function normalizeDimensionFields(spec: any): any {
@@ -45,8 +51,8 @@ export function resolveDimensions(spec:any={}) {
   if(!Object.hasOwn(REGISTRY[dim],id)) {
    // 历史 genre 是自由文本，保留其元数据，不冒充已解析策略。
    if(dim==='genre'&&!spec.dimension_profile_revision){warnings.push('LEGACY_GENRE_UNRESOLVED');continue;}
-   const hint=dim==='genre'?'；若这是创意细分类型，请放入 creative_profile.genres，顶层 genre 只接受上述四维 ID；纪录片细分 portrait_documentary、rural_documentary、nature_documentary 会自动归一为 documentary':'';
-   throw Error(`UNKNOWN_PROFILE_DIMENSION:${dim}:收到无效选项 ${JSON.stringify(rawId)}；可用 ID：${Object.keys(REGISTRY[dim]).join(', ')}${hint}`);
+   const hint=dim==='style_profile'?'；自由描述请写入 visual_style，省略 style_profile，不要猜测风格 ID':dim==='genre'?'；若这是创意细分类型，请放入 creative_profile.genres，顶层 genre 只接受上述四维 ID；纪录片细分 portrait_documentary、rural_documentary、nature_documentary 会自动归一为 documentary':'';
+   throw Object.assign(Error(`UNKNOWN_PROFILE_DIMENSION:${dim}:收到无效选项 ${JSON.stringify(rawId)}；可用 ID：${Object.keys(REGISTRY[dim]).join(', ')}${hint}`),{diagnosticField:dim});
   }
   const selected=REGISTRY[dim][id];
   profiles[dim]={id,revision:'1',label:selected.label,criterion:selected.criterion};

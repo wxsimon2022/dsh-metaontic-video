@@ -97,7 +97,7 @@ function scrubErrorDetail(raw: unknown) {
 
 const PROJECT_FAILURE_ACTIONS = new Set(['prepare', 'storyboard', 'review', 'review_segment', 'status']);
 const ARTIFACT_FAILURE_REASONS = ['COSTUME_CHARACTER_MISMATCH', 'AUDIO_LOCKED_MODE_CONFLICT'] as const;
-const DIAGNOSTIC_FIELDS = new Set(['scriptPath', 'planning', 'script', 'captureScript', 'materialPart', 'projectId', 'unsupported_parameter', 'textApiKey', 'metaonticApiKey', 'volcengineApiKey',
+const DIAGNOSTIC_FIELDS = new Set(['genre','format','purpose','style_profile','subjectType','scriptPath', 'planning', 'script', 'captureScript', 'materialPart', 'projectId', 'unsupported_parameter', 'textApiKey', 'metaonticApiKey', 'volcengineApiKey',
   'content', 'structure', 'must_preserve', 'assumptions', 'characters', 'chapters', 'scenes', 'dialogue', 'locations', 'scene_states', 'props',
   'shots', 'prompts', 'issues', 'review_scope', 'unverified_items', 'character_ids', 'prop_ids', 'costume_ids', 'dialogue_refs', 'chapter_id',
   'scene_id', 'location_id', 'scene_state_id', 'narrative_purpose', 'duration_ms', 'beats', 'performance', 'sound_design', 'shot_id',
@@ -136,6 +136,9 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
     if(fields.length)detail.push(`field=${fields.join('.')}`);
   }
   if (errorCode === 'STORYBOARD_PLAN_INVALID') {
+    if (['ROW_COUNT','TABLE_STRUCTURE','ROW_DURATION','TOTAL_DURATION'].includes(error?.diagnosticReason)) {
+      detail.push(`reason=${error.diagnosticReason}`);
+    }
     for (const [field, count] of [['expected', error.expectedRows], ['actual', error.actualRows]] as const) {
       if (Number.isSafeInteger(count) && count >= 0 && count <= 10000) detail.push(`${field}=${count}`);
     }

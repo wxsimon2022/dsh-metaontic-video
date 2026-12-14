@@ -77,6 +77,9 @@ test('普通项目分镜表必须逐行对应生成计划并闭合总时长', ()
   const plan = [{ kind: 'generate', seconds: 15 }, { kind: 'extend', seconds: 15 }];
   const valid = scriptTable('| 1 | 清晨的湖面 | 15秒 |\n| 2 | 岸边的人物 | 15秒 |');
   assert.equal(api.validateStoryboardPlan(valid, plan, 30).totalSeconds, 30);
+  assert.throws(()=>api.validateStoryboardPlan(valid,[{seconds:10},{seconds:20}],30),
+    {code:'STORYBOARD_PLAN_INVALID',expectedRows:2,actualRows:2,diagnosticReason:'ROW_DURATION'});
+  assert.throws(()=>api.validateStoryboardPlan(valid,plan,31),{diagnosticReason:'TOTAL_DURATION'});
 
   assert.throws(() => api.validateStoryboardPlan(scriptTable('| 1 | 清晨的湖面 | 15秒 |'), plan, 30), /需要2行/);
   assert.throws(() => api.validateStoryboardPlan(scriptTable('| 1 | 清晨的湖面 | 10秒 |\n| 2 | 岸边的人物 | 20秒 |'), plan, 30), /第1行是10秒/);
@@ -222,4 +225,21 @@ test('video_script ignores a legacy unrecognized project workType instead of for
     assert.doesNotMatch(JSON.stringify(request.messages),/UNRECOGNIZED_PROJECT_TYPE/);
     assert.doesNotMatch(JSON.stringify(request.messages),/【作品类型 UNRECOGNIZED_PROJECT_TYPE】/);
   } finally { globalThis.fetch=originalFetch; }
+}));
+
+test('prepare 缺少主体或清晰度时等待补齐，沿用确认过的画幅和时长',()=>withHome(async dir=>{
+  const {tool,exec}=projectFixture(dir);
+  const first=await tool.execute({action:'prepare'},exec);
+  assert.equal(first.status,'pending');
+  assert.deepEqual(first.missingFields,['subjectType']);
+  assert.equal(first.projectId,undefined);
+  const partial=await tool.execute({action:'prepare',subjectType:'scenery',duration:12,ratio:'9:16'},exec);
+  assert.equal(partial.status,'pending');
+  assert.deepEqual(partial.missingFields,['resolution']);
+  const prepared=await tool.execute({...partial.nextArguments,resolution:'720p'},exec);
+  assert.equal(prepared.projectId,partial.projectId);
+  assert.equal(prepared.status,'prepared');
+  assert.equal(prepared.duration,12);
+  assert.equal(prepared.ratio,'9:16');
+  assert.equal(prepared.resolution,'720p');
 }));

@@ -1,5 +1,5 @@
 import { VISUAL_STYLE_BOUNDARY } from '../../../agents/core/prompt-composer.js';
-import { resolveDimensions } from './profile.resolver.js';
+import { canonicalDimensionId, resolveDimensions } from './profile.resolver.js';
 import { PROFILE_REGISTRY as REGISTRY } from './profile.registry.js';
 import type { Dimension } from './profile.definition.js';
 import { commercialProductRules, isCommercialRequest, resolveCommercialStrategy, resolveProductCategory } from '../../../agents/skills/commercial-product.js';
@@ -22,7 +22,7 @@ export function dimensionInstructions(spec:any,role:string) {
 /** Shared by the professional role and quick-script paths. */
 export function visualStyleInstructions(id: string | undefined, role: string) {
  if (id === undefined) return '';
- const canonical=Object.keys(REGISTRY.style_profile).find(candidate=>candidate.toLowerCase()===id.trim().toLowerCase()) ?? id;
+ const canonical=canonicalDimensionId('style_profile',id);
  if (!Object.hasOwn(REGISTRY.style_profile, canonical)) throw Error(`UNKNOWN_PROFILE_DIMENSION:style_profile:收到无效选项 ${JSON.stringify(id)}；可用 ID：${Object.keys(REGISTRY.style_profile).join(', ')}`);
  const style = REGISTRY.style_profile[canonical];
  const rule = style.rules[role] || (role === 'quick' ? style.rules.storyboard : undefined);

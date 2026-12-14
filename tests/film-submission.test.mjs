@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
-const result=await build({stdin:{contents:"export * from './src/businesses/film-production/contracts/submission.ts'; export * from './src/businesses/film-production/scripts/script.document.ts'; export * from './src/businesses/film-production/contracts/commands.ts'; export * from './src/businesses/film-production/validation/continuity.validator.ts';",resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'node'});
-const {checkSubmission,parseFilmCommand,validateReferences,normalizeScript}=await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`);
+const result=await build({stdin:{contents:"export * from './src/businesses/film-production/contracts/fields.ts'; export * from './src/businesses/film-production/contracts/submission.ts'; export * from './src/businesses/film-production/scripts/script.document.ts'; export * from './src/businesses/film-production/contracts/commands.ts'; export * from './src/businesses/film-production/validation/continuity.validator.ts';",resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'node'});
+const {submissionContract,checkSubmission,parseFilmCommand,validateReferences,normalizeScript}=await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`);
 const state=()=>({revision:5,schema_version:'3.1.0',duration_ms:15000,artifacts:{script:{data:{characters:[],scenes:[],dialogue:[]}}},approvals:{script:2}});
 test('多余字符与缺失资产数组在预检集中返回，不改变状态或猜测道具',()=>{
  const s=state(),before=structuredClone(s);
@@ -114,4 +114,28 @@ test('提示词复用当前镜头的地点、状态和时长，保留手填冲�
  assert.equal(normalizeScript(project,'prompts',{prompts:[{...prompt,location_id:'wrong'}]}).prompts[0].location_id,'wrong');
  project.artifacts.shots.stale=true;
  assert.equal(normalizeScript(project,'prompts',input),input);
+});
+
+test('提交说明区分输入和自动补齐字段，显式冲突指出具体镜头与原值',()=>{
+ const shots=submissionContract('shots'),prompts=submissionContract('prompts');
+ assert.deepEqual(shots.item_integer_fields,['start_ms','end_ms']);
+ assert.ok(shots.item_required_text.includes('shot_id'));
+ for(const contract of [shots,prompts]){
+  for(const key of contract.item_derived_fields){
+   assert.ok(!contract.item_required_text.includes(key));
+   assert.ok(!contract.item_positive_integer_fields.includes(key));
+  }
+ }
+ const s=state();
+ s.artifacts.assets={data:{characters:[],scenes:[],props:[]}};
+ s.artifacts.shots={data:{shots:[{shot_id:'S1',character_ids:[],dialogue_refs:[],duration_ms:15000}]}};
+ assert.throws(()=>validateReferences('prompts',{prompts:[{shot_id:'S1',duration_ms:15,dialogue_refs:[],prompt:'河岸'}]},s),/PROMPT_SHOT_MISMATCH:duration_ms.*S1.*15000/);
+});
+
+test('项目编号兼容复制空格和大写，缺少项目要求时准确提示，不猜测项目和修订',()=>{
+ const id='123e4567-e89b-12d3-a456-426614174000';
+ assert.equal(parseFilmCommand({action:'read',projectId:' '+id.toUpperCase()+' '}).projectId,id);
+ assert.throws(()=>parseFilmCommand({action:'create',durationSeconds:15,title:'河岸'}),/INVALID_REQUIREMENTS:.*sourceBrief/);
+ assert.throws(()=>parseFilmCommand({action:'read',content:JSON.stringify({project_id:id})}),/INVALID_PROJECT_ID/);
+ assert.throws(()=>parseFilmCommand({action:'submit',projectId:id,stage:'shots'}),/EXPECTED_REVISION_REQUIRED/);
 });

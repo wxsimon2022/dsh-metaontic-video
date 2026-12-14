@@ -129,7 +129,7 @@ export function validateReferences(stage: string, value: any, state: any) {
             }
           }
         }
-        for(const key of ['location_id','scene_state_id','duration_ms']) if(item[key]!==undefined&&item[key]!==shot[key]) throw Error(`PROMPT_SHOT_MISMATCH:${key}`);
+        for(const key of ['location_id','scene_state_id','duration_ms']) if(item[key]!==undefined&&item[key]!==shot[key]) throw Error(`PROMPT_SHOT_MISMATCH:${key}：镜头 ${shot.shot_id} 的 ${key} 应为 ${JSON.stringify(shot[key])}。请省略提示词中的该字段以沿用原分镜，或核对 shot_id，不要改写原分镜。`);
       }
     }
     if(stage==='shots' && dialogue.size) {

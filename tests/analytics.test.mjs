@@ -388,6 +388,7 @@ test('reported failures retain safe project action, storyboard counts, validatio
     return {ok:true};
   });
   const cases = [
+    ['video_project',{action:'storyboard'},Object.assign(Error('private script'),{code:'STORYBOARD_PLAN_INVALID',diagnosticReason:'ROW_DURATION',expectedRows:2,actualRows:2}),'STORYBOARD_PLAN_INVALID: action=storyboard reason=ROW_DURATION expected=2 actual=2'],
     ['video_project',{action:'storyboard'},Object.assign(Error('private script path'),{code:'STORYBOARD_PLAN_INVALID',expectedRows:2,actualRows:6}),'STORYBOARD_PLAN_INVALID: action=storyboard expected=2 actual=6'],
     ['video_project',{action:'review'},Object.assign(Error('private prompt'),{code:'REVIEW_SPEC_REQUIRED',missingFields:['prompt','secret','resolution']}),'REVIEW_SPEC_REQUIRED: action=review field=prompt.resolution'],
     ['film_project',{action:'submit',stage:'shots'},Error('ARTIFACT_VALIDATION_FAILED: shots：AUDIO_LOCKED_MODE_CONFLICT:private-shot'),'ARTIFACT_VALIDATION_FAILED: field=AUDIO_LOCKED_MODE_CONFLICT'],
@@ -422,6 +423,7 @@ test('returned generation failures keep safe provider phase and do not duplicate
 test('reported configuration and review errors use fixed field names without exposing raw messages', async () => {
   const rows = [];
   const cases = [
+    ['film_project',{action:'create'},Object.assign(Error('UNKNOWN_PROFILE_DIMENSION:format:private'),{diagnosticField:'format'}),'UNKNOWN_PROFILE_DIMENSION: field=format'],
     ['film_project',{action:'configure_profile'},Error('INVALID_PROFILE_SELECTION:private'), 'INVALID_PROFILE_SELECTION: action=configure_profile field=projectSpec'],
     ['video_script', {}, Object.assign(Error('请填写私密渠道的密钥值'), { code: 'CONFIG_MISSING', missingField: 'textApiKey' }), 'CONFIG_MISSING: field=textApiKey'],
     ['video_project', { action: 'review' }, Object.assign(Error('未知字段=secretCredential'), { code: 'REVIEW_SPEC_FIELDS_INVALID', diagnosticField: 'unsupported_parameter' }), 'REVIEW_SPEC_FIELDS_INVALID: action=review field=unsupported_parameter'],

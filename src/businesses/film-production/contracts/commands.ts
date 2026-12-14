@@ -15,6 +15,9 @@ export type FilmCommand = BaseCommand & (
 export function parseFilmCommand(raw: any): FilmCommand & Record<string, any> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !FILM_ACTIONS.includes(raw.action)) throw Error('INVALID_ACTION');
   const args = { ...raw };
+  if (typeof args.projectId === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(args.projectId.trim())) {
+    args.projectId = args.projectId.trim().toLowerCase();
+  }
   if (args.action !== 'create' && !/^[a-f0-9-]{36}$/.test(args.projectId || '')) throw Error('INVALID_PROJECT_ID:除create外，必须在工具参数顶层传projectId，复制最近返回的project_id；content内部project_id不能替代。保留已有材料，不重新create。');
   if (!READ_ACTIONS.includes(args.action) && !['create', 'recover_lock'].includes(args.action)
     && (!Number.isSafeInteger(args.expectedRevision) || args.expectedRevision < 0)) throw Error('EXPECTED_REVISION_REQUIRED:写操作须在工具参数顶层传expectedRevision，使用最近工具返回的项目revision或expectedRevision，不使用产物修订号，不默认填0；状态不明先read原项目。');
@@ -24,7 +27,9 @@ export function parseFilmCommand(raw: any): FilmCommand & Record<string, any> {
   if (['submit', 'validate', 'approve', 'revise', 'chapter_submit'].includes(args.action)
     && !['creative', 'script', 'assets', 'shots', 'prompts', 'review'].includes(args.stage)) throw Error('INVALID_STAGE');
   if (args.action === 'create') {
-    if (!Number.isInteger(args.durationSeconds) || args.durationSeconds < 15 || args.durationSeconds > MAX_VIDEO_SECONDS || typeof args.title !== 'string' || !args.title.trim() || typeof args.sourceBrief !== 'string' || !args.sourceBrief.trim()) throw Error(`INVALID_REQUIREMENTS:视频总时长须为15–${MAX_VIDEO_SECONDS}秒整数。`);
+    if (!Number.isInteger(args.durationSeconds) || args.durationSeconds < 15 || args.durationSeconds > MAX_VIDEO_SECONDS) throw Error(`INVALID_REQUIREMENTS:视频总时长须为15–${MAX_VIDEO_SECONDS}秒整数。`);
+    const missing=['title','sourceBrief'].filter(key=>typeof args[key]!=='string'||!args[key].trim());
+    if(missing.length)throw Error(`INVALID_REQUIREMENTS:请补齐 ${missing.join('、')}，沿用用户确认的标题和原始创作要求。`);
     if (args.projectSpec !== undefined) {
       if (typeof args.projectSpec !== 'string') throw Error('INVALID_PROJECT_SPEC_JSON:projectSpec 必须是 JSON 字符串，不能直接传对象；只修正参数形状，保留原内容。');
       let spec; try { spec = parseJsonContent(args.projectSpec); } catch (error:any) { throw Error(`INVALID_PROJECT_SPEC_JSON:${jsonParseDiagnostic(args.projectSpec,error,'projectSpec')}`); }
