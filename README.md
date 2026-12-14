@@ -15,7 +15,7 @@ MetaOnticVideo 是 DeepSeek Harness（DSH）的 AI 视频与图片创作插件�
 
 ## 在线安装
 
-在 Harness「插件 → 添加插件」中直接输入包名 `dsh-metaontic-video`。中国大陆网络由 DSH 自动优先选择中国镜像源；Windows 与 macOS 使用同一个安装包。
+在 Harness「插件 → 添加插件」中直接输入包名 `dsh-metaontic-video`（[npm 官方包](https://www.npmjs.com/package/dsh-metaontic-video)）。中国大陆网络由 DSH 自动优先选择中国镜像源；Windows 与 macOS 使用同一个安装包。
 
 备用在线安装链接：
 

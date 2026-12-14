@@ -15,7 +15,7 @@ Image and video generation is billed by your provider, with cost confirmation be
 
 ## Online installation
 
-Enter the package name `dsh-metaontic-video` in Harness → Plugins → Add plugin. DSH automatically prefers the China mirror for mainland China networks. Windows and macOS use the same package.
+Enter the package name `dsh-metaontic-video` ([View on npm](https://www.npmjs.com/package/dsh-metaontic-video)) in Harness → Plugins → Add plugin. DSH automatically prefers the China mirror for mainland China networks. Windows and macOS use the same package.
 
 Fallback online installation links:
 
