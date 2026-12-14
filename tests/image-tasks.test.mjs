@@ -119,7 +119,17 @@ test('uncertain image submission blocks duplicate POST and can link original tas
  let submissionId;
  await assert.rejects(()=>tool.execute(args,{}),e=>{submissionId=e.submissionId;return e.code==='submission_unknown';});
  await assert.rejects(()=>tool.execute(args,{}),e=>e.code==='submission_unknown');assert.equal(posts,1);
- await api.reconcileSubmission(h.config,submissionId,'image-9',false);
+ await assert.rejects(api.reconcileSubmission(h.config,submissionId,'  ',false),/非空/);
+ await assert.rejects(api.reconcileSubmission(h.config,submissionId,'image-9',true),/同时/);
+ globalThis.fetch=async()=>Response.json({error:{message:'not found'}},{status:404});
+ await assert.rejects(api.reconcileSubmission(h.config,submissionId,'image-9',false),e=>e.requestPhase==='query'&&e.message.includes('防重记录'));
+ for(const response of [{},{task_id:'image-10',status:'running'}]){
+  globalThis.fetch=async()=>Response.json(response);
+  await assert.rejects(api.reconcileSubmission(h.config,submissionId,'image-9',false),{code:'provider_bad_response'});
+ }
+ globalThis.fetch=base;
+ await api.reconcileSubmission(h.config,submissionId,' image-9 ',false);
+ await assert.rejects(api.reconcileSubmission(h.config,submissionId,'image-10',false),/不能覆盖/);
  assert.equal((await tool.execute(args,{})).taskId,'image-9');assert.equal(posts,1);
 }));
 test('submission publishes complete records, rejects concurrent claims and preserves damaged legacy records',()=>fixture(async h=>{

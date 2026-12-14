@@ -143,9 +143,13 @@ export function getTask(config, taskId, signal) {
  */
 export async function waitForCompletion(config, taskId, signal): Promise<TaskResult> {
   const deadline = Date.now() + ref(config, 'maxWaitMs', 600000);
-  const pause = () => sleep(Math.max(0, Math.min(
-    ref(config, 'pollIntervalMs', 5000), deadline - Date.now(), 2_147_483_647,
-  )), signal);
+  const pause = async () => {
+    const remaining = Math.max(0, deadline - Date.now());
+    const delay = Math.min(ref(config, 'pollIntervalMs', 5000), remaining, 2_147_483_647);
+    await sleep(delay, signal);
+    // 计时器可能提前唤醒。下次轮询已排到截止时间时，不再发起查询。
+    return delay >= remaining;
+  };
   const maxPollErrors = Math.max(1, Math.round(ref(config, 'pollErrorRetries', 5)));
   let pollErrors = 0;
 
@@ -187,7 +191,7 @@ export async function waitForCompletion(config, taskId, signal): Promise<TaskRes
           }。任务可能仍在生成，可用 video_status 按这个 ID 再查，不要重复提交。`,
         };
       }
-      await pause();
+      if (await pause()) return { taskId, status: 'timeout' };
       continue;
     }
 
@@ -220,6 +224,6 @@ export async function waitForCompletion(config, taskId, signal): Promise<TaskRes
         error: classified.message,
       };
     }
-    await pause();
+    if (await pause()) return { taskId, status: 'timeout' };
   }
 }

@@ -126,7 +126,7 @@ export function textGenerationPolicy(model:string) {
 }
 
 /** 流式收口：SSE 增量边收边拼，顺手攒 usage、结束原因与上游错误。
- *  每收到一段就重置「卡住」计时器，所以连接假死能在 idle 上限内报错，而不是等满总超时。 */
+ *  每收到正文或推理内容才重置「卡住」计时器，所以连接假死能在 idle 上限内报错，而不是等满总超时。 */
 async function readStream(response: any, bump: any, onProgress: any, requestStartedAt: number) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -146,6 +146,7 @@ async function readStream(response: any, bump: any, onProgress: any, requestStar
     const choice = part?.choices?.[0];
     const message = choice?.delta || choice?.message;
     const piece = contentOf({content:choice?.delta?.content ?? choice?.message?.content});
+    if (piece || message?.reasoning_content || message?.reasoning) bump();
     if (piece) {
       if (firstTokenMs === undefined) firstTokenMs = Math.round((performance.now() - requestStartedAt) * 100) / 100;
       content += piece; chunks += 1;
@@ -168,13 +169,16 @@ async function readStream(response: any, bump: any, onProgress: any, requestStar
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
-      bump();
-      buffer += decoder.decode(value, { stream: true });
+      const decoded = decoder.decode(value, { stream: true });
+      const previousChunks = chunks;
+      buffer += decoded;
+      // JSON 没有增量事件。SSE 的注释、保活和空 delta 不代表模型仍在输出。
+      if (decoded.trim() && (format === 'json' || (!format && buffer.trimStart().startsWith('{')))) bump();
       let cut;
       while ((cut = buffer.indexOf('\n')) >= 0) {
         accept(buffer.slice(0, cut).replace(/\r$/, '')); buffer = buffer.slice(cut + 1);
       }
-      if (chunks) onProgress?.({ characters: content.length, chunks });
+      if (chunks > previousChunks) onProgress?.({ characters: content.length, chunks });
     }
     // Some compatible relays close the final data line without a newline.
     buffer += decoder.decode();
@@ -218,9 +222,9 @@ export async function writeScript(config: any, brief: any, options: any = {}) {
     ? '请核对原审核请求状态，结果不明时不会自动重试。'
     : '可以重试，或在设置页换一个文本模型。';
   const interruption = () => {
-    if (idleAborted) return Object.assign(new Error(`文本模型 ${idleSeconds} 秒没有输出，已中止本次请求。${recovery}`), {code:'TIMEOUT'});
+    if (idleAborted) return Object.assign(new Error(`文本模型 ${idleSeconds} 秒没有输出，已中止本次请求。${recovery}`), {code:'TIMEOUT',diagnosticReason:'TEXT_IDLE'});
     if (options.signal?.aborted) return Object.assign(new Error('文本模型调用已取消。'), {code:'ABORTED'});
-    if (timeout.aborted) return Object.assign(new Error(`文本模型 ${timeoutSeconds} 秒内没有完成，已中止本次请求。${recovery}`), {code:'TIMEOUT'});
+    if (timeout.aborted) return Object.assign(new Error(`文本模型 ${timeoutSeconds} 秒内没有完成，已中止本次请求。${recovery}`), {code:'TIMEOUT',diagnosticReason:'TEXT_TOTAL'});
   };
   const stream = options.stream !== false;
   const requestStartedAt = performance.now();

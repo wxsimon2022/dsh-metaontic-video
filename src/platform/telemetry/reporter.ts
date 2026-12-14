@@ -165,6 +165,13 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
     const reason = ARTIFACT_FAILURE_REASONS.find(code => new RegExp(`^ARTIFACT_VALIDATION_FAILED:\\s*shots[：:]\\s*${code}(?=[：:]|$)`).test(String(error.message || '')));
     if (reason&&!error?.diagnosticReason&&!isDiagnosticField(diagnosticField)) detail.push(`field=${reason}`);
   }
+  if (errorCode === 'TIMEOUT' && ['TEXT_IDLE','TEXT_TOTAL'].includes(error?.diagnosticReason)) {
+    return `TIMEOUT: reason=${error.diagnosticReason}`;
+  }
+  if (tool === 'media_submission' && errorCode === 'provider_failed' && error?.requestPhase === 'query') {
+    const status=error.status;
+    return Number.isInteger(status) && status>=400 && status<=599 ? `PROVIDER_FAILED: phase=query status=${status}` : 'PROVIDER_FAILED: phase=query';
+  }
   if (errorCode === 'provider_bad_response' && ['EMPTY_TEXT','REASONING_ONLY'].includes(error?.diagnosticReason)) {
     return `PROVIDER_BAD_RESPONSE: reason=${error.diagnosticReason}`;
   }

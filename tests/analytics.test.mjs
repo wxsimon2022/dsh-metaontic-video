@@ -394,6 +394,8 @@ test('reported failures retain safe project action, storyboard counts, validatio
     return {ok:true};
   });
   const cases = [
+    ['media_submission',{},Object.assign(Error('private'),{code:'provider_failed',requestPhase:'query',status:404}),'PROVIDER_FAILED: phase=query status=404'],
+    ['film_project',{},Object.assign(Error('private'),{code:'TIMEOUT',diagnosticReason:'TEXT_IDLE'}),'TIMEOUT: reason=TEXT_IDLE'],
     ['film_project',{},Error('SCHEMA_REQUIRED_TEXT:location:issues[2] private'),'SCHEMA_REQUIRED_TEXT: field=location'],
     ['film_project',{},Object.assign(Error('STORY_QUALITY_NOT_EVALUATED: private'),{diagnosticField:'criteria'}),'STORY_QUALITY_NOT_EVALUATED: field=criteria'],
     ['video_script',{},Object.assign(Error('private'),{code:'provider_bad_response',diagnosticReason:'EMPTY_TEXT'}),'PROVIDER_BAD_RESPONSE: reason=EMPTY_TEXT'],

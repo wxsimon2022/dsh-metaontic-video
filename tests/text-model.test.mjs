@@ -303,3 +303,13 @@ test('流中出现损坏的数据时不交付残缺正文',async()=>{
   const fetcher = async()=>new Response('data: {"choices":[{"delta":{"content":"片段"}}]}\n\ndata: {\n\n');
   await assert.rejects(api.writeScript(config,{idea:'x'},{fetcher}),/格式不完整/);
 });
+
+test('仅有 SSE 保活和空增量时按无输出时限停止，不等到总超时',async()=>{
+ const fetcher=async(_url,options)=>new Response(new ReadableStream({
+  start(controller){
+   const timer=setInterval(()=>controller.enqueue(new TextEncoder().encode(': heartbeat\n\ndata: {"choices":[{"delta":{}}]}\n\n')),10);
+   options.signal.addEventListener('abort',()=>{clearInterval(timer);controller.error(options.signal.reason);},{once:true});
+  }
+ }),{headers:{'content-type':'text/event-stream'}});
+ await assert.rejects(api.writeScript(config,{idea:'x'},{fetcher,idleTimeoutMs:80,timeoutMs:800}),/没有输出/);
+});

@@ -6,7 +6,7 @@ import { dshHome } from '../media/references.js';
 import { DATA_DIR } from '../../../shared/constants/plugin.js';
 import { imageConfig, resolveApiKey, resolveBaseUrl, isVolcengine } from './connection.js';
 import { relayRequest } from './transport.js';
-import { extractTaskId } from './response.js';
+import { extractTaskId, extractStatus } from './response.js';
 import { abortError } from '../utils/errors.js';
 
 const hash = (value) => createHash('sha256').update(value).digest('hex');
@@ -99,11 +99,27 @@ export async function reconcileSubmission(config, id, taskId, confirmedNotCreate
   const file = path.join(directory(), `${id}.json`);
   // 防止运行中的提交被另一工具解锁；进程崩溃残留需等请求超时预算过去。
   if (record.status === 'submitting' && Date.now() - Date.parse(record.createdAt) < 150000) throw new Error('原提交仍可能正在执行，请等待其返回后再核对。');
-  if (taskId) {
+  if (taskId !== undefined && taskId !== null) {
+    if (typeof taskId !== 'string' || !taskId.trim() || confirmedNotCreated === true)
+      throw Object.assign(new Error('请提供非空原任务 ID。确认未创建时请省略 taskId，不能同时关联与解锁。'), {code:'TOOL_INPUT_INVALID'});
+    taskId = taskId.trim();
+    if (record.taskId && record.taskId !== taskId)
+      throw Object.assign(new Error('记录已关联其他任务 ID，请查询原任务，不能覆盖。'), {code:'TOOL_INPUT_INVALID'});
     const image = /\/tasks\/doubao$/.test(record.requestPath);
     const queryPath = image ? record.requestPath.replace(/\/doubao$/, '') + '/' + encodeURIComponent(taskId)
       : (await import('./connection.js')).resolveQueryPath(config, taskId);
-    await relayRequest(config, queryPath); // 确认原渠道能查询此任务，不创建新任务。
+    try {
+      const result = await relayRequest(config, queryPath);
+      const returnedId = result?.task_id ?? result?.taskId ?? result?.data?.task_id ?? result?.data?.taskId;
+      if ((returnedId != null && String(returnedId).trim() !== taskId)
+          || (!extractStatus(result) && (returnedId ?? result?.id ?? result?.data?.id) !== taskId)) {
+        throw Object.assign(new Error('渠道没有返回可核实的原任务信息'), {code:'provider_bad_response'});
+      }
+    } catch (error) {
+      error.requestPhase = 'query';
+      error.message += '。原任务核对未成功，已保留防重记录。请核对渠道和原任务 ID，勿重复生成。';
+      throw error;
+    }
     record.taskId = taskId; record.status = 'created';
     await save(file, record);
     return { submissionId: id, taskId, status: 'linked' };
