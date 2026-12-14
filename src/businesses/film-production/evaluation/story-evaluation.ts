@@ -23,5 +23,6 @@ export function evaluateStory(script:any,assessment?:any) {
   if(items.length!==1||!['PASS','CONCERN','NOT_EVALUATED'].includes(items[0].status))throw Error('EVALUATION_COVERAGE:'+id);
   if(items[0].status!=='NOT_EVALUATED'&&!hasSceneEvidence(items[0]))throw Error('EVALUATION_EVIDENCE:'+id);
  }
- return {automated_facts:facts,reviewer:assessment.reviewer,artistic_status:assessment.criteria.some(c=>c.status==='NOT_EVALUATED'&&!dialogueNotApplicable(c))?'PARTIAL':assessment.criteria.some(c=>c.status==='CONCERN')?'CONCERNS':'PASS',criteria:assessment.criteria};
+ const pending=assessment.criteria.filter(c=>c.status==='NOT_EVALUATED'&&!dialogueNotApplicable(c));
+ return {automated_facts:facts,reviewer:assessment.reviewer,...(pending.length?{pending:pending.map(c=>c.id)}:{}),artistic_status:pending.length?'PARTIAL':assessment.criteria.some(c=>c.status==='CONCERN')?'CONCERNS':'PASS',criteria:assessment.criteria};
 }

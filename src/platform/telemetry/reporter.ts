@@ -110,7 +110,7 @@ function scrubErrorDetail(raw: unknown) {
 
 const PROJECT_FAILURE_ACTIONS = new Set(['prepare', 'storyboard', 'review', 'review_segment', 'status']);
 const ARTIFACT_FAILURE_REASONS = ['COSTUME_CHARACTER_MISMATCH', 'AUDIO_LOCKED_MODE_CONFLICT'] as const;
-const DIAGNOSTIC_FIELDS = new Set(['operation','sourceTaskId','subjectKind','quality','style','characterType','seed','genre','format','purpose','style_profile','subjectType','duration','scriptPath', 'planning', 'script', 'captureScript', 'materialPart', 'projectId', 'unsupported_parameter', 'textApiKey', 'metaonticApiKey', 'volcengineApiKey',
+const DIAGNOSTIC_FIELDS = new Set(['story_assessment','criteria','review_id','review_stage','review_status','issue_id','description','evidence','location','responsible_agent','recheck_criteria','operation','sourceTaskId','subjectKind','quality','style','characterType','seed','genre','format','purpose','style_profile','subjectType','duration','scriptPath', 'planning', 'script', 'captureScript', 'materialPart', 'projectId', 'unsupported_parameter', 'textApiKey', 'metaonticApiKey', 'volcengineApiKey',
   'content', 'structure', 'must_preserve', 'assumptions', 'characters', 'chapters', 'scenes', 'dialogue', 'locations', 'scene_states', 'props',
   'shots', 'prompts', 'issues', 'review_scope', 'unverified_items', 'character_ids', 'prop_ids', 'costume_ids', 'dialogue_refs', 'chapter_id',
   'scene_id', 'location_id', 'scene_state_id', 'narrative_purpose', 'duration_ms', 'beats', 'performance', 'sound_design', 'shot_id',
@@ -137,7 +137,8 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
     if(['package_manager_missing','permission_denied','network_or_source','package_not_found','install_command_failed','install_not_found_after_install'].includes(reason))detail.push(`reason=${reason}`);
     if(Number.isSafeInteger(result?.installExitCode)&&result.installExitCode>=0&&result.installExitCode<=255)detail.push(`exit=${result.installExitCode}`);
   }
-  const diagnosticField = error?.diagnosticField ?? error?.missingField;
+  const diagnosticField = error?.diagnosticField ?? error?.missingField
+    ?? (errorCode==='SCHEMA_REQUIRED_TEXT' ? /^SCHEMA_REQUIRED_TEXT:([a-z_]+)(?=:|$)/.exec(String(error?.message))?.[1] : undefined);
   if (isDiagnosticField(diagnosticField)) {
     detail.push(`field=${diagnosticField}`);
   } else if (errorCode === 'REVIEW_SPEC_FIELDS_INVALID') {

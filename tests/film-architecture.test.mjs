@@ -244,10 +244,11 @@ test('独立审核仅按唯一产物ID补齐模型遗漏的问题责任角色',a
  const s=ready();s.schema_version='3.1.0';
  s.artifacts.prompts.data.prompts=[{shot_id:'prompt-shot-1'}];
  s.artifacts.shots.data.shots=[{shot_id:'shot-other',scene_id:'s1'}];
- const r=report(s);r.issues=[{issue_id:'p1',description:'提示词需精简',location:'prompt-shot-1',evidence:'提示词重复描述',recheck_criteria:'复核提示词',severity:'MINOR',status:'OPEN'}];
+ const r=report(s);r.issues=[{issue_id:'p1',description:'提示词需精简',location:'prompt-shot-1',evidence:['提示词重复描述','动作重复'],recheck_criteria:['复核提示词'],severity:'MINOR',status:'OPEN'}];
  const complete=async()=>({script:JSON.stringify(r),model:'mock'});
  const result=await api.runIndependentReview({},s,{complete});
  assert.equal(result.issues[0].responsible_agent,'prompt-engineer');
+ assert.equal(result.issues[0].evidence,'提示词重复描述\n动作重复');
  r.issues[0].location='whole-film';
  await assert.rejects(()=>api.runIndependentReview({},s,{complete}),/SCHEMA_REQUIRED_TEXT:responsible_agent/);
 });
@@ -629,4 +630,20 @@ test('修订区分重复编号、未知实体和未建立的集合，原稿保�
  assert.throws(()=>api.reviseEntities(s,'script',[{collection:'scenes',entity:{}}],s.revision),/未找到对应的 scene_id/);
  assert.throws(()=>api.reviseEntities(s,'assets',[{collection:'props',entity:{prop_id:'none'}}],s.revision),/未找到对应的 prop_id/);
  assert.deepEqual(s,before);
+});
+
+test('独立审核兼容按维度组织的评价和单条证据，拒绝冲突编号、虚假场次和漏审',async()=>{
+ const s=ready(), r=report(s);
+ const complete=async()=>({script:JSON.stringify(r),model:'mock'});
+ const keyed=Object.fromEntries(r.story_assessment.criteria.map(({id,status,evidence})=>[id,{status,evidence:evidence[0]}]));
+ r.story_assessment.criteria=keyed;
+ const result=await api.runIndependentReview({},s,{complete});
+ assert.deepEqual(result.story_assessment,report(s).story_assessment);
+ keyed.ending_payoff.id='theme_expression';
+ await assert.rejects(api.runIndependentReview({},s,{complete}),/EVALUATOR_REQUIRED/);
+ delete keyed.ending_payoff.id;
+ keyed.ending_payoff.evidence.scene_id='other';
+ await assert.rejects(api.runIndependentReview({},s,{complete}),/EVALUATION_EVIDENCE/);
+ keyed.ending_payoff.status='NOT_EVALUATED';
+ await assert.rejects(api.runIndependentReview({},s,{complete}),/STORY_QUALITY_NOT_EVALUATED.*ending_payoff/);
 });

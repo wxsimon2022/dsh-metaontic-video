@@ -253,7 +253,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
           assertCompiledProduction(data,source,spec,resolveModel(config));
         }
         const missingFields = (['prompt', 'duration', 'ratio', 'resolution'] as const).filter(field => !spec?.[field]);
-        if (missingFields.length) throw Object.assign(new Error(`review需完整specification，缺少或无效：${missingFields.join('、')}。请沿用已确认的制作参数。`), { code: 'REVIEW_SPEC_REQUIRED', missingFields });
+        if (missingFields.length) throw Object.assign(new Error(`review需完整specification，缺少或无效：${missingFields.join('、')}。请沿用已确认的制作参数。${missingFields.includes('duration')?(name==='video_extend'?'请在 specification.duration 填写已确认的续拍时长（秒）。':'请在 specification.duration 填写已确认的总时长（秒），不要用单段时长代替。'):''}`), { code: 'REVIEW_SPEC_REQUIRED', missingFields });
         if (spec.projectId !== undefined || spec.approvedPlan !== undefined) throw Object.assign(new Error('review的specification不能包含projectId或approvedPlan。'), { code: 'REVIEW_SPEC_FIELDS_INVALID', diagnosticField: 'projectId' });
         if (!data.choice) throw new Error('角色图选择未完成，请先prepare。');
         if (data.subjectType === 'product' && !hasProjectImages(spec)) throw new Error('商品项目必须先提供或生成商品参考图，并将已确认图片作为referenceImages提交审核。');

@@ -243,6 +243,19 @@ function inferIssueOwner(issue:any, input:any) {
 }
 
 function normalizeReviewFields(report:any, input:any, issueRegistry:any={}) {
+ // Accept a keyed review only when all IDs are explicit and unambiguous.
+ const assessment=report.story_assessment;
+ const criteria=assessment?.criteria;
+ if(criteria && typeof criteria==='object' && !Array.isArray(criteria)
+    && Object.keys(criteria).length===STORY_CRITERIA.length
+    && STORY_CRITERIA.every(id=>Object.hasOwn(criteria,id) && criteria[id] && typeof criteria[id]==='object'
+      && !Array.isArray(criteria[id]) && (!Object.hasOwn(criteria[id],'id') || criteria[id].id===id))) {
+  assessment.criteria=STORY_CRITERIA.map(id=>({...criteria[id],id}));
+ }
+ if(Array.isArray(assessment?.criteria)) for(const item of assessment.criteria) {
+  if(item?.evidence && !Array.isArray(item.evidence) && typeof item.evidence==='object'
+    && typeof item.evidence.scene_id==='string' && typeof item.evidence.reason==='string') item.evidence=[item.evidence];
+ }
  // Only interpret explicitly listed canonical scope values, including a single stage.
  if (typeof report.review_scope === 'string') {
   const stages = report.review_scope.split(/[,，、]/).map(stage=>stage.trim());
@@ -251,6 +264,10 @@ function normalizeReviewFields(report:any, input:any, issueRegistry:any={}) {
  // The request always supplies all five current artifact categories; this is request metadata, not a model claim.
  if(report.review_scope===undefined)report.review_scope=STAGES;
  for (const issue of report.issues) {
+  for(const key of ['description','evidence','location','recheck_criteria']) {
+   const parts=issue?.[key];
+   if(Array.isArray(parts)&&parts.length>0&&parts.every(part=>typeof part==='string'&&part.trim()))issue[key]=parts.join('\n');
+  }
   if(typeof issue?.severity==='string')issue.severity=issue.severity.toUpperCase();
   if(typeof issue?.status==='string')issue.status=issue.status.toUpperCase();
   const previous=Object.hasOwn(issueRegistry,issue?.issue_id)?issueRegistry[issue.issue_id]:undefined;
@@ -371,6 +388,7 @@ async function requestReview(config:any,batch:any,instructions:string,options:an
  if(instructions!==GLOBAL_INSTRUCTIONS&&batch.input.verified_issues?.length)contract+='\nverified_issues 是工具登记的当前版本复核证据；已修复项可省略，确有新证据表明问题仍存在时沿用原 ID 并标 OPEN 或 IN_PROGRESS。';
  const input=modelReviewInput(batch.input);
  if(instructions!==GLOBAL_INSTRUCTIONS && instructions!==LOCAL_REVIEW_INSTRUCTIONS) {
+  contract+='\n报告顶层必须含 review_id、review_stage、review_status 和 story_assessment。每条 issues 的 issue_id、description、location、evidence、responsible_agent、recheck_criteria 均为非空字符串。story_assessment.criteria 每项须使用真实 scene_id 和具体 reason，不能用 scores 或 score_evidence 代替。';
   if (!input.chapter_scope) contract+='\n只有完整核查所有阶段且具备逐项故事评价证据后才可通过。PASS 或 PASS_WITH_WARNINGS 必须填写 review_stage="FINAL_REVIEW" 并在 review_scope 中列出全部五个阶段。缺少材料或证据时返回 REVISE_REQUIRED，明确列出未核实项，不得补造评价。';
   const warnings=narrativeDiagnostics(input.inputs.script?.data);
   if(warnings.length) {

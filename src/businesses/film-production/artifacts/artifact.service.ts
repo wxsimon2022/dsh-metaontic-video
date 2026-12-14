@@ -27,7 +27,12 @@ export function validateArtifact(stage: string, value: any, state: any) {
     validateReviewProvenance(state,value);
     if(state.review_policy==='isolated_v1'&&['PASS','PASS_WITH_WARNINGS'].includes(value.review_status)) {
       const quality=evaluateStory(state.artifacts.script.data,value.story_assessment);
-      if(['NOT_EVALUATED','PARTIAL'].includes(quality.artistic_status))throw Error('STORY_QUALITY_NOT_EVALUATED');
+      if(['NOT_EVALUATED','PARTIAL'].includes(quality.artistic_status)) {
+        const pending='pending' in quality ? quality.pending : undefined;
+        const field=pending?.length?'criteria':'story_assessment';
+        const missing=pending?.length ? pending.join('、') : 'story_assessment';
+        throw Object.assign(Error(`STORY_QUALITY_NOT_EVALUATED: 未完成故事评价 ${missing}。请逐项核对批准稿场次，提供 scene_id 和 reason。证据不足时返回 REVISE_REQUIRED。`),{diagnosticField:field});
+      }
       for(const criterion of value.story_assessment.criteria)if(criterion.status==='CONCERN'&&!value.issues?.some(i=>i.issue_id===criterion.issue_id))throw Error('STORY_CONCERN_ISSUE_REQUIRED');
     }
   }
@@ -79,8 +84,16 @@ export function validateArtifact(stage: string, value: any, state: any) {
   if (stage === 'prompts') {
     if (!Array.isArray(value.prompts)) throw Error('MISSING_PROMPTS');
     const shots = state.artifacts.shots.data.shots;
-    const ids = value.prompts.map(p => p.shot_id);
-    if (new Set(ids).size !== ids.length || ids.length !== shots.length || shots.some(s => !ids.includes(s.shot_id)) || value.prompts.some(p => typeof p.prompt !== 'string' || !p.prompt.trim())) throw Error('PROMPT_COVERAGE');
+    const required = new Set(shots.map(s=>s.shot_id));
+    const seen = new Set();
+    const invalid = new Set();
+    for (const item of value.prompts) {
+      const id=item?.shot_id;
+      if (!required.has(id) || seen.has(id) || typeof item?.prompt !== 'string' || !item.prompt.trim()) invalid.add(id || '缺少 shot_id');
+      seen.add(id);
+    }
+    for (const id of required) if (!seen.has(id)) invalid.add(id);
+    if (invalid.size || value.prompts.length!==shots.length) throw Error(`PROMPT_COVERAGE: 每个镜头须对应一条非空提示词，请核对缺失、重复或无效的镜头编号 ${[...invalid].slice(0,12).join('、')}。`);
   }
   if (stage === 'review' && value.review_status !== undefined) { evaluateReview(value); validateIssueLifecycle(value,state); return; }
   if (stage === 'review' && Array.isArray(value.issues) && value.issues.some(i => !i || !['blocker','major','minor','info'].includes(String(i.severity).toLowerCase()))) throw Error('INVALID_SEVERITY');
