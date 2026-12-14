@@ -80,3 +80,14 @@ test('设备ID紧跟当前版本横向排列，窄屏可换行',async()=>{
  assert.match(html,/\.mov-version-identity \{[^}]*flex-flow:row wrap/);
  assert.match(html,/data-field="versionCurrent"[\s\S]*data-field="deviceLabel"[\s\S]*设备ID[\s\S]*data-field="releaseNotes"/);
 });
+
+test('图片模型先显示 5.5，保留已选型号和旧型号的默认回退',async()=>{
+ const pro='doubao-seedream-5-0-pro-260628', newer='doubao-seedream-5-5-261028';
+ for(const imageModel of [pro,newer,'doubao-seedream-5-0-260128',undefined]){
+  const {render}=await bootSettings({imageModel});
+  const select=render().match(/<select[^>]*data-field="imageModel"[^>]*>(.*?)<\/select>/s)?.[1];
+  assert.ok(select);
+  assert.deepEqual([...select.matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]),[newer,pro]);
+  assert.ok(select.includes('value="'+(imageModel===newer?newer:pro)+'" selected=""'));
+ }
+});

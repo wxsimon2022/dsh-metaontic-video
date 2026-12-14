@@ -100,6 +100,8 @@ export function createSettingsActions(context: any) {
             const invalidTextModel = field.key === 'textModel' && !isTextModelCandidate(current);
             const removedMode = field.key === 'connectionMode' && !['metaontic', 'volcengine'].includes(String(current || ''));
             const list = !removedMode && current && !options.includes(current) && !hiddenModel && !hiddenMode && !legacyMerge && !retiredImageModel && !retiredTextModel && !invalidTextModel ? [...options, current] : options;
+            // 仅调整显示顺序，旧型号仍按原候选表的默认值回退。
+            const displayOptions = field.key === 'imageModel' ? [...list].reverse() : list;
             return h('select', {
                 key: 'control',
                 id,
@@ -114,7 +116,7 @@ export function createSettingsActions(context: any) {
                 hiddenModel ? h('option', { key: 'hidden-current', value: current, hidden: true }, t('modelHiddenCurrent')) : null,
                 // 下架期间直接标出不可用；恢复后这一支不会走到（该方式会回到候选里）。
                 hiddenMode ? h('option', { key: 'hidden-current', value: current, hidden: true }, hiddenConnectionLabel(t, String(current || ''))) : null,
-                ...list.map((option) => h('option', { key: option, value: option }, optionLabel(t, field.key, option))),
+                ...displayOptions.map((option) => h('option', { key: option, value: option }, optionLabel(t, field.key, option))),
             ]);
         }
         const canReveal = field.key === 'metaonticApiKey' || field.key === 'volcengineApiKey' || field.key === 'imageApiKey' || field.key === 'textApiKey';
