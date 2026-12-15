@@ -445,19 +445,27 @@ export function renderUpdateNotice({ h, t, available, latest, deferred, status, 
   const shownVersion = latest || minimum;
   return h('div', { key: 'update-confirm-overlay', className: 'mov-update-confirm-overlay',
     'data-field': 'update-confirm-overlay', style: { position: 'fixed', inset: 0, zIndex: 2147483645,
-      display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(0,0,0,.45)' } }, [
+      display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: 'minmax(0, 1fr)',
+      placeItems: 'center', padding: 16, background: 'rgba(12,14,24,.42)' } }, [
     h('section', { key: 'dialog', role: 'dialog', 'aria-modal': true,
       'aria-label': t('versionNew', { version: shownVersion }), 'data-field': 'update-notice',
-      className: 'mov-update-confirm-dialog', style: { width: 'min(420px, 100%)', boxSizing: 'border-box',
-        padding: 20, border: '1px solid color-mix(in srgb, CanvasText 20%, transparent)', borderRadius: 12,
-        background: 'Canvas', color: 'CanvasText', boxShadow: '0 12px 40px rgba(0,0,0,.22)' } }, [
-      h('strong', { key: 'title' }, t('versionNew', { version: shownVersion })),
-      h('p', { key: 'optional' }, mandatory ? t('versionRequired', { version: minimum || shownVersion }) : t('versionOptional')),
-      h('p', { key: 'confirm-hint' }, t('versionUpdateConfirmHint')),
-      h('div', { key: 'actions', className: 'mov-cmd-row', style: { justifyContent: 'flex-end', marginTop: 16 } }, [
-        mandatory ? null : h('button', { key: 'later', type: 'button', className: 'mov-btn mov-btn-sm', 'data-action': 'update-later', onClick: onLater }, t('versionLater')),
-        h('button', { key: 'update', type: 'button', className: 'mov-btn mov-btn-sm mov-btn-primary',
-          'data-action': 'update-notice-confirm', onClick: onUpdate }, t('versionUpdateConfirm', { version: shownVersion })),
+      className: 'mov-update-confirm-dialog', style: { width: 'min(440px, 100%)', boxSizing: 'border-box',
+        maxHeight: '100%', overflowY: 'auto', overflowWrap: 'anywhere', textAlign: 'start',
+        padding: 'clamp(16px, 5vw, 24px)', border: '1px solid color-mix(in srgb, CanvasText 12%, transparent)',
+        borderRadius: 16, background: 'var(--wb-surface, Canvas)', color: 'var(--wb-text, CanvasText)',
+        boxShadow: '0 16px 48px rgba(0,0,0,.22)', fontSize: 14, lineHeight: 1.6 } }, [
+      h('strong', { key: 'title', style: { display: 'block', fontSize: 18, lineHeight: 1.4, fontWeight: 600 } },
+        t('versionNew', { version: shownVersion })),
+      mandatory ? h('p', { key: 'required', style: { margin: '12px 0 0' } },
+        t('versionRequired', { version: minimum || shownVersion })) : null,
+      h('p', { key: 'confirm-hint', style: { margin: '12px 0 0', textWrap: 'pretty' } }, t('versionUpdateConfirmHint')),
+      mandatory ? null : h('p', { key: 'optional', style: { margin: '8px 0 0', fontSize: 13,
+        color: 'color-mix(in srgb, currentColor 72%, transparent)' } }, t('versionOptional')),
+      h('div', { key: 'actions', className: 'mov-cmd-row', style: { display: 'flex', flexWrap: 'wrap',
+        gap: 10, justifyContent: 'flex-end', marginTop: 20 } }, [
+        mandatory ? null : h('button', { key: 'later', type: 'button', style: { minHeight: 36, padding: '0 16px', borderRadius: 8 }, className: 'mov-btn', 'data-action': 'update-later', onClick: onLater }, t('versionLater')),
+        h('button', { key: 'update', type: 'button', style: { minHeight: 36, padding: '0 16px', borderRadius: 8 }, className: 'mov-btn mov-btn-primary',
+          'data-action': 'update-notice-confirm', onClick: onUpdate }, t('versionUpdate')),
       ]),
     ]),
   ]);
