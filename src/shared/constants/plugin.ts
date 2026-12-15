@@ -18,8 +18,8 @@ export const PANEL_ID = PLUGIN_ID;
 /** 线上公开地址：使用说明、客服、匿名统计与更新日志。 */
 export const GUIDE_URL = 'https://ai.mybfs.cn';
 export const CUSTOMER_SERVICE_URL = 'https://work.weixin.qq.com/kfid/kfc1fe8ce2c0c5f0a25';
-export const NOTIFICATIONS_URL = 'https://video.mybfs.cn/api/v1/notifications';
-export const ANALYTICS_URL = 'https://ai.hadloop.com/api/v1/analytics/events';
+export const NOTIFICATIONS_URL = 'https://ai.mybfs.cn/api/v1/notifications';
+export const ANALYTICS_URL = 'https://ai.mybfs.cn/api/v1/analytics/events';
 
 /** 发布仓库：Gitee 是主发布渠道，GitHub 是镜像。 */
 export const GITEE = {
