@@ -367,7 +367,7 @@ test('图片统计通过 outcome 协议传阶段与状态，不上传提示词�
  assert.equal(rows.at(-1).name,'outcome_finished');
  assert.equal(rows.at(-1).fields.stage,'image');
  assert.equal(rows.at(-1).fields.action,'edit');
- assert.equal(rows.at(-1).fields.errorDetail,'PROVIDER_AUTH: status=403 phase=retrieve');
+ assert.equal(rows.at(-1).fields.errorDetail,'PROVIDER_AUTH: operation=edit_image status=403 phase=retrieve');
  assert.doesNotMatch(JSON.stringify(rows),/private|https:\/\//);
 });
 

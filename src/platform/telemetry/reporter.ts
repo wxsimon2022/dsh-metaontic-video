@@ -131,6 +131,18 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
   if (tool === 'video_project' && PROJECT_FAILURE_ACTIONS.has(args?.action)) {
     detail.push(`action=${args.action}`);
   }
+  if (tool === 'video_prepare_image') {
+    const operations = ['create_image','edit_image','create_character','convert_reference','list_history'];
+    if (operations.includes(args?.operation)) detail.push(`operation=${args.operation}`);
+    if (errorCode === 'TOOL_INPUT_INVALID') {
+      const inputFields = ['operation','taskId','prompt','approvalSummary','image','sourceTaskId','subjectKind','ratio','quality','style','characterType','seed']
+        .filter(field => args?.[field] !== undefined);
+      if (inputFields.length) detail.push(`input_fields=${inputFields.slice(0,8).join('.')}`);
+    }
+  }
+  if (errorCode === 'REVIEW_REQUEST_UNCERTAIN' && tool === 'film_project') {
+    detail.push('action=independent_review','phase=reconcile');
+  }
   if (tool === 'video_setup') {
     detail.push(`action=${args?.install === true ? 'install' : 'check'}`);
     const reason=result?.failureReason;
