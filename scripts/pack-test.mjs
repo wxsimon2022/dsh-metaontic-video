@@ -13,8 +13,8 @@
  * 上传配置（可用环境变量覆盖）：
  *   PACK_TEST_SERVER  默认 root@124.223.72.223
  *   PACK_TEST_DIR     默认 /home/biu/video-test
- *   PACK_TEST_URL     默认 https://video.mybfs.cn/test
- * 线上 /test/ 由 moyubang 仓库 deploy/nginx/video.mybfs.cn.conf 提供，目录刻意放在代码部署
+ *   PACK_TEST_URL     默认 https://ai.mybfs.cn/test
+ * 线上 /test/ 由 moyubang 仓库 deploy/nginx/ai.mybfs.cn.conf 提供，目录刻意放在代码部署
  * 目录之外，deploy.sh 的 rsync --delete 不会删掉已上传的测试包。
  */
 import { spawnSync } from 'node:child_process';
@@ -36,7 +36,7 @@ const outIndex = argv.indexOf('--out');
 const out = path.resolve(outIndex >= 0 && argv[outIndex + 1] ? argv[outIndex + 1] : `.local/test/${version}`);
 const server = process.env.PACK_TEST_SERVER || 'root@124.223.72.223';
 const remoteDir = process.env.PACK_TEST_DIR || '/home/biu/video-test';
-const urlBase = (process.env.PACK_TEST_URL || 'https://video.mybfs.cn/test').replace(/\/+$/, '');
+const urlBase = (process.env.PACK_TEST_URL || 'https://ai.mybfs.cn/test').replace(/\/+$/, '');
 const digest = (buffer) => createHash('sha256').update(buffer).digest('hex');
 
 if (!TEST_VERSION.test(version)) {

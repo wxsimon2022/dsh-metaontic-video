@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { sourceOf } from './source.mjs';
 
 const TOKENS = { text: 'text', muted: 'muted', border: 'border', cardFill: 'card', controlFill: 'control', primaryFill: 'primary', error: 'error', success: 'success' };
-const GUIDE_URL = 'https://video.mybfs.cn';
+const GUIDE_URL = 'https://ai.mybfs.cn';
 
 /** 面板与字典都在 TS 里，按仓库既有做法在隔离上下文里跑纯函数，再用桩 h 收集渲染树。 */
 function harness({ locale = 'zh', props = {}, logo = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/></svg>' } = {}) {
