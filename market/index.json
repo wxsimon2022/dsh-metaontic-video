@@ -87,12 +87,24 @@
         "sortKeys": {}
       },
       "dist-tags": {
-        "latest": "4.6.70"
+        "latest": "4.6.71"
       },
       "versions": [
         {
+          "version": "4.6.71",
+          "publishTimestamp": 1797343899,
+          "source": {
+            "type": "git",
+            "url": "https://gitee.com/hackloop/dsh-metaontic-video.git",
+            "commit": "872d0351b059f6cfbf7bdc47a031ca8b3d4b9fa2"
+          },
+          "engines": {
+            "dsh": ">=0.2.0"
+          }
+        },
+        {
           "version": "4.6.70",
-          "publishTimestamp": 1797336196,
+          "publishTimestamp": 1797340496,
           "source": {
             "type": "npm"
           },
@@ -102,7 +114,7 @@
         },
         {
           "version": "4.6.69",
-          "publishTimestamp": 1797312088,
+          "publishTimestamp": 1797312448,
           "source": {
             "type": "npm"
           },
@@ -112,7 +124,7 @@
         },
         {
           "version": "4.6.68",
-          "publishTimestamp": 1797310497,
+          "publishTimestamp": 1797310848,
           "source": {
             "type": "npm"
           },
@@ -123,16 +135,6 @@
         {
           "version": "4.6.67",
           "publishTimestamp": 1797304006,
-          "source": {
-            "type": "npm"
-          },
-          "engines": {
-            "dsh": ">=0.2.0"
-          }
-        },
-        {
-          "version": "4.6.66",
-          "publishTimestamp": 1797287661,
           "source": {
             "type": "npm"
           },
