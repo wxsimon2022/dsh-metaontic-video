@@ -9,8 +9,11 @@ MetaOnticVideo v4.6.67
 
 验证
 - 本地构建及测试通过。
-- Windows/macOS成品安装及升级为CI上传前置条件。
+- GitHub Actions Windows/macOS 成品安装与升级检查通过（run 49451838460）。
 - 桌面GUI与付费调用未由发布脚本自动验证。
-- 核对 GitHub 正式版成品，确认 npm 接收；Gitee 镜像由 GitHub Actions 异步完成。
+- GitHub Release 为正式版，说明与本记录一致；成品 SHA-256：`946842cacf5e97af025ba87a607263382f56a4c4fe7f9c09881a39a3bebddd11`。
+- npm 官方源已接收 `4.6.67`；`dist.integrity` 与本地成品 SHA-512 一致。
+- 插件市场索引由提交 `c47b833` 更新并推送；回读 GitHub 主分支确认首条为 `4.6.67`、来源 `npm`。
+- Gitee 镜像同步 run 49452268882 成功。
 
 指南核对：复核本次仅扩充匿名错误摘要字段，不改变用户配置、操作步骤、默认行为或常见问题；使用说明书无需修改，Markdown、PDF 和配图均保留本地。
