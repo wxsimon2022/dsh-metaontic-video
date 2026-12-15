@@ -190,8 +190,12 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
     const status=error.status;
     return Number.isInteger(status) && status>=400 && status<=599 ? `PROVIDER_FAILED: phase=query status=${status}` : 'PROVIDER_FAILED: phase=query';
   }
-  if (errorCode === 'provider_bad_response' && ['EMPTY_TEXT','REASONING_ONLY'].includes(error?.diagnosticReason)) {
-    return `PROVIDER_BAD_RESPONSE: reason=${error.diagnosticReason}`;
+  if (errorCode === 'provider_bad_response') {
+    const safe = [];
+    if (['EMPTY_TEXT','REASONING_ONLY'].includes(error?.diagnosticReason)) safe.push(`reason=${error.diagnosticReason}`);
+    if (['submit','query','retrieve'].includes(error?.requestPhase)) safe.push(`phase=${error.requestPhase}`);
+    if (Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599) safe.push(`status=${error.status}`);
+    if (safe.length) return `PROVIDER_BAD_RESPONSE: ${safe.join(' ')}`;
   }
   if (errorCode === 'provider_auth') {
     const status = error?.status ?? /服务鉴权未通过（(401|403)）/.exec(String(result?.error || ''))?.[1];

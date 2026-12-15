@@ -280,7 +280,7 @@ export async function writeScript(config: any, brief: any, options: any = {}) {
     }
     const code = /model not found|unknown model|模型不存在/i.test(message) ? 'MODEL_NOT_FOUND'
       : status >= 500 ? 'provider_failed' : 'provider_bad_response';
-    throw Object.assign(new Error(message.startsWith('文本模型') ? message : `文本模型写脚本失败：${message.slice(0, 160)}`), {code, status});
+    throw Object.assign(new Error(message.startsWith('文本模型') ? message : `文本模型写脚本失败：${message.slice(0, 160)}`), {code, status, requestPhase: 'submit'});
   } finally { stop(); }
   const stopped=interruption();
   if (stopped) throw stopped;
