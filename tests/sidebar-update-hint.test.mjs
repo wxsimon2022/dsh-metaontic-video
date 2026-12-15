@@ -12,14 +12,21 @@ const SOURCE = sourceOf('platform/migration/bundle-inventory','ui/updates/update
 /** 极简 React 桩：hook 槽位按调用顺序保留，够验证「第一下确认、第二下更新」的两步状态。 */
 function makeReact() {
   const store = [];
-  const ran = new Set();
+  const effectDeps = [];
   const pending = [];
   let index = 0;
   return {
     React: {
       useState(init) { const i = index++; if (!(i in store)) store[i] = typeof init === 'function' ? init() : init; return [store[i], (v) => { store[i] = typeof v === 'function' ? v(store[i]) : v; }]; },
       useRef(init) { const i = index++; if (!(i in store)) store[i] = { current: init }; return store[i]; },
-      useEffect(fn) { const i = index++; if (!ran.has(i)) { ran.add(i); pending.push(fn); } },
+      useEffect(fn, deps) {
+        const i = index++;
+        const previous = effectDeps[i];
+        if (!previous || !deps || deps.some((value, position) => !Object.is(value, previous[position]))) {
+          effectDeps[i] = deps;
+          pending.push(fn);
+        }
+      },
       createElement: () => ({}),
     },
     begin() { index = 0; },
@@ -71,19 +78,23 @@ test('左侧栏提示只看真实检查结果：没缓存先查一次，缓存�
   assert.equal(state.reads, 1, '缓存没过期就不重复联网');
 });
 
-test('强制升级不受稍后缓存影响，并自动安装不低于最低门槛的正式版', async () => {
+test('强制升级不受稍后缓存影响，但仍须确认安装最低门槛版本', async () => {
   const {view,react,hint,state,saved}=setup({local:'4.1.0',list:['4.1.1'],minimum:'4.1.2'});
   await hint.refresh(false);
   hint.defer();
   react.begin();
   const first=view.UpdateHintBanner();
-  assert.ok(find(first,node=>node.props?.['data-action']==='update-notice-open'));
+  assert.equal(find(first,node=>node.props?.['data-action']==='update-notice-confirm'),undefined);
   assert.equal(find(first,node=>node.props?.['data-action']==='update-later'),undefined);
   state.version='4.1.2';
   await react.flush();
+  react.begin();
+  const prompt=view.UpdateHintBanner();
+  find(prompt,node=>node.props?.['data-action']==='update-notice-confirm').props.onClick();
+  await react.flush();
   for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));
   assert.equal(state.installs,1);
-  assert.equal(saved.get(`${CACHE}.auto-attempted`),'4.1.2');
+  assert.equal(saved.has(`${CACHE}.auto-attempted`),false);
 });
 
 test('「稍后再说」只压住当前这一版，下个版本照旧提示', async () => {
@@ -134,24 +145,23 @@ test('左侧栏圆点只在新版本存在时出现', async () => {
   assert.equal(dot.props.title, 'sidebarUpdateBadge', '鼠标停在红点上仍能看出这是更新提示');
 });
 
-test('面板顶部的更新入口两步确认：第一下转确认，第二下才装', async () => {
+test('面板更新弹窗需要确认后才安装', async () => {
   const { view, react, hint, saved, state } = setup();
   react.begin();
   assert.equal(view.UpdateHintBanner(), null, '没有更新时面板顶部不出提示');
   await react.flush();
   await hint.refresh(false);
+  await react.flush();
+  react.begin();
+  view.UpdateHintBanner();
+  await react.flush();
   react.begin();
   const first = view.UpdateHintBanner();
   const notice = find(first, (node) => node.props?.['data-field'] === 'update-notice');
-  assert.ok(notice, '有更新时面板顶部出现提示');
-  const open = find(first, (node) => node.props?.['data-action'] === 'update-notice-open');
-  assert.ok(open, '第一步是「立即更新」');
-  open.props.onClick();
-  assert.equal(state.installs, 0, '第一下不安装');
-  react.begin();
-  const second = view.UpdateHintBanner();
-  const confirm = find(second, (node) => node.props?.['data-action'] === 'update-notice-confirm');
-  assert.ok(confirm, '第二下才是「确认更新到 v3.26.1」');
+  assert.ok(notice, '新版本显示为弹窗');
+  const confirm = find(first, (node) => node.props?.['data-action'] === 'update-notice-confirm');
+  assert.ok(confirm, '弹窗提供明确确认操作');
+  assert.equal(state.installs, 0, '确认前不安装');
   confirm.props.onClick();
   await react.flush();
   for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve));
@@ -166,6 +176,10 @@ test('面板顶部的「稍后再说」不再提示这一版，也不会触发�
   view.UpdateHintBanner();
   await react.flush();
   await hint.refresh(false);
+  await react.flush();
+  react.begin();
+  view.UpdateHintBanner();
+  await react.flush();
   react.begin();
   const first = view.UpdateHintBanner();
   find(first, (node) => node.props?.['data-action'] === 'update-later').props.onClick();

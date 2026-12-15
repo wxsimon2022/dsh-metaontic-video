@@ -41,14 +41,14 @@ test('a background version check alone does not install, and manual checks resto
   assert.equal(state.installs, 0);
 });
 
-test('a newer verified release installs automatically only once without confirmation', async () => {
-  const { actions, state, saved } = setup();
-  assert.equal(await actions.runAutomaticUpdate('3.5.0'), true);
+test('a newer verified release requests confirmation and installs only after approval', async () => {
+  const { actions, state } = setup();
+  assert.equal(actions.requestUpdateConfirmation('3.5.0'), true);
+  assert.equal(state.installs, 0);
+  assert.equal(state.confirmed, true);
+  await actions.runOnlineUpdate();
   assert.equal(state.installs, 1);
   assert.equal(state.confirmed, false);
-  assert.equal(saved.get('test.auto-attempted'), '3.5.0');
-  assert.equal(await actions.runAutomaticUpdate('3.5.0'), false);
-  assert.equal(state.installs, 1);
 });
 
 test('install requires explicit confirmation even if runOnlineUpdate is called directly', async () => {
@@ -70,11 +70,13 @@ test('reminder hides deferred versions, returns for a newer version and exposes 
   assert.equal(h.renderUpdateNotice({ ...props, available: false }), null);
   const find = (node, action) => node?.props?.['data-action'] === action ? node
     : node?.children?.flat(Infinity).map(child => find(child, action)).find(Boolean);
-  const notice = h.renderUpdateNotice({ ...props, latest: '3.6.0' });
-  assert.equal(notice.props.role, 'status');
-  assert.ok(find(notice, 'update-notice-open'));
+  const notice = h.renderUpdateNotice({ ...props, latest: '3.6.0', confirmed: true });
+  assert.equal(notice.props['data-field'], 'update-confirm-overlay');
+  const dialog = (function visit(node) { return node?.props?.role === 'dialog' ? node : node?.children?.flat(Infinity).map(visit).find(Boolean); })(notice);
+  assert.equal(dialog.props['aria-modal'], true);
+  assert.ok(find(notice, 'update-notice-confirm'));
   assert.ok(find(notice, 'update-later'));
-  assert.equal(find(notice, 'update-notice-confirm'), undefined);
+  assert.equal(h.renderUpdateNotice({ ...props, latest: '3.6.0' }), null);
   const confirmed = h.renderUpdateNotice({ ...props, latest: '3.6.0', confirmed: true });
   assert.ok(find(confirmed, 'update-notice-confirm'));
   assert.equal(h.renderUpdateNotice({ ...props, latest: '3.6.0', status: 'installing' }), null);
@@ -83,10 +85,10 @@ test('reminder hides deferred versions, returns for a newer version and exposes 
 test('mandatory updates ignore deferral and hide later while preserving explicit install confirmation', () => {
   const {h}=setup();
   const props={h:(tag,props,...children)=>({tag,props,children}),t:key=>key,available:false,latest:'4.1.1',deferred:'4.1.1',status:'ok',confirmed:false,mandatory:true,minimum:'4.1.1',onUpdate(){},onLater(){}};
-  const notice=h.renderUpdateNotice(props);
+  assert.equal(h.renderUpdateNotice(props),null);
+  const notice=h.renderUpdateNotice({...props,confirmed:true});
   const serialized=JSON.stringify(notice);
   assert.match(serialized,/versionRequired/);
-  assert.match(serialized,/update-notice-open/);
-  assert.doesNotMatch(serialized,/update-later|update-notice-confirm/);
-  assert.match(JSON.stringify(h.renderUpdateNotice({...props,confirmed:true})),/update-notice-confirm/);
+  assert.doesNotMatch(serialized,/update-later/);
+  assert.match(serialized,/update-notice-confirm/);
 });

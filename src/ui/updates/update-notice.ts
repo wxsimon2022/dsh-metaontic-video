@@ -100,7 +100,7 @@ export function createUpdateHint({ version = '', isNewerVersion, fetchRecentVers
   return { snapshot, pending, subscribe, sync, refresh, defer, forget, readCache };
 }
 
-/** 与宿主 React 绑定的两块界面：左侧栏更新提示、面板顶部自动更新状态。 */
+/** 与宿主 React 绑定的两块界面：左侧栏更新提示、面板顶部的更新状态。 */
 export function createUpdateHintView({
   React, h, t, hint, version, isNewerVersion, manager, useVersionPolicy = () => ({ required: false, minimum: '' }),
   pluginPackage, updateSpec, updateAttempts, cacheKey, maxAge,
@@ -122,9 +122,7 @@ export function createUpdateHintView({
     return h('span', { key: 'dot', className: 'mov-rail-dot', 'aria-hidden': true, title: t('sidebarUpdateBadge') });
   }
 
-  /**
-   * 面板顶部的更新入口。新正式版由背景流程自动安装；保留失败后的手动更新入口，不提供版本选择与降级。
-   */
+  /** 新正式版检测到后弹出确认框；只有用户确认才调用宿主安装更新。 */
   function UpdateHintBanner() {
     const rawState = useUpdateHint();
     const policy = useVersionPolicy();
@@ -133,7 +131,7 @@ export function createUpdateHintView({
     const [status, setStatus] = React.useState('idle');
     const [message, setMessage] = React.useState('');
     const [confirm, setConfirm] = React.useState(false);
-    const { forgetUpdateCheck, runOnlineUpdate, runAutomaticUpdate } = createUpdateActions({
+    const { forgetUpdateCheck, runOnlineUpdate, requestUpdateConfirmation } = createUpdateActions({
       get UPDATE_CACHE_KEY() { return cacheKey; },
       get UPDATE_MAX_AGE_MS() { return maxAge; },
       get PLUGIN_VERSION() { return version; },
@@ -144,6 +142,8 @@ export function createUpdateHintView({
       get manager() { return manager; },
       get t() { return t; },
       get updateLatest() { return state.latest; },
+      get updateDeferred() { return state.deferred; },
+      get updateRequired() { return policy.required === true; },
       get updateConfirm() { return confirm === true; },
       get forgetUpdateCheck() { return forgetUpdateCheck; },
       setUpdateConfirm(value: any) { setConfirm(value === true); },
@@ -155,9 +155,9 @@ export function createUpdateHintView({
     });
     React.useEffect(() => { void hint.refresh(false); }, []);
     React.useEffect(() => {
-      if (!state.latest || (policy.required && isNewerVersion(policy.minimum, state.latest))) return;
-      void runAutomaticUpdate(state.latest).then(() => hint.sync()).catch(() => {});
-    }, [state.latest, policy.required, policy.minimum]);
+      if (!state.pending || !state.latest) return;
+      requestUpdateConfirmation(state.latest);
+    }, [state.latest, state.pending, policy.required, policy.minimum]);
     if (!state.pending && status === 'idle') return null;
     const line = status === 'installing' ? t('versionUpdating') : message;
     return h('div', { key: 'update-hint', className: 'mov-panel-update', 'data-field': 'panel-update' }, [
@@ -165,11 +165,7 @@ export function createUpdateHintView({
         h, t, available: state.pending, latest: state.latest, deferred: state.deferred,
         mandatory: policy.required, minimum: policy.minimum,
         status, confirmed: confirm, onLater: () => { setConfirm(false); hint.defer(); },
-        onUpdate: () => {
-          if (!confirm) { setConfirm(true); return; }
-          // 装完（或失败）后重读缓存：装成功时 update 流程已清掉缓存，提示随之消失。
-          void runOnlineUpdate().then(() => hint.sync());
-        },
+        onUpdate: () => { void runOnlineUpdate().then(() => hint.sync()); },
       }),
       line ? h('p', { key: 'line', className: 'mov-panel-update-line', 'data-field': 'panel-update-line' }, line) : null,
     ]);

@@ -23,7 +23,6 @@ function reportUpdateFailure(code: string) {
     } catch { /* 诊断失败不能影响更新 */ }
 }
 
-const automaticUpdateAttempts = new Set();
 export function createUpdates({ h, fetchSource }: any) {
     // 仓库地址、缓存键与重试次数统一写在 src/shared/constants/plugin.ts。
     /** 构建时由 esbuild --define 注入的版本号；从源码直接跑（没注入）时为空串。 */
@@ -224,9 +223,9 @@ async function checkForUpdate(silent = false) {
     }
 }
 
-/** 手动更新需二次确认，自动更新和手动更新共用同一宿主请求。 */
-async function runOnlineUpdate({ automatic = false, target: requestedTarget = '' } = {}) {
-    if (!automatic && context.updateConfirm !== true) return;
+/** 所有在线更新都必须先由用户确认。 */
+async function runOnlineUpdate({ target: requestedTarget = '' } = {}) {
+    if (context.updateConfirm !== true) return;
     context.setUpdateConfirm(false);
     const target = requestedTarget || context.updateLatest;
     const key = context.PLUGIN_PACKAGE;
@@ -256,7 +255,7 @@ async function runOnlineUpdate({ automatic = false, target: requestedTarget = ''
             finishNotice = showReplacementStatus(context.t('versionReplacing', {version:target}), context.t('versionReplacementUnknown'));
         } catch { /* A missing renderer must not affect the host request. */ }
     };
-    const done = performUpdate(view, target, automatic);
+    const done = performUpdate(view, target);
     activeUpdates.set(key, { target, done, result });
     try { await done; } finally {
         activeUpdates.delete(key);
@@ -266,7 +265,7 @@ async function runOnlineUpdate({ automatic = false, target: requestedTarget = ''
     }
 }
 
-async function performUpdate(context: any, target: string, automatic: boolean) {
+async function performUpdate(context: any, target: string) {
     if (context.PLUGIN_VERSION && context.isNewerVersion?.(target, context.PLUGIN_VERSION) !== true) {
         context.setUpdateStatus('ok');
         context.setUpdateMessage(context.t('versionLatest'));
@@ -275,7 +274,7 @@ async function performUpdate(context: any, target: string, automatic: boolean) {
     // 先把「更新中」摆上：重装会把本插件的客户端模块换掉，页面随时可能消失，
     // 用户至少要立刻看到按钮/文案变了，而不是以为点了没反应。
     context.setUpdateStatus('installing');
-    context.setUpdateMessage(automatic ? context.t('versionAutoUpdating', { version: target }) : '');
+    context.setUpdateMessage('');
     const probe = context.manager ? context.manager() : { manager: null, tried: ['未注入'] };
     const pluginManager = probe.manager;
     if (!pluginManager || typeof pluginManager.updateBundle !== 'function') {
@@ -420,21 +419,16 @@ async function performUpdate(context: any, target: string, automatic: boolean) {
         : context.t(applied ? 'versionUpdateDone' : 'versionUpdatePending', { version }));
 }
 
-/**
- * 在成功读取镜像正式版后自动升级一次。记录目标版本可防止通信结果不明时，
- * 下次打开设置页就重放同一个 updateBundle 请求；失败时仍可手动检查和处理。
- */
-async function runAutomaticUpdate(target) {
+/** 发现较新的正式版后只请求用户确认，不在后台提交安装操作。 */
+function requestUpdateConfirmation(target) {
     if (!/^\d+\.\d+\.\d+$/.test(target || '')
         || context.isNewerVersion?.(target, context.PLUGIN_VERSION) !== true) return false;
-    if (automaticUpdateAttempts.has(target)) return false;
-    const key = `${context.UPDATE_CACHE_KEY}.auto-attempted`;
-    try {
-        if (window.localStorage.getItem(key) === target) { automaticUpdateAttempts.add(target); return false; }
-        window.localStorage.setItem(key, target);
-    } catch { /* 持久化被禁用时仍可在本次运行中尝试 */ }
-    automaticUpdateAttempts.add(target);
-    await runOnlineUpdate({ automatic: true, target });
+    const deferred = context.updateDeferred || (() => {
+        try { return window.localStorage.getItem(`${context.UPDATE_CACHE_KEY}.deferred`) || ''; }
+        catch { return ''; }
+    })();
+    if (!context.updateRequired && deferred === target) return false;
+    context.setUpdateConfirm?.(true);
     return true;
 }
 function deferUpdate() {
@@ -442,21 +436,29 @@ function deferUpdate() {
     context.setUpdateDeferred(context.updateLatest);
     try { window.localStorage.setItem(`${context.UPDATE_CACHE_KEY}.deferred`, context.updateLatest); } catch {}
 }
-  return { deferUpdate, readUpdateCache, rememberUpdateCheck, forgetUpdateCheck, checkForUpdate, runOnlineUpdate, runAutomaticUpdate };
+  return { deferUpdate, readUpdateCache, rememberUpdateCheck, forgetUpdateCheck, checkForUpdate, runOnlineUpdate, requestUpdateConfirmation };
 }
 
 /** Ordinary updates are optional: checking and dismissing never install anything. */
 export function renderUpdateNotice({ h, t, available, latest, deferred, status, confirmed, onUpdate, onLater, mandatory = false, minimum = '' }) {
-  if ((!available && !mandatory) || (!mandatory && deferred === latest) || status === 'installing') return null;
-  return h('div', { key: 'update-notice', className: 'mov-notice', role: 'status', 'data-field': 'update-notice' }, [
-    h('strong', { key: 'title' }, t('versionNew', { version: latest })),
-    h('p', { key: 'optional' }, mandatory ? t('versionRequired', { version: minimum }) : t('versionOptional')),
-    confirmed ? h('p', { key: 'confirm' }, t('versionUpdateConfirmHint')) : null,
-    h('div', { key: 'actions', className: 'mov-cmd-row' }, [
-      h('button', { key: 'update', type: 'button', className: 'mov-btn mov-btn-sm mov-btn-primary',
-        'data-action': confirmed ? 'update-notice-confirm' : 'update-notice-open', onClick: onUpdate },
-        confirmed ? t('versionUpdateConfirm', { version: latest }) : t('versionUpdate')),
-      mandatory ? null : h('button', { key: 'later', type: 'button', className: 'mov-btn mov-btn-sm', 'data-action': 'update-later', onClick: onLater }, t('versionLater')),
+  if ((!available && !mandatory) || (!mandatory && deferred === latest) || !confirmed || status === 'installing') return null;
+  const shownVersion = latest || minimum;
+  return h('div', { key: 'update-confirm-overlay', className: 'mov-update-confirm-overlay',
+    'data-field': 'update-confirm-overlay', style: { position: 'fixed', inset: 0, zIndex: 2147483645,
+      display: 'grid', placeItems: 'center', padding: 16, background: 'rgba(0,0,0,.45)' } }, [
+    h('section', { key: 'dialog', role: 'dialog', 'aria-modal': true,
+      'aria-label': t('versionNew', { version: shownVersion }), 'data-field': 'update-notice',
+      className: 'mov-update-confirm-dialog', style: { width: 'min(420px, 100%)', boxSizing: 'border-box',
+        padding: 20, border: '1px solid color-mix(in srgb, CanvasText 20%, transparent)', borderRadius: 12,
+        background: 'Canvas', color: 'CanvasText', boxShadow: '0 12px 40px rgba(0,0,0,.22)' } }, [
+      h('strong', { key: 'title' }, t('versionNew', { version: shownVersion })),
+      h('p', { key: 'optional' }, mandatory ? t('versionRequired', { version: minimum || shownVersion }) : t('versionOptional')),
+      h('p', { key: 'confirm-hint' }, t('versionUpdateConfirmHint')),
+      h('div', { key: 'actions', className: 'mov-cmd-row', style: { justifyContent: 'flex-end', marginTop: 16 } }, [
+        mandatory ? null : h('button', { key: 'later', type: 'button', className: 'mov-btn mov-btn-sm', 'data-action': 'update-later', onClick: onLater }, t('versionLater')),
+        h('button', { key: 'update', type: 'button', className: 'mov-btn mov-btn-sm mov-btn-primary',
+          'data-action': 'update-notice-confirm', onClick: onUpdate }, t('versionUpdateConfirm', { version: shownVersion })),
+      ]),
     ]),
   ]);
 }

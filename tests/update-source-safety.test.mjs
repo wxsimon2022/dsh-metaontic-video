@@ -91,7 +91,7 @@ test('版本检测模块不得出现中国镜像以外的版本来源', async ()
 
 test('同一客户端自动与手动更新并发时只向宿主提交一次',async()=>{
  const h=setup();
- await Promise.all([h.actions.runAutomaticUpdate('4.4.1'),h.run()]);
+ await Promise.all([h.actions.requestUpdateConfirmation('4.4.1'),h.run()]);
  assert.equal(h.state.calls.length,1);
  assert.equal(h.state.status,'applied');
 });

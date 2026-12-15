@@ -67,7 +67,6 @@ function makePage({ form, t, manager }) {
           const timer = setTimeout(() => setCopyState(''), 2500);
           return () => clearTimeout(timer);
         }, [copyState]);
-        const [autoUpdateTarget, setAutoUpdateTarget] = React.useState('');
         // 更新说明固定使用本机包内内容，不受远端版本和检查缓存影响。
         const releaseNotes = packageInfo.releaseNotes;
         const [updateAt, setUpdateAt] = React.useState('');
@@ -78,7 +77,7 @@ function makePage({ form, t, manager }) {
           catch { return ''; }
         });
 
-        const { readUpdateCache, checkForUpdate, runOnlineUpdate, runAutomaticUpdate, deferUpdate } = createUpdateActions({
+        const { readUpdateCache, checkForUpdate, runOnlineUpdate, requestUpdateConfirmation, deferUpdate } = createUpdateActions({
           get UPDATE_CACHE_KEY() { return UPDATE_CACHE_KEY; },
           get PLUGIN_VERSION() { return PLUGIN_VERSION; },
           get isNewerVersion() { return isNewerVersion; },
@@ -95,6 +94,8 @@ function makePage({ form, t, manager }) {
           get PLUGIN_PACKAGE() { return PLUGIN_PACKAGE; },
           get updateLatest() { return updateLatest; },
           get updateConfirm() { return updateConfirm; },
+          get updateDeferred() { return updateDeferred; },
+          get updateRequired() { return versionPolicy.required === true; },
           get setUpdateDeferred() { return setUpdateDeferred; },
           get UPDATE_SPEC() { return UPDATE_SPEC; },
           get UPDATE_ATTEMPTS() { return UPDATE_ATTEMPTS; },
@@ -103,7 +104,7 @@ function makePage({ form, t, manager }) {
         // 进入完整设置页先显示缓存，同时后台检查；摘要视图不触发检查。
         const updateTried = React.useRef(false);
         React.useEffect(() => {
-          if (props?.view === 'summary') { updateTried.current = false; setAutoUpdateTarget(''); return; }
+          if (props?.view === 'summary') { updateTried.current = false; return; }
           if (updateTried.current) return;
           updateTried.current = true;
           setUpdateLatest(''); setUpdateConfirm(false); setUpdateAt(''); setUpdateStatus('idle'); setUpdateMessage('');
@@ -114,14 +115,13 @@ function makePage({ form, t, manager }) {
             if (cached.at) setUpdateAt(new Date(cached.at).toLocaleTimeString());
             setUpdateStatus('ok');
           }
-          checkForUpdate(true).then(latest => { if (latest) setAutoUpdateTarget(latest); }).catch(() => {});
+          checkForUpdate(true).catch(() => {});
         }, [props?.view]);
 
         React.useEffect(() => {
-          if (props?.view === 'summary' || !autoUpdateTarget) return;
-          if (versionPolicy.required && isNewerVersion(versionPolicy.minimum, autoUpdateTarget)) return;
-          void runAutomaticUpdate(autoUpdateTarget).catch(() => {});
-        }, [props?.view, autoUpdateTarget, versionPolicy.required, versionPolicy.minimum]);
+          if (props?.view === 'summary' || !updateLatest) return;
+          requestUpdateConfirmation(updateLatest);
+        }, [props?.view, updateLatest, updateDeferred, versionPolicy.required, versionPolicy.minimum]);
 
         if (props && props.view === 'summary') {
           const configured = Boolean(value.model) || Boolean(snapshot.secrets?.apiKey);
@@ -438,30 +438,18 @@ function makePage({ form, t, manager }) {
             : null,
           updateAvailable
             ? h('div', { key: 'command', className: 'mov-cmd-row' }, [
-              // 点一下转成「确认更新」，再点一下让宿主重装本插件
+              // 先打开确认弹窗，只有弹窗内确认后才调用宿主更新。
               h('button', {
                 key: 'online',
                 'data-action': 'update-online',
                 type: 'button',
                 className: 'mov-btn mov-btn-sm mov-btn-primary',
                 disabled: updateStatus === 'installing',
-                onClick: () => {
-                  if (updateConfirm) runOnlineUpdate().catch(() => {});
-                  else setUpdateConfirm(true);
-                },
+                onClick: () => setUpdateConfirm(true),
               }, updateStatus === 'installing'
                 ? t('versionUpdating')
-                : (updateConfirm
-                  ? t('versionUpdateConfirm', { version: updateLatest })
-                  : t('versionUpdate'))),
+                : t('versionUpdate')),
             ])
-            : null,
-          updateAvailable && updateConfirm
-            ? h('span', {
-              key: 'confirm-hint',
-              'data-field': 'updateConfirmHint',
-              className: 'mov-hint',
-            }, t('versionUpdateConfirmHint'))
             : null,
           updateAvailable ? h('span', { key: 'hint', className: 'mov-hint' }, t('versionHint')) : null,
           (updateStatus === 'ok' && updateAt)
@@ -506,7 +494,7 @@ function makePage({ form, t, manager }) {
             h, t, available: updateAvailable, latest: updateLatest, deferred: updateDeferred,
             mandatory: versionPolicy.required, minimum: versionPolicy.minimum,
             status: updateStatus, confirmed: updateConfirm,
-            onUpdate: () => { if (updateConfirm) runOnlineUpdate().catch(() => {}); else setUpdateConfirm(true); },
+            onUpdate: () => { if (updateConfirm) runOnlineUpdate().catch(() => {}); },
             onLater: deferUpdate,
           }) : null,
           NotificationBanner ? h(NotificationBanner, { key: 'activity-notice', multiple: true }) : null,
