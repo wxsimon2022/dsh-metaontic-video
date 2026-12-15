@@ -9,8 +9,10 @@ MetaOnticVideo v4.6.69
 
 验证
 - 本地构建及测试通过。
-- Windows/macOS成品安装及升级为CI上传前置条件。
+- GitHub Actions 使用同一 `.tgz` 的 Windows/macOS 安装与升级检查通过；GitHub 正式版附件与本地产物完整性一致，未标记预发布。
+- npm 官方源已接收 `dsh-metaontic-video@4.6.69`；registry `dist.integrity` 与本地产物 SHA-512 一致。
+- 插件市场索引提交 `d22e18c` 已推送 GitHub 主分支并回读确认：首个版本为 `4.6.69`，来源为 `npm`。
+- Gitee 同步流水线运行 `49470624557` 成功；Gitee `v4.6.69` 正式版说明、版本 `.tgz` 和固定最新版 `.tgz` 均已核实。
 - 桌面GUI与付费调用未由发布脚本自动验证。
-- 核对 GitHub 正式版成品，确认 npm 接收；Gitee 镜像由 GitHub Actions 异步完成。
 
 指南核对：已核对脚本展示与分镜保存步骤，补充分镜捕获失败后的恢复方式；未涉及配置和费用流程。使用说明书仅更新本地 Markdown，PDF 与配图保留本地，均不提交或纳入成品。README 使用固定最新版安装链接，无需调整。
