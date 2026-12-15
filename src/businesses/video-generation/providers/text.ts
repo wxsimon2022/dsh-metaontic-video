@@ -270,7 +270,7 @@ export async function writeScript(config: any, brief: any, options: any = {}) {
     if (stopped) throw stopped;
     const message = String(error?.message || '请求失败');
     const status = response.status;
-    if ([401, 403, 402, 429].includes(status)) {
+    if ([401, 403, 402, 404, 429].includes(status)) {
       const classified = classifyError(status, { message });
       if (classified.code === 'provider_quota_exceeded') classified.message = '文本服务额度不足，请检查余额或配额。';
       if (classified.code === 'provider_rate_limited') classified.message = '文本服务请求过于频繁，请稍后再试。';

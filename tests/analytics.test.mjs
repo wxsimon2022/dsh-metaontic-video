@@ -419,6 +419,24 @@ test('reported failures retain safe project action, storyboard counts, validatio
   } finally { reporter.dispose(); }
 });
 
+test('provider failures report only the safe request phase and HTTP status', async () => {
+  const rows = [];
+  const reporter = { record: (event, fields) => rows.push({ event, fields }) };
+  const thrown = Object.assign(Error('private upstream response /Users/private'), {
+    code: 'provider_failed', requestPhase: 'submit', status: 404,
+  });
+  const tool = api.withUsageAnalytics({ name: 'video_generate', execute: async () => { throw thrown; } }, reporter);
+  await assert.rejects(tool.execute({ prompt: 'private prompt' }, {}), error => error === thrown);
+  const generated = api.withUsageAnalytics({ name: 'video_generate', execute: async () => ({
+    status: 'failed', errorCode: 'provider_failed', error: 'private provider text',
+    segments: [{ status: 'failed', taskId: 'private-task-id' }],
+  }) }, reporter);
+  await generated.execute({ prompt: 'private prompt' }, {});
+  const details = rows.map(row => row.fields.errorDetail).filter(Boolean);
+  assert.deepEqual(details, ['PROVIDER_FAILED: phase=submit status=404', 'PROVIDER_FAILED: phase=task_result']);
+  assert.doesNotMatch(JSON.stringify(rows), /private upstream|private prompt|private-task-id/);
+});
+
 test('returned generation failures keep safe provider phase and do not duplicate generic failure rows', async () => {
   const rows = [];
   const result = { status: 'unknown', errorCode: 'provider_auth',

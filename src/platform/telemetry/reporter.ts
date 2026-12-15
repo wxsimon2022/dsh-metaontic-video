@@ -202,6 +202,19 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
     const status=error.status;
     return Number.isInteger(status) && status>=400 && status<=599 ? `PROVIDER_FAILED: phase=query status=${status}` : 'PROVIDER_FAILED: phase=query';
   }
+  if (errorCode === 'provider_failed') {
+    const failedSegment = Array.isArray(result?.segments)
+      ? result.segments.filter(segment => segment?.status === 'failed').at(-1)
+      : undefined;
+    const phase = error?.requestPhase ?? result?.requestPhase
+      ?? (['video_generate','video_extend'].includes(tool) && result?.status === 'failed'
+        ? failedSegment?.taskId ? 'task_result' : undefined : undefined);
+    const status = error?.status ?? result?.httpStatus;
+    const safe = [];
+    if (['submit','query','retrieve','task_result'].includes(phase)) safe.push(`phase=${phase}`);
+    if (Number.isInteger(status) && status >= 400 && status <= 599) safe.push(`status=${status}`);
+    if (safe.length) return `PROVIDER_FAILED: ${safe.join(' ')}`;
+  }
   if (errorCode === 'provider_bad_response') {
     const safe = [];
     if (['EMPTY_TEXT','REASONING_ONLY'].includes(error?.diagnosticReason)) safe.push(`reason=${error.diagnosticReason}`);
