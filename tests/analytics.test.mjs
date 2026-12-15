@@ -163,7 +163,7 @@ test('classified tool failures generate one detailed action row instead of a dup
  assert.deepEqual(rows.map(row=>row.name),['tool_started','outcome_finished']);
  assert.equal(rows[1].fields.errorCode,'TOOL_INPUT_INVALID');
  assert.equal(rows[1].fields.errorCategory,'validation');
- assert.equal(rows[1].fields.errorDetail,'TOOL_INPUT_INVALID: action=review');
+ assert.equal(rows[1].fields.errorDetail,'TOOL_INPUT_INVALID: action=review input_fields=projectId');
  const generic=[];const other=api.withUsageAnalytics({name:'video_prepare_image',execute:async()=>{throw failure;}},{record:(name,fields)=>generic.push({name,fields})});
  await assert.rejects(other.execute({operation:'create_image'},{}),error=>error===failure);
  assert.deepEqual(generic.map(row=>row.name),['tool_started','outcome_finished']);
@@ -440,6 +440,7 @@ test('reported configuration and review errors use fixed field names without exp
     ['video_script', {}, Object.assign(Error('请填写私密渠道的密钥值'), { code: 'CONFIG_MISSING', missingField: 'textApiKey' }), 'CONFIG_MISSING: field=textApiKey'],
     ['video_project', { action: 'review' }, Object.assign(Error('未知字段=secretCredential'), { code: 'REVIEW_SPEC_FIELDS_INVALID', diagnosticField: 'unsupported_parameter' }), 'REVIEW_SPEC_FIELDS_INVALID: action=review field=unsupported_parameter'],
     ['video_project', { action: 'storyboard' }, Object.assign(Error('/Users/private/script.md'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'scriptPath' }), 'TOOL_INPUT_INVALID: action=storyboard field=scriptPath'],
+    ['video_project', { action: 'review', projectId: 'project-123', specification: { prompt: 'private prompt', ratio: '16:9' } }, Object.assign(Error('private validation'), { code: 'TOOL_INPUT_INVALID' }), 'TOOL_INPUT_INVALID: action=review input_fields=projectId,specification.prompt,specification.ratio'],
   ];
   for (const [name, args, failure] of cases) {
     const wrapped = api.withUsageAnalytics({ name, execute: async () => { throw failure; } }, {

@@ -115,6 +115,8 @@ const DIAGNOSTIC_FIELDS = new Set(['story_assessment','criteria','review_id','re
   'shots', 'prompts', 'issues', 'review_scope', 'unverified_items', 'character_ids', 'prop_ids', 'costume_ids', 'dialogue_refs', 'chapter_id',
   'scene_id', 'location_id', 'scene_state_id', 'narrative_purpose', 'duration_ms', 'beats', 'performance', 'sound_design', 'shot_id',
   'generation_mode', 'prompt', 'segmentPrompts', 'ratio', 'resolution', 'productionStrategy', 'shotDurations', 'mode', 'transitionDescription']);
+// For generic schema failures, report only recognized argument names, never values.
+const INPUT_DIAGNOSTIC_FIELDS = new Set(['action','projectId','resume','useCompiledPlan','materialPart','captureScript','duration','ratio','resolution','segmentSeconds','subjectType','resetCharacterChoice','toolName','scriptPath','specification','operation','taskId','prompt','approvalSummary','image','sourceTaskId','quality','style','characterType','seed','mode','firstFrameUrl','lastFrameUrl','shotFrames','shotDurations','segmentPrompts','productionStrategy','videoUrl','retry','limit','offset']);
 const isDiagnosticField = (value:unknown):value is string => typeof value==='string'&&value.length<=120
   &&value.split('.').length<=4&&value.split('.').every(field=>DIAGNOSTIC_FIELDS.has(field));
 
@@ -130,6 +132,16 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
   }
   if (tool === 'video_project' && PROJECT_FAILURE_ACTIONS.has(args?.action)) {
     detail.push(`action=${args.action}`);
+  }
+  if (errorCode === 'TOOL_INPUT_INVALID' && !error?.diagnosticField && !error?.missingField
+      && ['video_project','video_generate','video_status','film_project'].includes(tool)
+      && args && typeof args === 'object') {
+    const fields = Object.keys(args).filter(field => INPUT_DIAGNOSTIC_FIELDS.has(field) && !['action','specification'].includes(field));
+    const specificationFields = args.specification && typeof args.specification === 'object'
+      ? Object.keys(args.specification).filter(field => INPUT_DIAGNOSTIC_FIELDS.has(field))
+        .map(field => `specification.${field}`) : [];
+    const names = [...new Set([...fields, ...specificationFields])].slice(0, 8);
+    if (names.length) detail.push(`input_fields=${names.join(',')}`);
   }
   if (tool === 'video_prepare_image') {
     const operations = ['create_image','edit_image','create_character','convert_reference','list_history'];

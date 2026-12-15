@@ -41,9 +41,15 @@ export function classifyError(statusCode, data) {
   const lowered = raw.toLowerCase();
   if (statusCode === 401 || statusCode === 403) {
     const hint = statusCode === 401
-      ? '请在插件设置检查当前接入的 API密钥是否正确并已保存。'
-      : '请在插件设置核对当前接入，并确认该 API密钥有权限使用所选模型及渠道。';
+      ? '请在插件设置核对当前接入的 API密钥是否填写正确、未过期或撤销，并确认已保存。'
+      : '请在插件设置核对当前接入，并向服务商确认账号权限、额度以及该 API密钥是否可调用所选模型和渠道。';
     return { code: 'provider_auth', message: `服务鉴权未通过（${statusCode}）。${hint}若配置无误，请联系客服核查。` };
+  }
+  if (statusCode === 404) {
+    return {
+      code: 'provider_failed',
+      message: '上游接口返回 404（未找到）。请在插件设置核对接口地址、模型名称和渠道路由；若为已提交任务的查询或取回阶段，请联系服务商核对对应接口。修正配置前不要原样重复提交，以免重复计费。',
+    };
   }
   if (
     statusCode === 402

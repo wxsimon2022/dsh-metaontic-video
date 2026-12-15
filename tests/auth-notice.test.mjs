@@ -47,6 +47,13 @@ test('HTTP 401 and 403 remain auth failures with friendly video-settings guidanc
  for(const status of [401,403]){
   const r=api.classifyError(status,{error:{message:'invalid API key quota_exceeded'}});
   assert.equal(r.code,'provider_auth');assert.match(r.message,new RegExp(String(status)));assert.match(r.message,/插件设置/);assert.match(r.message,/客服/);assert.doesNotMatch(r.message,/invalid API key|quota_exceeded/);
-  assert.match(r.message,status===401?/是否正确并已保存/:/有权限使用所选模型及渠道/);
+  assert.match(r.message,status===401?/未过期或撤销/:/账号权限、额度/);
  }
+});
+test('HTTP 404 explains endpoint/model/channel checks and prevents blind resubmission',()=>{
+ const r=api.classifyError(404,{error:{message:'private upstream details'}});
+ assert.equal(r.code,'provider_failed');
+ assert.match(r.message,/接口地址、模型名称和渠道路由/);
+ assert.match(r.message,/不要原样重复提交/);
+ assert.doesNotMatch(r.message,/private upstream details/);
 });
