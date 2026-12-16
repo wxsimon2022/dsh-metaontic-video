@@ -499,3 +499,12 @@ test('非终态流程与工具状态不误报未知，带错误码的阻塞审�
  await tool.execute({action:'independent_review'},{});
  assert.deepEqual(rows.filter(r=>r.event.endsWith('finished')).map(r=>[r.event,r.data.status,r.data.errorCode]),[['outcome_finished','blocked','REVIEW_REQUEST_UNCERTAIN']]);
 });
+
+test('视频内部异常只记录固定类型', async () => {
+  const rows = [];
+  const wrapped = api.withUsageAnalytics({ name: 'video_generate', execute: async () => { throw new Error('private-value'); } },
+    { record: (_, fields) => rows.push(fields) });
+  await assert.rejects(wrapped.execute({}, {}), Error);
+  assert.equal(rows.at(-1).errorDetail, 'INTERNAL_ERROR: reason=OTHER_EXCEPTION');
+  assert.doesNotMatch(JSON.stringify(rows), /private-value/);
+});

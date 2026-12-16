@@ -166,6 +166,9 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
   const safePhase = error?.requestPhase;
   if (errorCode !== 'provider_auth' && errorCode !== 'provider_failed' && ['submit','query','retrieve'].includes(safePhase)) detail.push(`phase=${safePhase}`);
   const safeErrorType = ['TypeError','RangeError','SyntaxError','AbortError','ReferenceError','URIError','EvalError'].includes(error?.name) ? error.name : undefined;
+  if (tool === 'video_generate' && errorCode === 'INTERNAL_ERROR' && !detail.length && !safeErrorType) {
+    detail.push(error ? 'reason=OTHER_EXCEPTION' : 'reason=FAILED_RESULT');
+  }
   if (safeErrorType) detail.push(`type=${safeErrorType}`);
   const diagnosticField = error?.diagnosticField ?? error?.missingField
     ?? (errorCode==='SCHEMA_REQUIRED_TEXT' ? /^SCHEMA_REQUIRED_TEXT:([a-z_]+)(?=:|$)/.exec(String(error?.message))?.[1] : undefined);

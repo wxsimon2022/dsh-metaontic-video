@@ -330,6 +330,11 @@ export async function main(argv) {
       run('git',['add','market/index.json']);run('git',['commit','-m',`chore(market): 切换 ${tag} 到 npm 来源`]);
     }
     if(!await push(github,'github.com','GitHub 市场索引',[target]))throw Error('GitHub 市场索引未推送');
+    const indexCommit=git('rev-parse','HEAD');
+    const remoteIndex=gh('api',`repos/${github.slug}/contents/market/index.json?ref=${target}`,'-H','Accept: application/vnd.github.raw+json');
+    const first=JSON.parse(remoteIndex).plugins.find(plugin=>plugin.name===pkg.name)?.versions?.[0];
+    if(first?.version!==version || first.source?.type!=='npm' || remoteIndex.trim()!==readFileSync('market/index.json','utf8').trim())throw Error('GitHub 主分支市场索引回读不一致');
+    console.log(`市场索引回读通过 ${indexCommit} ${version} npm`);
     const mirrorWorkflow='sync-gitee.yml';
     const mirrorTitle=`Mirror to Gitee ${tag}`;
     const mirrorRuns=()=>JSON.parse(gh('run','list','--repo',github.slug,'--workflow',mirrorWorkflow,'--event','workflow_dispatch','--limit','15','--json','databaseId,displayTitle,status,conclusion'))

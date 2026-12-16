@@ -51,3 +51,9 @@ test('短稿保留分镜章节前的片名，兼容三级标题和 Markdown 缩�
     assert.equal(api.captureScriptBody(body.split('### 待确认事项')[0]), '');
   }
 });
+
+test('短稿兼容加粗确认章节与 Markdown 围栏，空章节仍拒绝', () => {
+  const body = '# 晨光\n| 镜号 | 画面 | 时长 |\n| --- | --- | --- |\n| 1 | 天台 | 5秒 |\n**待确认事项**';
+  assert.equal(api.captureScriptBody('```md\n' + body + '\n无\n```'), body + '\n无');
+  assert.equal(api.captureScriptBody('```md\n' + body + '\n```'), '');
+});
