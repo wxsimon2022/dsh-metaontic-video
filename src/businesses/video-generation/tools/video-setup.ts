@@ -156,7 +156,7 @@ export function setupTool(config) {
         return { status: 'ready', ...base, ffmpegPath: binary, note };
       }
 
-      if (os === 'Windows' && target === 'ffmpeg') {
+      if ((os === 'Windows' || os === 'macOS') && target === 'ffmpeg') {
         const existing = await findInstalledFfmpeg(signal);
         if (existing) {
           const version = await probeBinaryVersion(existing,signal);

@@ -42,17 +42,18 @@ export function normalizeScriptContract(text: any, options: any = {}) {
 /** 只截脚本本体：从片名起，到末尾；结尾的图片、链接、分隔线与空行丢掉，寒暄不会写进脚本。 */
 export function captureScriptBody(text: any) {
   const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
-  let start = lines.findIndex(line => /^#\s+\S/.test(line));
-  if (start < 0) {
-    const heading = lines.findIndex(line => /^##\s+\S/.test(line));
-    if (heading >= 0 && inspectStoryboardTable(lines.slice(heading).join('\n')).found) start = heading;
-  }
+  let start = lines.findIndex(line => /^ {0,3}#\s+\S/.test(line));
+  // 保留正文中的片名，避免从后面的「## 分镜表」开始截断短稿。
   if (start < 0) {
     const first = lines.findIndex(line => line.trim());
-    if (first >= 0 && /^\*\*[^*]+\*\*$/.test(lines[first].trim())) {
+    if (first >= 0 && /^(?:\*\*[^*]+\*\*|(?:片名|标题)\s*[:：]\s*\S.*)$/.test(lines[first].trim())) {
       const table = inspectStoryboardTable(lines.slice(first + 1).join('\n'));
       if (table.rows.some(row => row.valid)) start = first;
     }
+  }
+  if (start < 0) {
+    const heading = lines.findIndex(line => /^ {0,3}#{2,3}\s+\S/.test(line));
+    if (heading >= 0 && inspectStoryboardTable(lines.slice(heading).join('\n')).found) start = heading;
   }
   if (start < 0) return '';
   const kept = lines.slice(start);
@@ -64,7 +65,7 @@ export function captureScriptBody(text: any) {
   const body = kept.join('\n').trim();
   if (body.length >= 200) return body;
   // 短片稿可能不足 200 字。仅接收包含完整计时分镜和待确认章节的结构化稿件。
-  if (!/^##\s+[^\n]*(?:待确认|确认事项)[^\n]*\n\s*\S/m.test(body)) return '';
+  if (!/^ {0,3}#{2,3}[ \t]+[^\n]*(?:待确认|确认事项)[^\n]*\n\s*\S/m.test(body)) return '';
   const table = inspectStoryboardTable(body);
   return table.rows.length && !table.errors.length && table.rows.every(row => row.valid && row.duration > 0) ? body : '';
 }

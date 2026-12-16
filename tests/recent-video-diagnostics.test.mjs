@@ -1,3 +1,5 @@
+import vm from 'node:vm';
+import { sourceOf } from './source.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { api } from './module-test-api.mjs';
@@ -145,4 +147,27 @@ test('Windows 仅检查 WinGet 的 Gyan.FFmpeg 便携包版本目录，忽略其
  const result=api.setupTool({}).output.render({}, {status:'pending',requiresConfiguration:true,ffmpegPath:paths[0]});
  assert.match(result[0].text,/保存.*路径/);
  assert.doesNotMatch(result[0].text,/正常合并/);
+});
+
+test('安装前检查 macOS 和 Windows 常用路径，发现现有 FFmpeg 时不重复安装', async () => {
+  const source = sourceOf('businesses/video-generation/tools/video-setup');
+  for (const existing of ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', 'C:\\Program Files\\WinGet\\Links\\ffmpeg.exe']) {
+    const os = existing.startsWith('/') ? 'macOS' : 'Windows';
+    let runs = 0;
+    const context = vm.createContext({
+      resolveBinary: (_, key, fallback) => fallback,
+      ffmpegInstallOptions: () => ({ os, installs: [{ command: 'install' }] }),
+      findInstalledFfmpeg: async () => existing,
+      probeBinaryVersion: async file => file === existing ? 'ffmpeg version 7' : null,
+      runProcess: async () => { runs++; },
+    });
+    vm.runInContext(source, context);
+    for (const install of [false, true]) {
+      const result = await context.setupTool({}).execute({ install }, {});
+      assert.equal(result.status, 'pending');
+      assert.equal(result.ffmpegPath, existing);
+      assert.equal(result.requiresConfiguration, true);
+      assert.equal(runs, 0);
+    }
+  }
 });
