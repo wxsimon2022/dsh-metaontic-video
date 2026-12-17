@@ -128,11 +128,11 @@ export function createVideoResultNode({ h, MediaPreview }: any) {
   };
 }
 
-export function createVideoDeliveryNode({ h, MediaPreview }: any) {
+export function createVideoDeliveryNode({ h, MediaPreview, suggestion }: any) {
   return function VideoDeliveryNode(props: any) {
     const media = Array.isArray(props?.node?.data?.media) ? props.node.data.media : [];
     if (!media.length) return null;
     return h('section', { className: 'mov-chat-video-delivery', 'data-field': 'chat-video-delivery' },
-      h(MediaPreview, { items: media, initialLimit: 1 }));
+      h(MediaPreview, { items: media, initialLimit: 1 }), suggestion?.());
   };
 }

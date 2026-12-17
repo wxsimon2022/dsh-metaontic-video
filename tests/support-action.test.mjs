@@ -20,6 +20,10 @@ test('Star is the last plugin action, links to the project and only appears on o
     const Action = createSupportAction({ React, t: key => dict[key] });
     const render = name => Action({ subject: { kind: 'bundle', pkg: { name } } });
     assert.equal(render('other'), null);
+    const feedback = render('dsh-metaontic-video').children.find(child => child?.props?.['data-action'] === 'submit-feedback');
+    assert.equal(feedback.children[0], lang === 'zh' ? '产品建议' : 'Product suggestions');
+    assert.match(feedback.props['data-tooltip'], /采纳.*MetaOntic AI Token|MetaOntic AI token.*accepted/);
+    assert.equal(feedback.props.href, 'https://gitee.com/hackloop/dsh-metaontic-video/issues/new');
     const link = render('dsh-metaontic-video').children.filter(Boolean).at(-1);
     assert.equal(link.type, 'a');
     assert.equal(link.children.at(-1), label);

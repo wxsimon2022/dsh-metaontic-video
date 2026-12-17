@@ -228,3 +228,14 @@ test('Host query timeouts back off, report fixed diagnostics once and recover',a
  assert.ok(delays.includes(7)&&delays.includes(14)&&delays.includes(28),'bounded exponential backoff');
  available=true;await new Promise(resolve=>original(resolve,60));assert.equal(mounts,1);assert.equal(infos.length,1);
 });
+
+test('保留宿主首次挂载的设置组件，清单检查后同一组件显示完整设置', async()=>{
+  const state=setup({rows:[current]});
+  const applying=state.plugin.apply(state.host);
+  const first=state.components['plugins.bundle.config:dsh-metaontic-video'];
+  assert.equal(typeof first,'function');
+  await applying;
+  assert.equal(state.components['plugins.bundle.config:dsh-metaontic-video'],first);
+  assert.doesNotMatch(state.render(),/data-group="workspace"|<select[^>]*name="workspace"/);
+  assert.match(state.render(),/生成参数/);
+});

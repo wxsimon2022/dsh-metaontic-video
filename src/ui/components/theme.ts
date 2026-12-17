@@ -114,7 +114,10 @@ const TOKENS = {
       .mov-sponsor-label { color: ${TOKENS.text}; font-size: 12px; line-height: 18px; }
       .mov-sponsor-logo { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 24px; color: inherit; text-decoration: none; overflow: visible; }
       .mov-sponsor-logo > img { display: block; width: 18px; height: 18px; object-fit: contain; }
-      .mov-sponsor-logo::after { content: attr(data-tooltip); position: absolute; z-index: 99999; left: 50%; bottom: calc(100% + 4px); padding: 5px 8px; border: 1px solid ${TOKENS.border}; border-radius: 6px; background: ${TOKENS.cardFill}; color: ${TOKENS.text}; box-shadow: 0 3px 10px rgba(0,0,0,.16); font-size: 12px; font-weight: 400; line-height: 1.4; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transform: translate(-50%, 3px); transition: opacity .12s ease, transform .12s ease, visibility .12s; }
+      .mov-support-action[data-tooltip] { position:relative; overflow:visible; }
+      .mov-support-action[data-tooltip]::after, .mov-sponsor-logo::after { content: attr(data-tooltip); position: absolute; z-index: 99999; left: 50%; bottom: calc(100% + 4px); padding: 5px 8px; border: 1px solid ${TOKENS.border}; border-radius: 6px; background: ${TOKENS.cardFill}; color: ${TOKENS.text}; box-shadow: 0 3px 10px rgba(0,0,0,.16); font-size: 12px; font-weight: 400; line-height: 1.4; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; transform: translate(-50%, 3px); transition: opacity .12s ease, transform .12s ease, visibility .12s; }
+      .mov-support-action[data-tooltip]::after { background:var(--dsw-alias-tooltip-fill, Canvas); color:CanvasText; width:max-content; max-width:min(260px, 65vw); white-space:normal; text-align:center; }
+      .mov-support-action[data-tooltip]:is(:hover,:focus-visible)::after,
       .mov-sponsor-logo:hover::after, .mov-sponsor-logo:focus-visible::after { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
       .mov-btn:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover, #f0f0f2); border-color: ${TOKENS.border}; color: ${TOKENS.text}; }
       .mov-btn:active:not(:disabled) { background: var(--dsw-alias-interactive-bg-active, #e9e9ec); }

@@ -398,7 +398,9 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       return match ? [match] : [];
     }).sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0)) : recent;
     const startNativeConversation = (prompt:string) => {
-      const workspaceId = resolveWorkspace(workspaces?.list?.getSnapshot?.()?.items || [], currentSessionId);
+      const snapshot = workspaces?.list?.getSnapshot?.();
+      if (snapshot?.state === 'loading' || snapshot?.state === 'error') throw new Error('workspace_unavailable');
+      const workspaceId = resolveWorkspace(snapshot?.items || [], currentSessionId);
       if (workspaceId === null) {
         if (workspaces?.list) requestWorkspace(value => value + 1);
         else throw new Error('workspace_unavailable');

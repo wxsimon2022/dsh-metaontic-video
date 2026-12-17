@@ -204,3 +204,16 @@ test('completed tool results keep media while the composer dock owns active prog
   assert.equal(running,null);
  }
 });
+
+test('产品建议仅在视频成功后出现，排除分段审核、待交付、失败与生成中', () => {
+  const h = (type, props, ...children) => ({ type, props, children });
+  const { ToolResultView } = api.createToolResultView({ h, MediaPreview:'preview', suggestion:()=> 'product-suggestion' });
+  const render = (overrides) => JSON.stringify(ToolResultView({
+    toolName:'video_generate',
+    block:{kind:'result', content:[{type:'text',text:JSON.stringify({status:'succeeded',videoPath:'final.mp4',...overrides})}]},
+  }));
+  assert.match(render({}), /product-suggestion/);
+  for (const state of [{paused:true},{partial:true},{deliveryError:'offline'},{status:'failed'},{pendingTaskId:'a'}]) {
+    assert.doesNotMatch(render(state), /product-suggestion/);
+  }
+});

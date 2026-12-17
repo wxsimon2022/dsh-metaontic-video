@@ -26,7 +26,7 @@ export function workbenchConversationMessages(chat: any) {
 
 type SavedFeedback = { sessionId: string; projectId: string; artifactId: string; note: string };
 
-export function createProjectWorkbench({ React, h, t, MediaPreview, VideoProgressDock }: any) {
+export function createProjectWorkbench({ React, h, t, MediaPreview, VideoProgressDock, suggestion }: any) {
   function Workbench({ sessionId, useChat, useInput, useSession, inputActions, modelDirectory, loadEarlier, useVideoExecutions, previewTitle, updatedAt, savedProject, openConversation }: any) {
     const chat = useChat(snapshot => snapshot);
     const draft = useInput?.(snapshot => snapshot?.draft) || '';
@@ -271,7 +271,8 @@ export function createProjectWorkbench({ React, h, t, MediaPreview, VideoProgres
       script: scriptPanel,
       storyboard: storyboardPanel,
       video: video ? h(React.Fragment, null, videoStatus,
-        video.media.length ? h('section', null, h(MediaPreview, { key:video.resume || video.phase, items:video.media, initialLimit:2 })) : null, feedbackPanel)
+        video.media.length ? h('section', null, h(MediaPreview, { key:video.resume || video.phase, items:video.media, initialLimit:2 }),
+          ['complete','generated'].includes(video.phase) && video.media.some(item => item.kind === 'video') ? suggestion?.() : null) : null, feedbackPanel)
         : empty('workbenchNoVideos', 'workbenchNoVideosHint'),
       generate: videoStatus || empty('workbenchGeneration', 'workbenchNoVideosHint'),
       process: processPanel,

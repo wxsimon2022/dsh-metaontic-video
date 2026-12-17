@@ -5,7 +5,7 @@ import { createProjectWorkbench } from './client/project-workbench.js';
 import { createAssetLibrary, registerSessionAssetLibrary } from './client/asset-library.js';
 import { createNotificationBanner } from '../../ui/components/notifications.js';
 import { followConfiguredEntries } from '../../ui/components/configured-entries.js';
-import { createSupportAction } from '../../ui/components/support-action.js';
+import { createSupportAction, renderProductSuggestion } from '../../ui/components/support-action.js';
 import { registerAuthNotice } from '../../ui/components/auth-notice.js';
 import { createToolResultView } from './client/tool-result.js';
 import { createMediaPreview } from './client/media-preview.js';
@@ -39,7 +39,6 @@ export function createVideoClient(require) {
     const { MediaPreview } = createMediaPreview({ React, h });
     const VideoResultNode = createVideoResultNode({ h, MediaPreview });
     const { videoExecutionSource, VideoProgressDock } = createVideoProgress({ React, h, TOKENS });
-    const { ToolResultView } = createToolResultView({ h, MediaPreview });
     const { PLUGIN_OWNED_KEYS, SELECTS, optionLabel, FIELD_BY_KEY, SECTIONS, formatMoney, NS, NAMESPACE } = createClientConfig();
     const { zh, en } = createDictionaries();
     const { useSnapshot, same, validateSettings, persistConnection, persistBatch } = createSettingsState({ React });
@@ -58,6 +57,8 @@ export function createVideoClient(require) {
           resolve: (binding) => ({ hooks: { videoExecutions: videoExecutionSource(binding.eventSource) } }),
         }), 'metaontic-video: actual video execution');
         const t = ctx.locale.bind(NS);
+        const suggestion = () => renderProductSuggestion(h, t);
+        const { ToolResultView } = createToolResultView({ h, MediaPreview, suggestion });
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'metaontic-video: dictionaries');
         const sessions = ctx.get?.('sessions');
         let storage;
@@ -79,7 +80,7 @@ export function createVideoClient(require) {
         const mountPromotedVideo = (owner: any) => {
           const conversation = owner?.get?.('uiConversation') ?? ctx.get?.('uiConversation');
           if (typeof conversation?.events?.register !== 'function' || typeof owner?.slots?.inject !== 'function') return;
-          const VideoDeliveryNode = createVideoDeliveryNode({ h, MediaPreview });
+          const VideoDeliveryNode = createVideoDeliveryNode({ h, MediaPreview, suggestion });
           owner.effect(() => conversation.events.register(createVideoResultDefinition()), 'metaontic-video: promoted video result node');
           owner.effect(() => conversation.events.register(createVideoDeliveryDefinition()), 'metaontic-video: promoted video delivery node');
           owner.slots.inject('conversation.chat.node', () => owner.slots.register({
@@ -91,7 +92,7 @@ export function createVideoClient(require) {
         };
         if (typeof ctx.inject === 'function') ctx.inject(['uiConversation'], mountPromotedVideo);
         else mountPromotedVideo(ctx);
-        const ProjectWorkbench = createProjectWorkbench({ React, h, t, MediaPreview, VideoProgressDock });
+        const ProjectWorkbench = createProjectWorkbench({ React, h, t, MediaPreview, VideoProgressDock, suggestion });
         const ComposerMedia = createComposerMedia({ React, h, t });
         ctx.effect(() => ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
           name: 'conversation.input.dock', id: 'metaontic-video-draft-media', order: -21,
@@ -135,7 +136,11 @@ export function createVideoClient(require) {
           }
           return { manager: null, tried };
         };
-        const Page = makePage({ form, t, manager: pluginManager, getWorkspaces: () => ctx.get?.('workspaces') });
+        const getWorkspaces = () => {
+          try { return ctx.get?.('workspaces') ?? ctx.workspaces; }
+          catch { return undefined; }
+        };
+        const Page = makePage({ form, t, manager: pluginManager });
         // 第三方 bundle 的配置页注册到 plugins.bundle.config，以 npm 包名为 key；
         // 打开「已安装插件」里的 metaontic-video 详情页时显示在描述与组件行之间。
         settings.register({ id: 'video', namespace: PLUGIN_PACKAGE, locale: NS, Page });
@@ -173,14 +178,14 @@ export function createVideoClient(require) {
           inject: () => ({
           sessions, workbenchSessions, requestWorkbench, currentSession: ctx.uiSession?.adapter?.current,
             conversation: ctx.get('uiConversation'),
-            workspaces: ctx.get('workspaces'),
+            workspaces: getWorkspaces(),
             startWorkbenchSession: (workspaceId: string | undefined, prompt: string) => {
-              const workspace = ctx.get('uiWorkspace');
+              const workspace = ctx.uiWorkspace ?? ctx.get?.('uiWorkspace');
               if (typeof workspace?.startSession !== 'function') throw new Error('workspace_session_unavailable');
               workspace.startSession(workspaceId, { agentPreset: 'video-director', prompt, whenDraftExists: 'append' });
             },
             openWorkbenchSession: (sessionId: string) => {
-              const workspace = ctx.get('uiWorkspace');
+              const workspace = ctx.uiWorkspace ?? ctx.get?.('uiWorkspace');
               if (typeof workspace?.openSession !== 'function') throw new Error('workspace_session_unavailable');
               workspace.openSession(sessionId);
             },

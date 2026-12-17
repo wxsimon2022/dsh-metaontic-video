@@ -125,14 +125,26 @@ export async function mountBundleAwareClient(ctx: any, React: any, mount: (decor
       state === 'conflict' || state === 'failed' ? h('button', { type: 'button', 'data-migration-action': 'switch', onClick: () => start(false) }, t('switchOnly')) : null,
       state !== 'working' && state !== 'checking' ? h('button', { type: 'button', 'data-migration-action': 'check', onClick: () => running || check() }, t('retry')) : null);
   }
-  const registerPage = () => ctx.effect(() => ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({ name: 'plugins.bundle.config', key: PLUGIN_PACKAGE, locale: ns }, Notice)), 'video: migration settings');
-  let off = registerPage();
+  // Keep the same slot while inventory loads. Some hosts retain the first component.
+  let Settings: any = null;
+  function BundleSettings(props) {
+    React.useSyncExternalStore(listener => { listeners.add(listener); return () => listeners.delete(listener); },
+      () => Settings, () => Settings);
+    return h('div', null, h(Notice), Settings ? h(Settings, props) : null);
+  }
+  ctx.effect(() => ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+    name: 'plugins.bundle.config', key: PLUGIN_PACKAGE, locale: ns,
+  }, BundleSettings)), 'video: bundle settings');
   function activate() {
     if (!alive || activated) return;
     activated = true;
-    if (typeof off === 'function') off();
-    try { return mount(Page => props => h('div', null, h(Notice), h(Page, props))); }
-    catch { activated = false; off = registerPage(); set('loadFailed'); }
+    try {
+      return mount(Page => {
+        Settings = Page;
+        notify();
+        return null;
+      });
+    } catch { activated = false; set('loadFailed'); }
   }
   return check();
 }

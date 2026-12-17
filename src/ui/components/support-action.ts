@@ -1,6 +1,14 @@
-import { CUSTOMER_SERVICE_URL, GITHUB, PLUGIN_PACKAGE, RELAY } from '../../shared/constants/plugin.js';
+import { CUSTOMER_SERVICE_URL, GITEE, GITHUB, PLUGIN_PACKAGE, RELAY } from '../../shared/constants/plugin.js';
 import communityQr from '../../assets/support/wecom-community.jpg';
 import sponsorLogo from '../../assets/sponsors/metaontic-ai.png';
+
+const suggestionLink = { href: GITEE.web + '/issues/new', target: '_blank', rel: 'noopener noreferrer' };
+
+export function renderProductSuggestion(h, t) {
+  return h('p', { 'data-field': 'product-suggestion', style: { fontSize: 13, lineHeight: 1.6, margin: '8px 0' } },
+    h('a', { ...suggestionLink, style: { color:'inherit', textDecoration:'underline', marginRight:8 } }, t('suggestionAction')),
+    t('suggestionHint'));
+}
 
 const SPONSOR_LINKS = [
   { id: 'metaontic-ai', href: RELAY.signupUrl, logo: sponsorLogo, tooltip: '多模型聚合平台', ariaLabel: '多模型聚合平台' },
@@ -28,8 +36,8 @@ export function createSupportAction({ React, t, PAGE_CSS }: any) {
         onClick: () => setOpen(true),
       }, t('communityContact')),
       h('a', { className: 'mov-btn mov-support-action', 'data-action': 'submit-feedback',
-        title: t('suggestionHint'), 'aria-description': t('suggestionHint'),
-        href: 'https://gitee.com/hackloop/dsh-metaontic-video/issues/new', target: '_blank', rel: 'noopener noreferrer', style: { alignSelf: 'center', whiteSpace: 'nowrap', textDecoration: 'none' } }, t('submitFeedback')),
+        'data-tooltip': t('suggestionHint'), 'aria-description': t('suggestionHint'),
+        ...suggestionLink, style: { alignSelf: 'center', whiteSpace: 'nowrap', textDecoration: 'none' } }, t('submitFeedback')),
       h('div', { className: 'mov-sponsor-group', style: { alignSelf: 'center' } },
         h('span', { className: 'mov-sponsor-label' }, t('sponsor')),
         ...SPONSOR_LINKS.map((sponsor) => h('a', { key: sponsor.id, className: 'mov-sponsor-logo', href: sponsor.href,

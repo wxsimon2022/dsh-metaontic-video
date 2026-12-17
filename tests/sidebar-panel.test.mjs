@@ -364,7 +364,7 @@ test('未配置密钥时主入口引导设置，不启动付费创作', () => {
 
 test('最近项目按本地日期分组，未知日期放在更早', () => {
   const context = vm.createContext({});
-  vm.runInContext(sourceOf('businesses/video-generation/client/workspace-choice', 'businesses/video-generation/client/panel'), context);
+  vm.runInContext(sourceOf('businesses/video-generation/client/panel'), context);
   const now = new Date(2026, 11, 2, 10).getTime();
   const rows = [
     { id: 'today', updatedAt: new Date(2026, 11, 2, 1).getTime() },
@@ -462,7 +462,7 @@ test('feedback optimization uses the saved comment and an in-flight click never 
 
 test('最近项目按会话归组，历史完整、同名不同会话独立、旧会话不合并', () => {
   const context = vm.createContext({});
-  vm.runInContext(sourceOf('businesses/video-generation/client/workspace-choice', 'businesses/video-generation/client/panel'),context);
+  vm.runInContext(sourceOf('businesses/video-generation/client/panel'),context);
   const rows = [
     { id:'production:old', sessionId:'a', title:'同名', updatedAt:1 },
     { id:'production:b', sessionId:'b', title:'同名', updatedAt:2 },
@@ -489,4 +489,20 @@ test('新创作使用本机选择，跟随当前对话或阻止误用失效的�
     find(tree, node => node.props.className === 'mov-panel-composer').props.onSubmit({preventDefault(){}});
     assert.deepEqual(starts,expected);
   }
+});
+
+test('工作台保留首次工作区选择，列表未就绪时不弹窗', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));
+  for (const name of ['dsh-api-workspace-controller','dsh-client-ui-workspace']) {
+    assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/'+name));
+  }
+  const context = vm.createContext({});
+  vm.runInContext(sourceOf('businesses/video-generation/client/workspace-choice'),context);
+  const React = {useSyncExternalStore:(_,get)=>get(), useState:v=>[v], useRef:()=>({}), useEffect(){}};
+  const h = (type,props,...children)=>({type,props,children});
+  const render = snapshot => context.WorkspaceChoice({React,h,t:key=>key,modal:true,list:snapshot && {getSnapshot:()=>snapshot}});
+  for (const state of [undefined,{state:'loading'},{state:'error'}]) {
+    assert.equal(render(state),null);
+  }
+  assert.equal(find(render({state:'idle',items:[{workspaceId:'one'}]}),node=>node.type==='select').props.disabled,false);
 });

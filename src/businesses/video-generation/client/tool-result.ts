@@ -70,7 +70,7 @@ const SUMMARY_CSS = `
   .mov-summary-text { margin-top: 6px; color: var(--dsw-alias-label-caption,#737b8b); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 `;
 
-export function createToolResultView({ h, MediaPreview }: any) {
+export function createToolResultView({ h, MediaPreview, suggestion }: any) {
   /** 摘要卡片没有状态，直接算成节点返回，省一层组件。 */
   function summaryView(props: any) {
     const summary = toolSummary(props?.toolName, props?.block);
@@ -100,6 +100,9 @@ export function createToolResultView({ h, MediaPreview }: any) {
       const data = parseJson(textOf(props.block));
       if (!data) return media;
       const state = videoResultState(data);
+      if (suggestion && state.isFinal) {
+        return h('div', null, media, suggestion());
+      }
       const guidance: Partial<Record<typeof state.phase, string>> = {
         task_pending: '任务状态待确认，可能已产生费用。请让助手查询原任务；核实前不要重新提交。',
         delivery_pending: '生成结果需要继续下载或合并。请让助手恢复原任务的交付，不要重新生成。',

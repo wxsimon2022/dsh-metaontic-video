@@ -1,17 +1,30 @@
 // null means undecided. An empty string explicitly follows the active conversation.
 const workspaceKey = 'metaontic-video.default-workspace.v1';
-const workspaceChange = 'metaontic-video:workspace-change';
+const choiceListeners = new Set<() => void>();
 export function readWorkspaceChoice(): string | null {
   try { return window.localStorage.getItem(workspaceKey); } catch { return null; }
 }
 
 function subscribeChoice(listener: () => void) {
-  window.addEventListener('storage', listener);
-  window.addEventListener(workspaceChange, listener);
+  choiceListeners.add(listener);
+  window.addEventListener?.('storage', listener);
   return () => {
-    window.removeEventListener('storage', listener);
-    window.removeEventListener(workspaceChange, listener);
+    choiceListeners.delete(listener);
+    window.removeEventListener?.('storage', listener);
   };
+}
+
+const unavailableSnapshot = { state:'error', items:[] };
+function workspaceSnapshot(list) {
+  try { return list?.getSnapshot?.() ?? unavailableSnapshot; }
+  catch { return unavailableSnapshot; }
+}
+function subscribeWorkspace(list, listener) {
+  try {
+    const dispose = list?.subscribe?.(listener);
+    if (typeof dispose === 'function') return dispose;
+  } catch { /* The settings form remains usable during a workspace reconnect. */ }
+  return () => {};
 }
 
 export function resolveWorkspace(items, currentSessionId, choice = readWorkspaceChoice()) {
@@ -21,39 +34,43 @@ export function resolveWorkspace(items, currentSessionId, choice = readWorkspace
 
 export function WorkspaceChoice({ React, h, t, list, modal = false }: any) {
   const snapshot = React.useSyncExternalStore(
-    listener => list.subscribe(listener), () => list.getSnapshot(), () => undefined,
+    listener => subscribeWorkspace(list, listener), () => workspaceSnapshot(list), () => undefined,
   );
   const saved = React.useSyncExternalStore(subscribeChoice, readWorkspaceChoice, () => null);
   const [dismissed, dismiss] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
   const dialog = React.useRef(null);
-  const items = snapshot?.items?.filter(item => item.workspaceId) || [];
-  const missing = saved && !items.some(item => item.workspaceId === saved);
-  const show = modal && !dismissed && (missing || (saved === null && items.length > 0));
+  const items = Array.isArray(snapshot?.items) ? snapshot.items.filter(item => item?.workspaceId) : [];
+  const loading = list && (!snapshot || snapshot.state === 'loading');
+  const unavailable = !list || snapshot?.state === 'error';
+  const missing = !loading && !unavailable && saved && !items.some(item => item.workspaceId === saved);
+  const show = modal && !loading && !unavailable && !dismissed && (missing || (saved === null && items.length > 0));
   React.useEffect(() => {
     if (show && dialog.current && !dialog.current.open) dialog.current.showModal();
   }, [show]);
   if (modal && !show) return null;
   const save = (id: string) => {
-    if (id && !list.getSnapshot()?.items?.some(item => item.workspaceId === id)) return;
+    if (id && !workspaceSnapshot(list).items?.some(item => item.workspaceId === id)) return;
     try {
       window.localStorage.setItem(workspaceKey, id);
-      window.dispatchEvent(new Event(workspaceChange));
+      for (const listener of choiceListeners) listener();
       setFailed(false);
     } catch { setFailed(true); }
   };
   const field = h('label', { style:{display:'grid', gap:8, minWidth:0} },
     h('strong', null, t('defaultWorkspace')),
     h('select', {
-      name:'workspace', style:{width:'100%', minWidth:0, padding:8, borderRadius:6, font:'inherit', color:'inherit', background:'transparent'},
-      ...(modal ? { defaultValue:'' } : { value:saved ?? '', onChange:event => save(event.target.value) }),
+      name:'workspace', disabled:!!loading || unavailable, style:{width:'100%', minWidth:0, padding:8, borderRadius:6, font:'inherit', color:'inherit', background:'transparent'},
+      ...(modal ? { defaultValue:'' } : { value:saved ?? 'pending', onChange:event => save(event.target.value) }),
     }, [
+      saved === null && !modal ? h('option', {key:'pending', value:'pending', disabled:true}, t('workspaceSelect')) : null,
       missing && !modal ? h('option', {key:'missing', value:saved, disabled:true}, t('workspaceMissing')) : null,
       h('option', {key:'follow', value:''}, t('workspaceFollow')),
       ...items.map(item => h('option', {key:'id-'+item.workspaceId, value:item.workspaceId},
         [item.title, item.path].filter(Boolean).join(' · ') || item.workspaceId)),
     ]),
-    h('small', null, t('workspaceHint')),
+    h('small', {role:'status'}, t(unavailable ? 'workspaceUnavailable' : loading ? 'loading'
+      : items.length ? 'workspaceHint' : 'workspaceEmpty')),
     missing && modal ? h('span', {role:'alert'}, t('workspaceMissing')) : null,
     failed ? h('span', {role:'alert'}, t('saveFailed')) : null,
   );
