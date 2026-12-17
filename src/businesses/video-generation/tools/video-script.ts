@@ -99,7 +99,9 @@ export function scriptTool(config: any) {
         const result = await writeScript(live, {
           idea: args.idea,
           revisionFeedback: project.reviewFeedback?.text,
-          characterFeedback: project.characterFeedback,
+          characterFeedback: project.choice==='no_characters' || project.subjectType==='scenery'
+            ? '画面不安排人物或角色，不生成角色图。用户要求的旁白可保留，不为旁白添加出镜人物。'
+            : project.characterFeedback,
           clarifications: project.clarifications?.filter(item=>item.answer),
           productInfo: args.productInfo,
           lockedDialogue,

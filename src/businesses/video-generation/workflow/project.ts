@@ -144,7 +144,7 @@ export async function projectCharacterGate(_config, exec, args) {
   if (data.subjectType === 'product') return hasProjectImages(args) && !(Array.isArray(args?.characterReferenceImages) && args.characterReferenceImages.length)
     ? null : { kind: 'deny', reason: '商品项目必须先把用户已确认的商品图传入referenceImages，再审核并生成；不能询问或生成真人角色图。' };
   if (data.subjectType === 'provided_images') return hasProjectImages(args) ? null : { kind: 'deny', reason: '本项目选择使用已有参考图，请先传入并审核参考素材，再生成。' };
-  if (data.subjectType === 'scenery' || data.choice === 'text_only' || hasProjectImages(args)) return null;
+  if (data.subjectType === 'scenery' || data.choice === 'text_only' || data.choice === 'no_characters' || hasProjectImages(args)) return null;
   return { kind: 'deny', reason: '本项目需要先完成角色图选择及图片审核，请在需求阶段调用 video_project(action:prepare)，再展示最终脚本审核。' };
 }
 

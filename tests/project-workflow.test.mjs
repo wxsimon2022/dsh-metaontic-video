@@ -542,3 +542,17 @@ test('删除待确认问题不会标记已落实，需核对原话后单独通�
   assert.equal(saved.revisionFeedback,undefined);
   assert.equal(h.posts,0);
 }));
+
+test('选择无人物角色后不再询问角色图，仍需脚本审核和费用确认',()=>fixture(async h=>{
+  h.answers.character='该视频不需要人物或角色';
+  const p=await h.prepare('person');
+  assert.ok(h.answers.lastQuestion.options.some(option=>option.label===h.answers.character));
+  assert.equal(p.choice,'no_characters');
+  assert.match(p.nextAction,/跳过角色图/);
+  const again=await h.project.execute({action:'prepare',projectId:p.projectId},h.exec);
+  assert.equal(again.choice,'no_characters');
+  assert.equal(h.asks,1);
+  await assert.rejects(api.assertProjectApproved(h.config,{...h.exec,name:'video_generate'},{...h.spec,projectId:p.projectId}),/尚未审核/);
+  assert.equal((await h.review(p.projectId)).status,'approved');
+  assert.equal(h.posts,0);
+}));

@@ -458,3 +458,20 @@ test('feedback optimization uses the saved comment and an in-flight click never 
   find(tree(),node=>node.type==='button'&&texts(node).includes('workbenchFeedbackOptimize')).props.onClick();
   assert.match(drafts[0],/保留这一句反馈/);
 });
+
+test('最近项目按会话归组，历史完整、同名不同会话独立、旧会话不合并', () => {
+  const context = vm.createContext({});
+  vm.runInContext(sourceOf('businesses/video-generation/client/panel'),context);
+  const rows = [
+    { id:'production:old', sessionId:'a', title:'同名', updatedAt:1 },
+    { id:'production:b', sessionId:'b', title:'同名', updatedAt:2 },
+    { id:'film:new', sessionId:'a', title:'新稿', updatedAt:3 },
+    { id:'legacy1', title:'同名', updatedAt:0 },
+    { id:'legacy2', title:'同名', updatedAt:0 },
+  ];
+  const original=structuredClone(rows);
+  const grouped=context.projectsByConversation(rows);
+  assert.deepEqual(Array.from(grouped.values(), group=>group[0].id),['film:new','production:b','legacy1','legacy2']);
+  assert.deepEqual(Array.from(grouped.get('a'),row=>row.id),['film:new','production:old']);
+  assert.deepEqual(rows,original);
+});

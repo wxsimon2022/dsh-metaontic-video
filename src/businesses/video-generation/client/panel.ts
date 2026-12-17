@@ -27,6 +27,18 @@ type PanelProject = Pick<WorkbenchProjectRow, 'id' | 'title' | 'updatedAt' | 'wo
   running: boolean;
 };
 
+// Only collapse navigation entries. The project library and detail reads keep the original IDs.
+export function projectsByConversation(rows: PanelProject[]) {
+  const groups = new Map<string, PanelProject[]>();
+  for (const row of [...rows].sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0))) {
+    const key = row.sessionId || row.id;
+    const group = groups.get(key);
+    if (group) group.push(row);
+    else groups.set(key, [row]);
+  }
+  return groups;
+}
+
 function projectDay(timestamp: number) {
   const date = new Date(timestamp);
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
@@ -130,6 +142,10 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
 .mov-panel-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none;height:var(--wb-toolbar-height);padding:0 16px;border-bottom:var(--wb-border-width) solid var(--wb-line);background:var(--wb-bg)}
 .mov-panel-path{min-width:0;display:flex;align-items:center;gap:8px;font-size:12px}
 .mov-panel-path h1{font-family:inherit;font-size:15px;font-weight:600;letter-spacing:-.01em;margin:0;white-space:nowrap}
+.mov-panel[data-layout=project]:has(.mov-panel-history){container:mov-project-width / inline-size}
+.mov-panel .mov-panel-history{min-width:0;max-width:420px;min-height:var(--wb-control-height);padding:0 8px;border:1px solid var(--wb-line);border-radius:6px;color:var(--wb-text);background:var(--wb-surface);font:inherit;text-overflow:ellipsis;cursor:pointer}
+.mov-panel .mov-panel-path:has(.mov-panel-history) .mov-panel-brand{flex:none}
+@container mov-project-width (max-width:540px){.mov-panel-path:has(.mov-panel-history) :is(.mov-panel-brand,.mov-wb-muted){display:none}}
 .mov-panel-path .mov-panel-breadcrumb{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .mov-panel-actions{display:flex;align-items:center;gap:6px}
 .mov-panel-actions .mov-wb-button{border-color:transparent;background:transparent;box-shadow:none}
@@ -341,6 +357,8 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       return { ...row, id:row.kind + ':' + row.id, projectId:row.id, running:session.running === true,
         title:row.title || session.displayTitle || session.title || '' };
     }) : legacyRows;
+    const conversations = projectsByConversation(rows);
+    const recent = Array.from(conversations.values(), group => group[0]);
     const commerceRows = rows.filter(row => row.workType === 'COMMERCIAL');
     const commerceWorks = commerceRows.filter(row => ['production','completed','delivered'].includes(String(row.status || '').toLowerCase()));
     const currentSessionId = currentSessionSnapshot?.key;
@@ -376,7 +394,12 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
     const values = snapshot?.value;
     const needsSetup = values && !String(values[values.connectionMode === 'volcengine' ? 'volcengineApiKey' : 'metaonticApiKey'] || '').trim();
     const supported = typeof sessions?.retain === 'function' && typeof conversation?.binding === 'function';
-    const visible = rows.filter(row => row.title.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+    const history = active?.sessionId ? conversations.get(active.sessionId) || [] : [];
+    const query = search.trim().toLocaleLowerCase();
+    const visible = query ? Array.from(conversations.values()).flatMap(group => {
+      const match = group.find(row => row.title.toLocaleLowerCase().includes(query));
+      return match ? [match] : [];
+    }).sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0)) : recent;
     const startNativeConversation = (prompt:string) => {
       const workspaceId = currentSessionId
         ? workspaceSnapshot?.items?.find(item => item.sessionIds?.includes(currentSessionId))?.workspaceId
@@ -487,7 +510,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
             onClick:() => { setSearch(''); showProjects(); } }, [t('panelAllProjects'), icon('next')]) : null,
         ]),
         rows.length ? h('ul', { key:'list', className:'mov-panel-continue-grid' },
-          [...rows].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 4).map(row => h('li', { key:row.id },
+          recent.slice(0, 4).map(row => h('li', { key:row.id },
             h('button', { type:'button', className:'mov-panel-continue-item', title:row.title, onClick:() => selectProject(row.id) }, [
               h('span', { key:'icon', className:'mov-panel-continue-icon', 'aria-hidden':true }, icon('video')),
               h('span', { key:'copy', className:'mov-panel-continue-copy' }, [
@@ -541,7 +564,18 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
           active ? h('button', { key:'back', type:'button', className:'mov-wb-button mov-panel-icon-button', title:t('panelAllProjects'), 'aria-label':t('panelAllProjects'), onClick:showProjects }, icon('back')) : null,
           h('span', { key:'brand', className:'mov-panel-brand' }, [h(PanelIcon, { size:16 }), h('h1', null, t('panelSidebarLabel'))]),
           active ? h('span', { key:'separator', className:'mov-wb-muted', 'aria-hidden':true }, '/') : null,
-          active ? h('span', { key:'current', className:'mov-wb-muted mov-panel-breadcrumb' }, active.title || t('panelUntitled')) : null,
+          active && history.length > 1 ? h('select', {
+            key:'history', className:'mov-ws-select mov-panel-history', value:active.id,
+            'aria-label':t('panelConversationProjects'), title:t('panelConversationProjects'),
+            onChange:event => selectProject(event.currentTarget.value),
+          }, history.map((row,index) => {
+            const stamp = row.updatedAt > 0 ? new Date(row.updatedAt).toLocaleString(undefined, {
+              year:'numeric', month:'short', day:'numeric', hour:'2-digit', minute:'2-digit',
+            }) : '';
+            const label = [index === 0 ? t('panelLatestProject') : '#' + (history.length-index),
+              row.title || t('panelUntitled'), t(row.kind === 'film' ? 'panelFilmMode' : 'panelRegularMode'), stamp];
+            return h('option', { key:row.id, value:row.id }, label.filter(Boolean).join(' · '));
+          })) : active ? h('span', { key:'current', className:'mov-wb-muted mov-panel-breadcrumb' }, active.title || t('panelUntitled')) : null,
         ]),
         h('div', { key:'actions', className:'mov-panel-actions' }, [
           !active ? h('button', { key:'rail', type:'button', className:'mov-wb-button mov-panel-icon-button', title:t('panelToggleRail'), 'aria-label':t('panelToggleRail'),

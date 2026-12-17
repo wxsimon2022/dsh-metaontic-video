@@ -186,7 +186,7 @@ test('video_script 按项目 9:16 计划生成并通过分镜契约', () => with
   const project = await api.readProject(prepared.projectId,exec);
   const feedback = '夜色里的街道只拍路灯，不要行人。';
   project.reviewFeedback = {scriptHash:'previous',text:feedback};
-  project.characterFeedback='路人穿红色外套';
+  project.characterFeedback='过期的角色设定';
   project.clarifications=[{status:'ANSWERED',question:'什么时间？',answer:'凌晨两点'}];
   await api.writeProject(project);
   const oldFetch = globalThis.fetch;
@@ -207,7 +207,8 @@ test('video_script 按项目 9:16 计划生成并通过分镜契约', () => with
     const board = await boardTool.execute(result.storyboardArguments, exec);
     assert.ok(request.messages.some(message=>message.content.includes(feedback)));
     assert.equal((await api.readProject(prepared.projectId,exec)).reviewFeedback.text,feedback);
-    assert.match(request.messages[1].content,/路人穿红色外套/);
+    assert.match(request.messages[1].content,/画面不安排人物或角色/);
+    assert.doesNotMatch(request.messages[1].content,/过期的角色设定/);
     assert.match(request.messages[1].content,/什么时间？ → 凌晨两点/);
     assert.equal(board.shots,1);
     assert.equal(board.scriptPath,result.scriptPath);

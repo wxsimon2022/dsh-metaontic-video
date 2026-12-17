@@ -13,6 +13,7 @@ const localIds = new WeakMap<object, string>();
 let nextId = 0;
 const IMAGE = '先生成角色图（单独计费）';
 const TEXT = '直接文生视频';
+const NONE = '该视频不需要人物或角色';
 const CHARACTER_CHOICE_WAIT_MS = 120_000;
 export async function characterChoiceGate(ctx, config, exec, args) {
   if (exec.name !== 'video_generate' || String(args?.resume || '').trim() || hasProjectImages(args)) return null;
@@ -29,7 +30,7 @@ export async function characterChoiceGate(ctx, config, exec, args) {
     async function choose() {
       if (project?.choice && args?.resetCharacterChoice !== true) return project.choice;
       if (!project && stableId && args?.resetCharacterChoice !== true) {
-        try { const saved = JSON.parse(await readFile(file, 'utf8')); if (saved.version === 1 && ['text_only', 'generate_first'].includes(saved.choice)) return saved.choice; }
+        try { const saved = JSON.parse(await readFile(file, 'utf8')); if (saved.version === 1 && ['text_only', 'generate_first', 'no_characters'].includes(saved.choice)) return saved.choice; }
         catch (error) { if (error?.code !== 'ENOENT') return null; }
       }
       const service = ctx.get?.('userQuestions') || exec.agent?.ctx?.get?.('userQuestions');
@@ -54,7 +55,7 @@ export async function characterChoiceGate(ctx, config, exec, args) {
               agent: exec.agent, signal, ...(exec.callId ? { wait: { callId: exec.callId } } : {}),
               questions: [{ id: 'metaontic_character_reference', header: '角色参考图',
                 question: (project?.characterFeedback ? '已记录的角色要求：'+project.characterFeedback+'\n请另选制作路线。' : '') + (isVolcengine(config) ? '是否先准备角色参考图？当前火山直连不提供代生成图片通道，可使用你提供的角色图，或直接文生视频。' : '是否先生成角色参考图？图片调用单独计费，生成后先看图确认，再用于视频和后续续拍。'),
-                multiSelect: false, options: [{ label: TEXT, description: '不生成角色图，按纯文生方案制作视频。' }, { label: first, description: isVolcengine(config) ? '提供角色图并确认后再生成视频。' : '先生成并审核角色图，图片费用与视频分开。' }] }],
+                multiSelect: false, options: [{ label: TEXT, description: '不生成角色图，按纯文生方案制作视频。' }, { label: first, description: isVolcengine(config) ? '提供角色图并确认后再生成视频。' : '先生成并审核角色图，图片费用与视频分开。' }, { label: NONE, description: '画面无需人物或角色，跳过角色图制作，可保留旁白。' }] }],
             });
           })]);
         } finally {
@@ -74,7 +75,7 @@ export async function characterChoiceGate(ctx, config, exec, args) {
         return {feedback:project?.characterFeedback || feedback};
       }
       const selected = !answer?.custom && answer?.selected?.length === 1 ? answer.selected[0] : '';
-      const choice = selected === first ? 'generate_first' : selected === TEXT ? 'text_only' : null;
+      const choice = selected === first ? 'generate_first' : selected === TEXT ? 'text_only' : selected === NONE ? 'no_characters' : null;
       if (!choice) return null;
       if (project) { project.choice = choice; project.approved = null; await writeProject(project); }
       else if (stableId) {
@@ -90,7 +91,7 @@ export async function characterChoiceGate(ctx, config, exec, args) {
     let choice;
     try { choice = await pending; } finally { if (waiting.get(key) === pending) waiting.delete(key); }
     if (choice && typeof choice==='object') return deny(`用户的角色要求：${choice.feedback}。尚未选择制作路线，请保留原话并单独确认角色图路线，不自动生成或计费。`);
-    if (choice === 'text_only') return null;
+    if (choice === 'text_only' || choice === 'no_characters') return null;
     if (choice === 'generate_first') return deny(isVolcengine(config)
       ? '用户选择先使用角色图，已停止纯文生视频提交。请先取得并审核用户提供的角色图，再传referenceImages/characterReferenceImages；不要重复询问或直接生成视频。'
       : '用户已明确选择先生成角色图，已停止纯文生视频提交。此路线仅适用于人物：请用video_prepare_image(operation:create_character,subjectKind:"person")按已确认设定出图，图片单独计费；展示审核后将图片传入referenceImages和characterReferenceImages，再单独确认视频费用与制作。商品、场景、道具不得走此路线。不要重复询问此选择，不要直接重提纯文生视频；用户明确改变方案时，传resetCharacterChoice:true重新取得选择。');

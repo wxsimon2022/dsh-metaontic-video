@@ -89,7 +89,7 @@ async function compiledStoryboardScript(project:any, model:string) {
 export function projectTool(config, ctx, reviewGuard, generationProperties, extensionProperties, segmentReview = null) {
   return {
     name: 'video_project',
-    description: '先在完善创意的同一轮合并询问时长、画幅和清晰度，用户回答后prepare创建独立projectId并传已确认duration；主体类型必须区分人物、商品、空镜和已有参考图。人物选person；fixed_subject仅兼容旧项目。商品已有图片选provided_images；无图但用户明确希望补图时选product，商品图只能用create_image，不能进入人物角色图或真人风格流程。普通项目脚本只在正文生成一次：从video_script结果复制完整Markdown脚本路径scriptPath，贴出完整脚本后调storyboard并传captureScript:true，插件据此落script.md并就地渲染本版分镜示意图；若脚本已保存且路径确实存在才用captureScript:false。把示意图正文发出，再调review（复用scriptPath，不再传captureScript、不再重贴同版脚本）；普通项目review必须带上当前video_script返回的完整生成参数，尤其prompt、duration、ratio、resolution，不得省略。专业项目编译后直接用已绑定projectId调storyboard，省略scriptPath与captureScript；必须将工具返回的reviewArguments原样作为下一次调用参数，不重建、不翻译、不附加完整specification。使用presentation和reviewArguments。不要自己写绘图代码/SVG，也不要用写文件工具再把脚本写一遍。原始需求未写时长但已在完善创意中回答，也必须传确认的duration，禁止省略造成重复询问；只有从未确认时长才由工具兜底询问，未答不继续，禁止自行默认15秒。scenery仅用于无固定主体空镜。主体素材路线绑定项目不随提示词改变。脚本、分镜、逐段生成提示词及完整制作参数准备后，正文完整展示，再review弹本版脚本审核（同版已通过不重复，改稿需重审）；通过后直接调用对应生成工具，工具付费审批即开始制作确认，不另弹开始制作问题。改稿或参数改变须review，status只读取真实状态。每段完成后先展示视频，再调用review_segment并传resume弹结果确认窗；这不属于重复制作确认，禁止跳过。不会生成或扣费。',
+    description: '先在完善创意的同一轮合并询问时长、画幅和清晰度，用户回答后prepare创建独立projectId并传已确认duration；主体类型必须区分人物、商品、空镜和已有参考图。人物选person；fixed_subject仅兼容旧项目。商品已有图片选provided_images；无图但用户明确希望补图时选product，商品图只能用create_image，不能进入人物角色图或真人风格流程。普通项目脚本只在正文生成一次：从video_script结果复制完整Markdown脚本路径scriptPath，贴出完整脚本后调storyboard并传captureScript:true，插件据此落script.md并就地渲染本版分镜示意图；若脚本已保存且路径确实存在才用captureScript:false。把示意图正文发出，再调review（复用scriptPath，不再传captureScript、不再重贴同版脚本）；普通项目review必须带上当前video_script返回的完整生成参数，尤其prompt、duration、ratio、resolution，不得省略。专业项目编译后直接用已绑定projectId调storyboard，省略scriptPath与captureScript；必须将工具返回的reviewArguments原样作为下一次调用参数，不重建、不翻译、不附加完整specification。使用presentation和reviewArguments。不要自己写绘图代码/SVG，也不要用写文件工具再把脚本写一遍。原始需求未写时长但已在完善创意中回答，也必须传确认的duration，禁止省略造成重复询问；只有从未确认时长才由工具兜底询问，未答不继续，禁止自行默认15秒。无出镜人物或角色的纯风景、空镜、物件展示、仅旁白视频选scenery，不询问角色图。主体素材路线绑定项目不随提示词改变。脚本、分镜、逐段生成提示词及完整制作参数准备后，正文完整展示，再review弹本版脚本审核（同版已通过不重复，改稿需重审）；通过后直接调用对应生成工具，工具付费审批即开始制作确认，不另弹开始制作问题。改稿或参数改变须review，status只读取真实状态。每段完成后先展示视频，再调用review_segment并传resume弹结果确认窗；这不属于重复制作确认，禁止跳过。不会生成或扣费。',
     parameters: { type: 'object', properties: {
       resume: { type: 'string', description: 'review_segment审核已完成分段，传原resumeDir；先正文展示视频，再调用本动作弹结果确认窗。' },
       action: { type: 'string', enum: ['prepare', 'review', 'storyboard', 'status', 'review_segment'] }, projectId: { type: 'string', description: '项目ID始终放在顶层参数，不能塞进specification。' },
@@ -100,7 +100,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
       ratio: { type: 'string', enum: ['16:9', '9:16'], description: 'prepare时传用户已确认的画幅；普通项目会持久化为脚本、分镜、审核和生成的唯一画幅。' },
       resolution: { type: 'string', enum: ['480p', '720p'], description: 'prepare时传用户已确认的清晰度；后续脚本、估价、审核与生成共用该值。' },
       segmentSeconds: { type: 'integer', description: '可选；按当前模型真实单段上限归一，用于唯一生成计划，不会另建一套脚本计划。' },
-      subjectType: { type: 'string', enum: ['person', 'product', 'scenery', 'provided_images', 'fixed_subject'], description: '人物选person；fixed_subject仅兼容旧项目。商品已有图选provided_images；没有商品图且用户明确要求生成商品参考图时选product；无固定主体空镜选scenery。' },
+      subjectType: { type: 'string', enum: ['person', 'product', 'scenery', 'provided_images', 'fixed_subject'], description: '人物选person；fixed_subject仅兼容旧项目。商品已有图选provided_images；没有商品图且用户明确要求生成商品参考图时选product；无出镜角色的空镜、风景、物件展示或仅旁白选scenery。' },
       resetCharacterChoice: { type: 'boolean', description: '仅用户明确改变角色图路线时传true' },
       toolName: { type: 'string', enum: ['video_generate', 'video_extend'] },
       scriptPath: { type: 'string', description: '普通项目必须原样复制video_script返回的Markdown文件路径，不能省略或猜路径；storyboard保存后，review仍复用同一路径。专业编译项目调用storyboard时省略。审核后不要改写状态标记，真实审核状态由插件保存。' },
@@ -123,7 +123,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         const planning = await resolveProjectPlanning(data);
         const segment=await readSegmentProgress(data,exec);
         return { ...(segment?.revisionFeedback?{segmentFeedback:{done:segment.completed,text:segment.revisionFeedback,resume:segment.resume}}:{}),
-          ...(data.characterFeedback?{characterFeedback:data.characterFeedback}:{}),
+          ...(data.choice!=='no_characters' && data.characterFeedback?{characterFeedback:data.characterFeedback}:{}),
           ...(data.clarifications?.length?{clarifications:data.clarifications}:{}),
           projectId: data.id, subjectType: data.subjectType, choice: data.choice, duration: data.duration, planning: planningSummary(planning), status: current ? 'approved' : 'draft',...(!current && data.reviewFeedback ? {revisionFeedback:data.reviewFeedback.text}:{}),...(staleReason?{approval_stale:true,reason:staleReason}:{}) };
       }
@@ -191,9 +191,9 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
       if (!['prepare', 'review'].includes(args.action)) throw Object.assign(new Error('未知项目操作。video_project 仅支持 prepare、status、storyboard、review、review_segment。新建普通项目用 prepare；专业项目的 create、read、submit 使用 film_project。'), {code:'INVALID_PROJECT_ACTION'});
       let data = args.projectId ? await readProject(args.projectId, exec) : null;
       if (!data) {
-        if (args.action === 'prepare' && !args.subjectType) return {status:'pending',missingFields:['subjectType'],nextAction:'请先明确主体类型 subjectType，再用 prepare 继续。人物选 person，商品选 product，空镜选 scenery，已有参考图选 provided_images。尚未创建项目。'};
+        if (args.action === 'prepare' && !args.subjectType) return {status:'pending',missingFields:['subjectType'],nextAction:'请先明确主体类型 subjectType，再用 prepare 继续。人物选 person，商品选 product，无出镜角色选 scenery，已有参考图选 provided_images。尚未创建项目。'};
         if (args.action !== 'prepare') throw Object.assign(new Error('review 必须使用 prepare 返回的 projectId，不能使用专业项目编号或新建项目代替。'),{code:'INVALID_PROJECT_ID',diagnosticField:'projectId'});
-        if (!['person', 'fixed_subject', 'product', 'scenery', 'provided_images'].includes(args.subjectType)) throw Object.assign(new Error('请核对 subjectType，人物选 person，商品选 product，空镜选 scenery，已有参考图选 provided_images。'),{code:'INVALID_SUBJECT_TYPE',diagnosticField:'subjectType'});
+        if (!['person', 'fixed_subject', 'product', 'scenery', 'provided_images'].includes(args.subjectType)) throw Object.assign(new Error('请核对 subjectType，人物选 person，商品选 product，无出镜角色选 scenery，已有参考图选 provided_images。'),{code:'INVALID_SUBJECT_TYPE',diagnosticField:'subjectType'});
         data = await createProject(exec, args.subjectType);
       }
       return lockProject(data.id, async () => {
@@ -236,7 +236,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
           await writeProject(data);
           const gate = await characterChoiceGate(ctx, config, { ...exec, name: 'video_generate' }, { projectId: data.id, preparation: true, resetCharacterChoice: args.resetCharacterChoice });
           const saved = await readProject(data.id, exec);
-          return { projectId: data.id, duration: data.duration, ratio: planning.ratio, resolution: planning.resolution, planning: planningSummary(saved.planning), choice: saved.choice, ...(saved.characterFeedback?{characterFeedback:saved.characterFeedback}:{}), status: saved.choice ? 'prepared' : 'pending', nextAction: gate?.reason || (data.filmSource?compiledNextAction:'调用video_script(projectId, idea)编写固定分段脚本，再storyboard展示分镜并review。') };
+          return { projectId: data.id, duration: data.duration, ratio: planning.ratio, resolution: planning.resolution, planning: planningSummary(saved.planning), choice: saved.choice, ...(saved.choice!=='no_characters' && saved.characterFeedback?{characterFeedback:saved.characterFeedback}:{}), status: saved.choice ? 'prepared' : 'pending', nextAction: gate?.reason || (saved.choice==='no_characters'?'跳过角色图制作，不再询问人物或角色。':'') + (data.filmSource?compiledNextAction:'调用video_script(projectId, idea)编写固定分段脚本，再storyboard展示分镜并review。') };
         }
         const planning = await resolveProjectPlanning(data);
         if (planning && !data.planning) data.planning = planning;
@@ -355,7 +355,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         const checklist=[
           ...answers.map(item=>`${item.question} → ${item.answer}`),
           ...(data.reviewFeedback ? [data.reviewFeedback.text] : []),
-          ...(data.characterFeedback ? [data.characterFeedback] : []),
+          ...(data.choice!=='no_characters' && data.characterFeedback ? [data.characterFeedback] : []),
         ];
         const approveLabel=checklist.length?'已核对并落实，脚本通过':'脚本通过';
         const result = await service.ask({ agent: exec.agent, signal: exec.signal, ...(exec.callId ? { wait: { callId: exec.callId } } : {}), questions: [{ id: 'script_review', header: '脚本审核', question: '请审核刚展示的本版脚本、分镜、角色图及费用预估。是否通过？通过后仍会单独确认视频调用费用。' + (checklist.length?'\n请核对以下要求是否已落实，未落实请选「需要修改」或输入意见：\n'+checklist.join('\n'):''), multiSelect: false, options: [{ label: approveLabel, description: '使用本版材料，下一步确认视频制作费用。' }, { label: '需要修改', description: '先修改并重新展示审核，不生成。' }] }] }).catch((error: unknown) => {

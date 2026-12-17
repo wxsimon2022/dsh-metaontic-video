@@ -17,7 +17,12 @@ export async function bindCompiledProject(state: any, plan: any, exec: any, sour
     if (project.owner !== owner || project.filmSource?.path !== sourceFile || project.filmSource?.revision !== state.revision
       || project.filmSource?.plan_digest !== digest || project.filmSource?.model_name !== model) throw Error('COMPILE_RECOVERY_CONFLICT');
   } else {
-    project = { version: 1, id, owner, subjectType: state.artifacts.assets.data.characters.length ? 'fixed_subject' : 'scenery',
+    // 旁白也可能登记为角色。以已审核镜头的实际出镜记录为准，旧稿缺少记录时沿用资产判断。
+    const shots=state.artifacts.shots?.data?.shots;
+    const hasCast=Array.isArray(shots) && shots.length && shots.every(shot=>Array.isArray(shot?.character_ids))
+      ? shots.some(shot=>shot.character_ids.length>0)
+      : state.artifacts.assets.data.characters.length>0;
+    project = { version: 1, id, owner, subjectType: hasCast ? 'fixed_subject' : 'scenery',
       choice: '', approved: null, duration: state.duration_ms / 1000,
       planning: planningFromCompiledPlan(plan),
       filmSource: { path: sourceFile, revision: state.revision, plan_digest: digest, model_name: model } };

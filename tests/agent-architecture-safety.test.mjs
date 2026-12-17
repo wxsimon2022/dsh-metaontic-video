@@ -109,6 +109,12 @@ test('编译中断恢复复用同一目标，保留已写制作审批，不重�
  const state={project_id:'professional',revision:7,duration_ms:15000,artifacts:{assets:{data:{characters:[]}}}},plan={specification:{ratio:'16:9',duration:15}},exec={agent:{session:{id:'compile-session'}}};
  const first=await api.bindCompiledProject(state,plan,exec,path.join(home,'source.json'),'model');
  const files=path.join(home,'metaontic-video','projects'),file=path.join(files,first.videoProjectId+'.json');
+ for(const ids of [[],['actor']]){
+  const source={...state,revision:8+ids.length,artifacts:{assets:{data:{characters:[{character_id:'voice'}, {character_id:'actor'}]}},shots:{data:{shots:[{character_ids:ids}]}}}};
+  const compiled=await api.bindCompiledProject(source,plan,exec,path.join(home,'source.json'),'model');
+  const saved=JSON.parse(await readFile(path.join(files,compiled.videoProjectId+'.json'),'utf8'));
+  assert.equal(saved.subjectType,ids.length?'fixed_subject':'scenery');
+ }
  const project=JSON.parse(await readFile(file,'utf8'));project.approved={revision:1};await api.atomicJson(file,project);
  const resumed=await api.bindCompiledProject(state,plan,exec,path.join(home,'source.json'),'model');assert.equal(resumed.videoProjectId,first.videoProjectId);assert.deepEqual(JSON.parse(await readFile(file,'utf8')).approved,{revision:1});
  project.filmSource.plan_digest='corrupt';await api.atomicJson(file,project);await assert.rejects(()=>api.bindCompiledProject(state,plan,exec,path.join(home,'source.json'),'model'),/COMPILE_RECOVERY_CONFLICT/);
