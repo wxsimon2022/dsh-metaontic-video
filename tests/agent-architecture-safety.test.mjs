@@ -177,3 +177,14 @@ test('章节连续性在入口校验，无效形状不进入持久化',()=>{
  const continuity=JSON.stringify({established_facts:[],unresolved_threads:[],character_state:{}});
  assert.equal(api.parseFilmCommand({...args,continuity}).continuity,continuity);
 });
+
+test('明确拒绝的审核请求不会误判为结果未知，失败当次不重试',async()=>{
+ const file=path.join(folder,'rejected.json'),key='d'.repeat(64);
+ let calls=0;
+ for(const status of [401,403,404]){
+   await assert.rejects(api.journaledReview(file,key,async()=>{calls++;throw Object.assign(Error('拒绝'),{status,requestPhase:'submit'});}),/拒绝/);
+   assert.equal((await api.reviewRequestSummary(file))[0].status,'rejected');
+ }
+ assert.equal(calls,3);
+ assert.equal(await api.journaledReview(file,key,async()=> 'ok'),'ok');
+});

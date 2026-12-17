@@ -242,7 +242,12 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         if (planning && !data.planning) data.planning = planning;
         const name = args.toolName || 'video_generate';
         if (!['video_generate', 'video_extend'].includes(name)) throw new Error('未知生成工具');
-        const { toolName: nestedToolName, ...input } = args.specification ?? {};
+        const { toolName: nestedToolName, projectId: nestedProjectId, ...input } = args.specification ?? {};
+        if (nestedProjectId !== undefined && nestedProjectId !== data.id) {
+          throw Object.assign(new Error('specification.projectId 与当前项目冲突，请核对项目后只传外层 projectId。'), {
+            code: 'REVIEW_SPEC_FIELDS_INVALID', diagnosticField: 'projectId',
+          });
+        }
         if (nestedToolName !== undefined && nestedToolName !== name) {
           throw new Error('specification.toolName 与外层工具名冲突，请只在外层指定 toolName。');
         }

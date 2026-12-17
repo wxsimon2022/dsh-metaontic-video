@@ -33,7 +33,7 @@ export async function atomicJson(file: string, value: unknown) {
   finally { await rm(temporary, { force: true }).catch(() => {}); }
 }
 
-export interface ReviewAttempt { status: 'in_flight' | 'response_saved' | 'retry_authorized'; at: string; response?: any }
+export interface ReviewAttempt { status: 'in_flight' | 'rejected' | 'response_saved' | 'retry_authorized'; at: string; response?: any }
 export type ReviewJournal = Record<string, ReviewAttempt[]>;
 export class ReviewRequestUncertainError extends Error {
  constructor(readonly requestKey: string) {
@@ -50,7 +50,17 @@ export async function journaledReview(file: string, key: string, complete: () =>
   const attempt: ReviewAttempt = { status: 'in_flight', at: new Date().toISOString() };
   attempts.push(attempt); journal[key] = attempts;
   await atomicJson(file, journal);
-  const response = await complete();
+  let response;
+  try {
+    response = await complete();
+  } catch (error: any) {
+    // A definitive HTTP rejection has no pending review. Never retry within this call.
+    if (error?.requestPhase === 'submit' && [401, 403, 404].includes(error.status)) {
+      attempt.status = 'rejected';
+      await atomicJson(file, journal);
+    }
+    throw error;
+  }
   attempt.status = 'response_saved'; attempt.response = response;
   await atomicJson(file, journal);
   return response;

@@ -23,13 +23,13 @@ export function inspectStoryboardTable(script: string) {
   for (let i = 0; i < lines.length - 1; i++) {
     if (/^\s*(```|~~~)/.test(lines[i])) { fenced = !fenced; continue; }
     if (fenced || !lines[i].includes('|')) continue;
-    const header = cells(lines[i]), separator = cells(lines[i + 1]);
+    const header = cells(lines[i]).map(value => value.replace(/^\*\*(.+)\*\*$/, '$1').trim()), separator = cells(lines[i + 1]);
     if (separator.length !== header.length || !separator.every(value => /^:?-{3,}:?$/.test(value))) continue;
-    const titleAt = header.findIndex(value => /镜号|镜头|shot|^镜$|^段号$|^分段$|^生成段$/i.test(value));
+    const titleAt = header.findIndex(value => /镜号|镜头|shot|^镜$|^(?:生成)?(?:分段|段落|段)(?:编号|序号|号)?$/i.test(value));
     const visualAt = header.findIndex(value => /画面|visual|详情|描述|^分镜内容$/i.test(value));
     if (titleAt < 0 || visualAt < 0 || titleAt === visualAt) continue;
     const timeAt = header.findIndex(value => /时间|时长|time|duration/i.test(value));
-    if (/^(?:段号|分段|生成段)$/.test(header[titleAt]) && timeAt < 0) continue;
+    if (header[titleAt].includes("段") && timeAt < 0) continue;
     const framingAt = header.findIndex(isShotSizeColumn);
     const viewAt = header.findIndex(value => /视角|机位角度|view\s*angle|angle|perspective/i.test(value));
     const moveAt = header.findIndex(value => /运镜|camera|movement/i.test(value));

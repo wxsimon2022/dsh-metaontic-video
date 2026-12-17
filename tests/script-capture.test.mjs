@@ -57,3 +57,10 @@ test('短稿兼容加粗确认章节与 Markdown 围栏，空章节仍拒绝', (
   assert.equal(api.captureScriptBody('```md\n' + body + '\n无\n```'), body + '\n无');
   assert.equal(api.captureScriptBody('```md\n' + body + '\n```'), '');
 });
+
+test('短稿支持加粗分段编号表头和同行待确认内容，仍要求完整画面与计时',()=>{
+  const body='# 海边\n| **分段编号** | 时间 | 画面 |\n| --- | --- | --- |\n| 1 | 0–5秒 | 海浪 |\n**待确认事项：** 无';
+  assert.equal(api.captureScriptBody(body),body);
+  assert.equal(api.captureScriptBody(body.replace('海浪','')),'');
+  assert.equal(api.captureScriptBody(body.replace('0–5秒','')),'');
+});

@@ -67,7 +67,8 @@ export function captureScriptBody(text: any) {
   const body = kept.join('\n').trim();
   if (body.length >= 200) return body;
   // 短片稿可能不足 200 字。仅接收包含完整计时分镜和待确认章节的结构化稿件。
-  if (!/^ {0,3}(?:#{2,6}[ \t]+[^\n]*(?:待确认|确认事项)[^\n]*|\*\*(?:用户)?(?:待(?:用户)?确认(?:事项|问题)?|确认事项)[:：]?\*\*[:：]?)[ \t]*\n\s*\S/m.test(body)) return '';
+  const inlinePending = /^ {0,3}(?:#{2,6}[ \t]+|\*\*)?(?:用户)?(?:待(?:用户)?确认(?:事项|问题)?|确认事项)(?:\*\*)?[：:](?:\*\*)?[ \t]*[^\s*#|]/m;
+  if (!inlinePending.test(body) && !/^ {0,3}(?:#{2,6}[ \t]+[^\n]*(?:待确认|确认事项)[^\n]*|\*\*(?:用户)?(?:待(?:用户)?确认(?:事项|问题)?|确认事项)[:：]?\*\*[:：]?)[ \t]*\n\s*\S/m.test(body)) return '';
   const table = inspectStoryboardTable(body);
   return table.rows.length && !table.errors.length && table.rows.every(row => row.valid && row.duration > 0) ? body : '';
 }

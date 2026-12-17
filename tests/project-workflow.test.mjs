@@ -140,7 +140,8 @@ test('审核兼容重复的同名工具字段，仍拒绝冲突和未知字段',
     await assert.rejects(h.review(p.projectId,{specification:{...h.spec,...extra}}),/toolName|公开参数/);
   }
   assert.equal(h.asks,0);
-  const result=await h.review(p.projectId,{specification:{...h.spec,toolName:'video_generate'}});
+  await assert.rejects(h.review(p.projectId,{specification:{...h.spec,projectId:'other'}}),/projectId/);
+  const result=await h.review(p.projectId,{specification:{...h.spec,toolName:'video_generate',projectId:p.projectId}});
   assert.equal(result.status,'approved');
   await api.assertProjectApproved(h.config,{...h.exec,name:'video_generate'},{...h.spec,projectId:p.projectId});
   assert.equal(h.posts,0);
