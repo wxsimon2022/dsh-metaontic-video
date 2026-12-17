@@ -56,7 +56,11 @@ test('release validation prevents mismatched version and prerelease flags',()=>{
  assert.throws(()=>validateRelease(pkg('3.9.0',true)));
  assert.throws(()=>validateRelease(pkg('3.10.0-beta.0',true)));
 });
-test('version progression only advances the third digit until 99',()=>{
+test('版本号第三位满 100、第二位满 10 时立即进位',()=>{
+ assert.doesNotThrow(()=>validateVersionAdvance('4.6.99','4.6.98'));
+ assert.throws(()=>validateVersionAdvance('4.6.100','4.6.99'),/正式版/);
+ assert.throws(()=>validateVersionAdvance('4.10.0','4.9.99'),/正式版/);
+ assert.throws(()=>validateVersionAdvance('0.0.0','9.9.99'),/格式上限/);
  assert.doesNotThrow(()=>validateVersionAdvance('4.6.2','4.6.1'));
  assert.throws(()=>validateVersionAdvance('4.6.4','4.6.1'),/第三位/);
  assert.throws(()=>validateVersionAdvance('4.7.0','4.6.1'),/第三位/);
