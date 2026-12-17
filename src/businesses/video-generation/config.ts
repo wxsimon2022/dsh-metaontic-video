@@ -149,9 +149,6 @@ export const MAX_SEGMENT_SECONDS = 15;
  */
 export const MAX_TOTAL_SECONDS = MAX_VIDEO_SECONDS;
 
-/** 普通短片（video_project 直接制作）的时长上限；更长内容必须走专业 film_project 流程。 */
-export const MAX_ORDINARY_SECONDS = 60;
-
 /** 旧导出保留为默认值，实际清晰度由 resolveResolution 统一解析。 */
 export const FIXED_RESOLUTION = '720p';
 /** 把清晰度写法归一：480 / '480P' / ' 480p ' 都算 480p；认不出来返回空串，由调用方决定报错还是用默认值。 */

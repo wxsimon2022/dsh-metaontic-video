@@ -37,7 +37,7 @@ function scriptTable(rows) {
   return `# 测试片\n\n## 分镜表\n\n| 镜号 | 画面 | 时长 |\n| --- | --- | --- |\n${rows}`;
 }
 
-test('真实制作计划按模型单段上限拆段，普通短片限制为 60 秒', () => {
+test('真实制作计划按模型单段上限拆段', () => {
   const mini = api.buildProjectPlanning(baseConfig, { duration: 45, ratio: '16:9', resolution: '480p' });
   assert.deepEqual(mini.steps, [
     { kind: 'generate', seconds: 15 },
@@ -58,7 +58,6 @@ test('真实制作计划按模型单段上限拆段，普通短片限制为 60 �
   const single = api.buildProjectPlanning(baseConfig, { duration: 15, ratio: '横屏', resolution: '480P' });
   assert.deepEqual(single.steps, [{ kind: 'generate', seconds: 15 }]);
   assert.equal(single.ratio, '16:9');
-  assert.throws(() => api.assertOrdinaryDuration(61), /普通短片最长60秒/);
 });
 
 test('计划变更会清掉旧审核和分镜，规格相同则保留', () => {
@@ -138,9 +137,18 @@ test('重建普通项目 prepare 会清除旧作品类型标识，脚本工具�
   assert.equal(saved.storyboard,null);
 }));
 
-test('普通项目拒绝超过 60 秒的 prepare', () => withHome(async (dir) => {
+test('普通创作跨过60秒仍保留原项目，300秒按20段制作，301秒拒绝', () => withHome(async (dir) => {
   const { exec, tool } = projectFixture(dir);
-  await assert.rejects(() => tool.execute({ action: 'prepare', subjectType: 'scenery', duration: 61, ratio: '16:9', resolution: '480p' }, exec), {code:'INVALID_DURATION',diagnosticField:'duration',message:/普通短片最长60秒/});
+  const prepare = (duration, projectId) => tool.execute({ action:'prepare', projectId, subjectType:'scenery', duration, ratio:'16:9', resolution:'480p' }, exec);
+  const first = await prepare(61);
+  assert.equal(first.planning.steps.reduce((sum, step) => sum + step.seconds, 0), 61);
+  const full = await prepare(300, first.projectId);
+  assert.equal(full.projectId, first.projectId);
+  assert.equal(full.planning.steps.length, 20);
+  assert.ok(full.planning.steps.every(step => step.seconds === 15));
+  await assert.rejects(() => prepare(301, first.projectId), {code:'INVALID_DURATION', diagnosticField:'duration'});
+  const status = await tool.execute({action:'status', projectId:first.projectId}, exec);
+  assert.deepEqual(status.planning.steps, full.planning.steps);
 }));
 
 test('video_script 按实际接入模式提示缺失的密钥', async () => {

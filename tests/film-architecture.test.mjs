@@ -80,7 +80,7 @@ test('统一创作上下文按阶段依赖裁剪，并以确定性规则选择�
  assert.equal(api.resolveCreativeMode({direct:true}).mode,'DIRECT');
  assert.equal(api.resolveCreativeMode({intent:'revise_dialogue'}).mode,'REVISION');
  assert.equal(api.resolveCreativeMode({durationMs:15000,characters:1,scenes:1,locations:1}).mode,'QUICK');
- assert.equal(api.resolveCreativeMode({durationMs:90000,characters:2}).mode,'PROFESSIONAL');
+ assert.equal(api.resolveCreativeMode({durationMs:300000,characters:2}).mode,'STANDARD');
 });
 test('220 秒分镜任务保留结构化剧本和分段线索，避免重复正文挤占上下文',()=>{
  const project=ready();project.duration_ms=220000;

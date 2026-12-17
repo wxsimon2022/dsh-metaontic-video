@@ -25,7 +25,9 @@ test('an existing prompt registration reads current configuration on each reques
   assert.doesNotMatch(prompt,/需求阶段先调用video_project|用video_project\(action:prepare\)省略duration/);
   assert.match(prompt,/禁止省略已确认值导致工具重复提问/);
   assert.match(prompt,/需求完整时直接准备方案/);
-  assert.match(prompt,/新建15–60秒短片默认走video_project直接制作/);
+  assert.match(prompt,/普通创作（4–300秒）.*专业创作（15–300秒）.*未指定模式时用ask_user_question/);
+  assert.match(prompt,/普通创作走video_project直接制作/);
+  assert.doesNotMatch(prompt,/普通短片最长60秒|超过60秒、.*专业路径/);
   assert.match(prompt,/用户创意原文已写明时长、横竖屏或分辨率时，直接记录对应值/);
   assert.match(prompt,/这三项都不出现在提问中/);
   assert.doesNotMatch(prompt,/地址、时长等/);

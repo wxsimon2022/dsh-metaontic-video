@@ -15,7 +15,6 @@ export function resolveCreativeMode(input:CreativeModeInput):{mode:CreativeMode;
  if(input.direct)return {mode:'DIRECT',reasons:['用户已提供可直接执行的模型提示词或生成请求']};
  if(input.intent&&(/^(revise_|verify_issue$)/.test(input.intent)))return {mode:'REVISION',reasons:['当前意图是局部修改或问题修复']};
  const reasons:string[]=[];
- if((input.durationMs||0)>60_000)reasons.push('时长超过60秒');
  if((input.characters||0)>=4)reasons.push('人物不少于4位');
  if((input.scenes||0)>=4)reasons.push('场景不少于4个');
  if((input.locations||0)>=3)reasons.push('地点不少于3处');

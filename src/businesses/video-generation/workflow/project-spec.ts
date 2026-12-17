@@ -1,5 +1,5 @@
 /** 项目制作规格与真实生成计划：脚本、估价、审核和执行共用这一份快照。 */
-import { MAX_ORDINARY_SECONDS, normalizeResolution } from '../config.js';
+import { normalizeResolution } from '../config.js';
 import { resolveModel } from '../providers/connection.js';
 import { resolveTargetPlan } from './planning.js';
 
@@ -21,12 +21,6 @@ export function normalizeProjectRatio(value: any): '16:9' | '9:16' | '' {
   if (['16:9', '16：9', '横屏', '横版', 'landscape'].includes(text)) return '16:9';
   if (['9:16', '9：16', '竖屏', '竖版', 'portrait'].includes(text)) return '9:16';
   return '';
-}
-
-export function assertOrdinaryDuration(duration: number) {
-  if (duration > MAX_ORDINARY_SECONDS) {
-    throw Object.assign(new Error(`普通短片最长${MAX_ORDINARY_SECONDS}秒；更长的视频请使用专业 film_project 流程按章节/场次制作。`), {code:'INVALID_DURATION',diagnosticField:'duration'});
-  }
 }
 
 export function sameProductionPlan(left: any[] = [], right: any[] = []) {

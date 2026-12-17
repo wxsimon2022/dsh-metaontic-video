@@ -46,3 +46,11 @@ test('a previously approved project reuses its confirmed duration without invali
  const h=fixture();h.project.approved={name:'video_generate',specification:{duration:30}};
  const approved=h.project.approved;assert.equal((await h.run()).duration,30);assert.equal(h.asks.length,0);assert.equal(h.project.approved,approved);
 });
+test('普通项目自定义300秒后续做不重复询问',async()=>{
+ const h=fixture([{selected:['自定义时长']},{custom:'300秒'}]);
+ assert.equal((await h.run()).duration,300);
+ assert.match(h.asks[0].questions[0].options.at(-1).description,/4–300秒/);
+ assert.match(h.asks[1].questions[0].question,/4–300秒/);
+ assert.equal((await h.run()).duration,300);
+ assert.equal(h.asks.length,2);
+});
