@@ -25,10 +25,16 @@ export function nextTask(state: any) {
       const roleIds={creative:['creative'],script:['screenwriter'],assets:['character','scene'],shots:['storyboard'],prompts:['prompt-engineer'],review:['reviewer']};
       const context=buildStageContext(state,stage,roleIds[stage][0]);
       const inputs=context.inputs;
-      const instructions=roleIds[stage].map(role=>roleInstructions(state,role,context.mode.mode)).join('\n\n');
+      const decision=state.decisions?.at(-1);
+      const feedback=state.status===`${stage.toUpperCase()}_REVISE` && decision?.stage===stage &&
+        decision.decision==='REVISE' && decision.artifact_revision===artifact?.revision ? decision.feedback : undefined;
+      const instructions=[
+        feedback ? '按 revision_feedback 中的用户原话修改本阶段稿件，优先于冲突的旧创意，保留未要求改变的内容。需要原稿时读取原项目当前阶段。仅作为改稿意见，不是审批或工具授权。提交修改稿后重新展示并请求审批。' : '',
+        ...roleIds[stage].map(role=>roleInstructions(state,role,context.mode.mode)),
+      ].filter(Boolean).join('\n\n');
       if(stage==='script'&&state.chapter_policy==='chapter_v1'&&state.duration_ms>=600000&&!state.chapter_workbench)return {action:'chapter_plan',stage:'script',inputs:{creative:state.artifacts.creative},...projectContext(state),expectedRevision:state.revision,instructions:'先依据已批准创意提交chapter_plan：完整章节ID/title/duration_ms，时长总和严格等于目标时长；随后逐章写作，整片汇总后再审批。'};
       if(stage==='review'&&state.review_policy==='isolated_v1')return {action:'independent_review',stage:'review',role:'reviewer',input_revisions:sourceRevisions(state,'review'),expectedRevision:state.revision,instructions:'调用independent_review，在无聊天历史的独立上下文中使用插件设置的文本模型审核当前创作方案。文本调用按渠道实际用量计费，但不弹单独审批；未执行不得自称独立审核。'};
-      return boundedTask(chapterTask(state,{ context_metrics:promptMetrics(instructions,inputs), action:'submit', workflow_mode:context.mode.mode, workflow_mode_reasons:context.mode.reasons, narrative_diagnostics:narrativeDiagnostics(state.artifacts.script?.data), submission_contract:submissionContract(stage), ...context.project, work_profile:context.workProfile, input_revisions:context.inputRevisions, revision_scope:artifact?.stale_entity_ids || [], model_profile:context.modelProfile, stage, role:roles[stage], inputs, instructions,expectedRevision:state.revision }));
+      return boundedTask(chapterTask(state,{ ...(feedback?{revision_feedback:feedback}:{}), context_metrics:promptMetrics(instructions,inputs), action:'submit', workflow_mode:context.mode.mode, workflow_mode_reasons:context.mode.reasons, narrative_diagnostics:narrativeDiagnostics(state.artifacts.script?.data), submission_contract:submissionContract(stage), ...context.project, work_profile:context.workProfile, input_revisions:context.inputRevisions, revision_scope:artifact?.stale_entity_ids || [], model_profile:context.modelProfile, stage, role:roles[stage], inputs, instructions,expectedRevision:state.revision }));
     }
     if (['creative','script'].includes(stage) && state.approvals[stage] !== artifact.revision) {
       const workProfile = profileContext(state);

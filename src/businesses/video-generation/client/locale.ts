@@ -391,6 +391,8 @@ const zh = {
       ffmpegManual: '想自己装：macOS 用 Homebrew，Windows 用 winget，Linux 用系统包管理器；'
         + '装完确认命令行里能跑 ffmpeg -version 就行。',
       submitFeedback: '提交问题反馈',
+      githubStar: '点 Star',
+      githubStarHint: '前往 GitHub 为 MetaOnticVideo 点 Star（新窗口打开）',
       supportContact: '客服',
       communityContact: '交流',
       assetLibrary: '资产库',
@@ -935,6 +937,8 @@ const zh = {
       ffmpegManual: 'Installing by hand: Homebrew on macOS, winget on Windows, your distro package '
         + 'manager on Linux — you are set once `ffmpeg -version` works in a terminal.',
       submitFeedback: 'Report an issue',
+      githubStar: 'Star',
+      githubStarHint: 'Star MetaOnticVideo on GitHub (opens in a new window)',
       supportContact: 'Support',
       communityContact: 'Community',
       assetLibrary: 'Asset library',

@@ -307,7 +307,7 @@ export function scriptContent(data:any):string {
 }
 export function approvalPreview(stage:string,artifact:any):string {
  const title=stage==='creative'?'创意方案':'正式剧本';
- return `${title} · 修订 ${artifact.revision}\n\n完整方案应已在当前对话正文展示，请回看并按该版本作出决定。若当前对话没有展示完整方案，应先由助手补充展示，再进行审批。此卡片只确认版本，不重复渲染提案或剧本。`;
+ return `${title} · 修订 ${artifact.revision}\n\n完整方案应已在当前对话正文展示，请回看并按该版本作出决定。若当前对话没有展示完整方案，应先由助手补充展示，再进行审批。此卡片不重复渲染提案或剧本。可直接输入你的修改想法，修改后将重新审核。只有选择「批准本版」才会通过。`;
 }
 
 /** 正文材料独立于审批卡片，卡片只确认当前版本。 */

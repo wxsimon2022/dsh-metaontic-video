@@ -1,3 +1,4 @@
+import { appendFeedback } from './review-feedback.js';
 import { readProject, writeProject, projectCharacterGate, hasProjectImages } from './project.js';
 /** 文生视频提交前强制取得角色图选择；不依赖模型是否遵守提示词。 */
 import { createHash } from 'node:crypto';
@@ -7,7 +8,7 @@ import { dshHome } from '../media/references.js';
 import { isVolcengine } from '../providers/connection.js';
 import { timedStage } from '../../../shared/utils/timing.js';
 
-const waiting = new Map<string, Promise<string | null>>();
+const waiting = new Map<string, Promise<string | {feedback:string} | null>>();
 const localIds = new WeakMap<object, string>();
 let nextId = 0;
 const IMAGE = '先生成角色图（单独计费）';
@@ -52,7 +53,7 @@ export async function characterChoiceGate(ctx, config, exec, args) {
             return service.ask({
               agent: exec.agent, signal, ...(exec.callId ? { wait: { callId: exec.callId } } : {}),
               questions: [{ id: 'metaontic_character_reference', header: '角色参考图',
-                question: isVolcengine(config) ? '是否先准备角色参考图？当前火山直连不提供代生成图片通道，可使用你提供的角色图，或直接文生视频。' : '是否先生成角色参考图？图片调用单独计费，生成后先看图确认，再用于视频和后续续拍。',
+                question: (project?.characterFeedback ? '已记录的角色要求：'+project.characterFeedback+'\n请另选制作路线。' : '') + (isVolcengine(config) ? '是否先准备角色参考图？当前火山直连不提供代生成图片通道，可使用你提供的角色图，或直接文生视频。' : '是否先生成角色参考图？图片调用单独计费，生成后先看图确认，再用于视频和后续续拍。'),
                 multiSelect: false, options: [{ label: TEXT, description: '不生成角色图，按纯文生方案制作视频。' }, { label: first, description: isVolcengine(config) ? '提供角色图并确认后再生成视频。' : '先生成并审核角色图，图片费用与视频分开。' }] }],
             });
           })]);
@@ -63,7 +64,16 @@ export async function characterChoiceGate(ctx, config, exec, args) {
       });
       if (signal.aborted) return null;
       const answer = result?.answers?.find(item => item.id === 'metaontic_character_reference');
-      const selected = answer?.custom ? answer.custom.trim() : answer?.selected?.length === 1 ? answer.selected[0] : '';
+      const feedback=typeof answer?.custom==='string' ? answer.custom.trim() : '';
+      if (feedback) {
+        if (project) {
+          project.characterFeedback=appendFeedback(project.characterFeedback,feedback);
+          project.approved=null;
+          await writeProject(project);
+        }
+        return {feedback:project?.characterFeedback || feedback};
+      }
+      const selected = !answer?.custom && answer?.selected?.length === 1 ? answer.selected[0] : '';
       const choice = selected === first ? 'generate_first' : selected === TEXT ? 'text_only' : null;
       if (!choice) return null;
       if (project) { project.choice = choice; project.approved = null; await writeProject(project); }
@@ -79,6 +89,7 @@ export async function characterChoiceGate(ctx, config, exec, args) {
     if (!pending) { pending = choose(); waiting.set(key, pending); }
     let choice;
     try { choice = await pending; } finally { if (waiting.get(key) === pending) waiting.delete(key); }
+    if (choice && typeof choice==='object') return deny(`用户的角色要求：${choice.feedback}。尚未选择制作路线，请保留原话并单独确认角色图路线，不自动生成或计费。`);
     if (choice === 'text_only') return null;
     if (choice === 'generate_first') return deny(isVolcengine(config)
       ? '用户选择先使用角色图，已停止纯文生视频提交。请先取得并审核用户提供的角色图，再传referenceImages/characterReferenceImages；不要重复询问或直接生成视频。'

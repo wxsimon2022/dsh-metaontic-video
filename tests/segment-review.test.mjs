@@ -64,3 +64,27 @@ test('关闭分段审核后保留原进度，可重开同一段',()=>fixture(asy
  h.during=null;
  assert.equal((await h.review.review({resume:h.dir},h.exec)).status,'approved');
 }));
+
+test('纯文本链接可审核，自填意见暂停并随原分段恢复，不串任务或会话',()=>fixture(async h=>{
+ const text='请把背景调亮';
+ const show=review=>review.observe(h.exec.agent.session,{type:'assistant/message',data:{message:{content:`[观看](<${h.file}>)`}}});
+ h.ctx.get=()=>({ask:async()=>({answers:[{id:'segment_result_review',selected:['效果可以，继续下一段'],custom:text}]})});
+ show(h.review);
+ const result=await h.review.review({resume:h.dir},h.exec);
+ assert.equal(result.status,'paused');
+ assert.equal(result.revisionFeedback,text);
+ await assert.rejects(api.assertSegmentReviewed(h.exec,{resume:h.dir}),/结果审核/);
+ const fresh=api.createSegmentReview(h.ctx);
+ const resume=exec=>fresh.review({resume:h.dir},exec);
+ assert.equal((await resume(h.exec)).revisionFeedback,text);
+ assert.equal((await resume({agent:{session:{id:'other'}}})).revisionFeedback,undefined);
+ h.ctx.get=()=>({ask:async()=>({answers:[{id:'segment_result_review',custom:'保持机位不变'}]})});
+ show(fresh);
+ const second=await resume(h.exec);
+ assert.match(second.revisionFeedback,/请把背景调亮[\s\S]*保持机位不变/);
+ await assert.rejects(api.assertSegmentReviewed(h.exec,{resume:h.dir}),/结果审核/);
+ h.saved.steps[0].taskId='replacement';
+ await h.save();
+ const other=api.createSegmentReview(h.ctx);
+ assert.equal((await other.review({resume:h.dir},h.exec)).revisionFeedback,undefined);
+}));

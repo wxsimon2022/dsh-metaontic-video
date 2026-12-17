@@ -98,6 +98,9 @@ export function scriptTool(config: any) {
         const commercial=isCommercialRequest({idea:args.idea,productInfo:args.productInfo,creative_profile:creativeProfile});
         const result = await writeScript(live, {
           idea: args.idea,
+          revisionFeedback: project.reviewFeedback?.text,
+          characterFeedback: project.characterFeedback,
+          clarifications: project.clarifications?.filter(item=>item.answer),
           productInfo: args.productInfo,
           lockedDialogue,
           style_profile: args.styleProfile,

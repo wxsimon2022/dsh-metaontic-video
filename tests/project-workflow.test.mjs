@@ -22,6 +22,9 @@ async function fixture(run) {
     get(name){return name==='userQuestions'?{ask:async request=>{
       asks++; await answers.during?.();
       const id=request.questions[0].id, choice=id==='script_review'?answers.review:answers.character;
+      answers.lastQuestion=request.questions[0];
+      if(id==='metaontic_character_reference' && answers.characterText)return {answers:[{id,custom:answers.characterText,selected:[choice]}]};
+      if(id==='script_review' && answers.custom)return {answers:[{id,custom:answers.custom,selected:['脚本通过']}]};
       if(id.startsWith('script_pending_'))return answers.clarification?{answers:request.questions.map(q=>({id:q.id,custom:answers.clarification}))}:{answers:[]};
       return choice?{answers:[{id,selected:[choice]}]}:{answers:[]};
     }}:undefined;},
@@ -484,4 +487,58 @@ test('查询接受生成结果的 pendingTaskId，拒绝空值与冲突编号，
  assert.equal(result.taskId,'task-2');
  assert.equal(result.status,'succeeded');
  assert.equal(h.posts,0);
+}));
+
+test('脚本审核自定义文字传回原项目，不因同时选中通过而放行',()=>fixture(async h=>{
+  const p=await h.prepare();
+  h.answers.custom='只拍湖面，去掉所有人物';
+  const result=await h.review(p.projectId);
+  assert.equal(result.status,'draft');
+  assert.equal(result.revisionFeedback,h.answers.custom);
+  const status=await h.project.execute({action:'status',projectId:p.projectId},h.exec);
+  assert.equal(status.revisionFeedback,h.answers.custom);
+  h.answers.custom='镜头固定';
+  const second=await h.review(p.projectId);
+  assert.match(second.revisionFeedback,/只拍湖面，去掉所有人物[\s\S]*镜头固定/);
+  assert.equal((await h.review(p.projectId)).revisionFeedback,second.revisionFeedback);
+  assert.equal(h.posts,0);
+}));
+
+test('自填角色要求留在原项目，不接受同时勾选的路线，也不串项目',()=>fixture(async h=>{
+  h.answers.characterText='灰色外套，背蓝色书包';
+  const p=await h.prepare('person');
+  assert.equal(p.status,'pending');
+  assert.equal(p.characterFeedback,h.answers.characterText);
+  const text=h.answers.characterText;
+  h.answers.characterText=null;
+  const resumed=await h.project.execute({action:'prepare',projectId:p.projectId},h.exec);
+  assert.ok(h.answers.lastQuestion.question.includes(text));
+  assert.equal(resumed.choice,'text_only');
+  assert.equal(resumed.characterFeedback,text);
+  assert.equal((await h.prepare('person')).characterFeedback,undefined);
+  assert.equal(h.posts,0);
+}));
+
+test('删除待确认问题不会标记已落实，需核对原话后单独通过新版',()=>fixture(async h=>{
+  const p=await h.prepare();
+  const status=()=>h.project.execute({action:'status',projectId:p.projectId},h.exec);
+  const script='# 湖面\n\n## 分镜表\n\n| 镜号 | 时间 | 画面 |\n| --- | --- | --- |\n| 1 | 0–5秒 | 清晨的湖面 |\n\n## 待确认事项\n';
+  await writeFile(h.script,script+'1. 要加入什么动物？');
+  h.answers.clarification='必须有白鹭';
+  assert.equal((await h.review(p.projectId)).status,'blocked');
+  await writeFile(h.script,script+'无');
+  assert.equal((await h.review(p.projectId)).status,'draft');
+  assert.match(h.answers.lastQuestion.question,/要加入什么动物？ → 必须有白鹭/);
+  assert.equal((await status()).clarifications[0].status,'ANSWERED');
+  h.answers.custom='白鹭要在结尾飞过';
+  await h.review(p.projectId);
+  h.answers.custom=null;
+  h.answers.review='已核对并落实，脚本通过';
+  await writeFile(h.script,script.replace('清晨的湖面','清晨的湖面，结尾白鹭飞过')+'无');
+  assert.equal((await h.review(p.projectId)).status,'approved');
+  assert.match(h.answers.lastQuestion.question,/白鹭要在结尾飞过/);
+  const saved=await status();
+  assert.equal(saved.clarifications[0].status,'APPLIED');
+  assert.equal(saved.revisionFeedback,undefined);
+  assert.equal(h.posts,0);
 }));

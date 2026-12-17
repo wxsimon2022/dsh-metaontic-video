@@ -1,7 +1,8 @@
+import { appendFeedback } from './review-feedback.js';
 /** 分段结果审核在视频工具返回、正文展示之后单独执行，不能阻塞生成工具输出。 */
 import path from 'node:path';
 import { readFile, writeFile, rename, rm, stat } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readPauseFile, resumeDirOf } from './resume.js';
 import { sessionOwner, lockProject, readProject, writeProject } from './project.js';
 import { appendRequestLog } from '../../../shared/utils/logging.js';
@@ -13,6 +14,17 @@ async function segmentSnapshot(dir) {
   if (!done || !last?.taskId) throw new Error('这份进度没有可审核的已完成分段，请先查询原任务。');
   return { saved, key: `${done}:${last.taskId}`, done, last,
     file: path.join(dir, `${String(last.index).padStart(2, '0')}-${last.kind}.mp4`) };
+}
+// 修改意见按会话隔离，不覆盖放行凭据，也不修改已提交的制作参数。
+const feedbackFile = (dir, owner, key) => path.join(dir, `segment-feedback-${createHash('sha256').update(owner+':'+key).digest('hex')}.json`);
+async function loadFeedback(dir, owner, key) {
+  try {
+    const saved = JSON.parse(await readFile(feedbackFile(dir,owner,key),'utf8'));
+    return saved.owner===owner && saved.key===key && typeof saved.text==='string' ? saved.text : undefined;
+  } catch (error) {
+    if (error?.code==='ENOENT') return undefined;
+    throw error;
+  }
 }
 const reviewFile = dir => path.join(dir, 'segment-review.json');
 async function accepted(dir, key, exec) {
@@ -43,8 +55,10 @@ export async function readSegmentProgress(project:any,exec:any) {
     const {saved,done,last}=snap;
     if(saved.options?.projectId!==project.id||saved.pendingTask||saved.deliveryPending||done>=saved.plan.length)return null;
     const localPath=await stat(snap.file).then(info=>info.isFile()?snap.file:undefined,()=>undefined);
-    return {projectId:project.id,tool:saved.toolName==='video_extend'?'video_extend':'video_generate',
-      phase:await accepted(dir,snap.key,exec)?'segment_approved':'segment_review',
+    const approved=await accepted(dir,snap.key,exec);
+    const feedback=approved ? undefined : await loadFeedback(dir,sessionOwner(exec),snap.key);
+    return {projectId:project.id,...(feedback?{revisionFeedback:feedback}:{}),tool:saved.toolName==='video_extend'?'video_extend':'video_generate',
+      phase:approved?'segment_approved':'segment_review',
       resume:dir,completed:done,remaining:saved.plan.slice(done).reduce((sum,step)=>sum+step.seconds,0),
       media:[{kind:'video',localPath,url:last.videoUrl,taskId:last.taskId,label:`第 ${done} 段`}]};
   } catch { return null; }
@@ -67,7 +81,7 @@ export function createSegmentReview(ctx, { waitMs = 540_000 } = {}) {
   function observe(session, event) {
     if (!session || event?.type !== 'assistant/message') return;
     const content = event.data?.message?.content;
-    const text = (Array.isArray(content) ? content : []).filter(x => x.type === 'text').map(x => x.text || '').join('\n');
+    const text = typeof content === 'string' ? content : (Array.isArray(content) ? content : []).filter(x => x.type === 'text').map(x => x.text || '').join('\n');
     let links = shown.get(session);
     if (!links) { links = new Set(); shown.set(session, links); }
     for (const match of text.matchAll(/\[[^\]]*\]\(\s*(?:<([^>]+)>|([^\s)]+))\s*\)/g)) {
@@ -82,10 +96,11 @@ export function createSegmentReview(ctx, { waitMs = 540_000 } = {}) {
       const snap = await segmentSnapshot(dir);
       const owner = sessionOwner(exec);
       if (await accepted(dir, snap.key, exec)) return { status: 'approved', done: snap.done, resumeDir: dir, reused: true };
+      const previous=await loadFeedback(dir,owner,snap.key);
       const links = shown.get(exec?.agent?.session);
       let localReady = false;
       try { localReady = (await stat(snap.file)).isFile(); } catch { /* use upstream link */ }
-      if (!(localReady && links?.has(snap.file)) && !links?.has(snap.last.videoUrl)) return { status: 'blocked', resumeDir: dir, reason: '请先在用户可见正文用可点击链接展示刚完成的分段，再调用review_segment；文件登记、工具看视频或纯文字路径不算展示。', videoPath: localReady ? snap.file : undefined, videoUrl: snap.last.videoUrl };
+      if (!(localReady && links?.has(snap.file)) && !links?.has(snap.last.videoUrl)) return { status: 'blocked', resumeDir: dir, reason: '请先在用户可见正文用可点击链接展示刚完成的分段，再调用review_segment；文件登记、工具看视频或纯文字路径不算展示。', ...(previous?{revisionFeedback:previous}:{}), videoPath: localReady ? snap.file : undefined, videoUrl: snap.last.videoUrl };
       const service = exec.agent?.ctx?.get?.('userQuestions') || ctx.get?.('userQuestions');
       if (typeof service?.ask !== 'function') return { status: 'pending', resumeDir: dir, reason: '结果确认弹窗不可用，未授权下一段，请恢复交互能力后重试审核。' };
       const id = 'segment_result_review';
@@ -98,7 +113,7 @@ export function createSegmentReview(ctx, { waitMs = 540_000 } = {}) {
       });
       let result;
       try {
-        result = await Promise.race([deadline,service.ask({ agent: exec.agent, signal, ...(exec.callId ? { wait: { callId: exec.callId } } : {}), questions: [{ id, header: '分段结果确认', question: `请先看第${snap.done}段视频，效果是否可以？通过后才能进入下一段的费用确认。`, multiSelect: false, options: [{ label: '效果可以，继续下一段', description: '认可这段效果，随后单独确认下一段费用。' }, { label: '先暂停，暂不继续', description: '保留现有视频，不提交新任务；不满意可说明修改要求。' }] }] })]);
+        result = await Promise.race([deadline,service.ask({ agent: exec.agent, signal, ...(exec.callId ? { wait: { callId: exec.callId } } : {}), questions: [{ id, header: '分段结果确认', question: `请先看第${snap.done}段视频，效果是否可以？通过后才能进入下一段的费用确认。${previous ? '\n上次意见：'+previous+'\n当前仍为原片段，选择继续表示接受原片段。' : ''}`, multiSelect: false, options: [{ label: '效果可以，继续下一段', description: '认可这段效果，随后单独确认下一段费用。' }, { label: '先暂停，暂不继续', description: '保留现有视频，不提交新任务；不满意可说明修改要求。' }] }] })]);
       } catch (error: unknown) {
         if (typeof error !== 'object' || error === null || !('code' in error) || error.code !== 'ASK_ABORTED') throw error;
         return { status: 'paused', resumeDir: dir, reason: '已取消本段确认，已保留完成片段；可重新打开确认。' };
@@ -106,7 +121,20 @@ export function createSegmentReview(ctx, { waitMs = 540_000 } = {}) {
       if (expired) return { status:'paused', resumeDir:dir, reason:'分段确认等待超时，已保留完成片段。用户回来后可重新打开本段确认；不重复生成。' };
       const answer = result?.answers?.find(a => a.id === id);
       const approved = !exec.signal?.aborted && !answer?.custom && answer?.selected?.length === 1 && answer.selected[0] === '效果可以，继续下一段';
-      if (!approved) return { status: 'paused', resumeDir: dir, reason: '未通过本段结果审核，不提交下一段，不自动重做已完成视频。' };
+      const feedback=!exec.signal?.aborted && typeof answer?.custom==='string' ? answer.custom.trim() : '';
+      if (feedback) {
+        if ((await segmentSnapshot(dir)).key!==snap.key) throw Error('分段进度已改变，请重新核对当前片段。');
+        const file=feedbackFile(dir,owner,snap.key);
+        const text=appendFeedback(previous,feedback);
+        const tmp=`${file}.${randomUUID()}.tmp`;
+        try {
+          await writeFile(tmp,JSON.stringify({owner,key:snap.key,text}),{mode:0o600,flag:'wx'});
+          await rename(tmp,file);
+        } finally { await rm(tmp,{force:true}).catch(()=>{}); }
+        return {status:'paused',resumeDir:dir,done:snap.done,revisionFeedback:text,
+          reason:'已保存本段修改意见。请按原话讨论修订方案，保留原视频，不自动重做或继续；修订后须重新审核并确认费用。'};
+      }
+      if (!approved) return { status: 'paused', resumeDir: dir, ...(previous?{revisionFeedback:previous}:{}), reason: '未通过本段结果审核，不提交下一段，不自动重做已完成视频。' };
       if ((await segmentSnapshot(dir)).key !== snap.key) throw new Error('等待审核期间分段进度已改变，请展示最新一段并重新确认。');
       const temp = `${reviewFile(dir)}.${randomUUID()}.tmp`;
       try { await writeFile(temp, JSON.stringify({ version: 1, owner, key: snap.key, approved: true, reviewedAt: new Date().toISOString() }), { mode: 0o600, flag: 'wx' }); await rename(temp, reviewFile(dir)); }

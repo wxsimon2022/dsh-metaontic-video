@@ -42,7 +42,9 @@ export function deriveCreativeInteraction(state:any,nextTask:any) {
 /** 仅压缩工具返回，完整材料仍原样持久化；下一阶段输入不截断。 */
 export function projectResponse(state:any,nextTask:any,mode:string='full',extra:any={}) {
  const interaction=deriveCreativeInteraction(state,nextTask);
- const continuation = nextTask?.action==='submit' && nextTask?.stage==='script'
+ const continuation = nextTask?.revision_feedback
+  ? {project_id:state.project_id,expected_revision:state.revision,action:'REVISE_AND_RESUBMIT',instructions:'按 nextTask.revision_feedback 修改当前阶段并提交新版。原稿未通过，不重复询问已明确的意见，不推进下一阶段。'}
+  : nextTask?.action==='submit' && nextTask?.stage==='script'
   ? {project_id:state.project_id,expected_revision:state.revision,action:'WRITE_AND_SUBMIT_SCRIPT',instructions:'创意已批准，完整输入见nextTask。完成剧本后先用本project_id和expected_revision提交script；提交成功后先在独立聊天正文完整展示返回的approval_material.markdown，再单独调用film_project approve(stage:"script")；只给摘要或说已保存不算展示。不要重复创意审批，不新建项目，不以准备开始结束本轮。中断恢复时沿用此状态。'}
   : nextTask?.action==='approve'
   ? {project_id:state.project_id,expected_revision:state.revision,action:'REQUEST_NATIVE_APPROVAL',instructions:nextTask.stage==='creative'?'先在用户可见正文完整展示approval_material.markdown中的本版创意方案，必须原样保留文字与标点；工具已完成排版，不另写或润色一版，不先展示自行整理稿。已展示同版则不重复。随后单独调用film_project approve，由原生卡片确认本版，不重复展示创意正文，也不要先用ask_user_question重复询问是否批准。':'先在用户可见正文完整展示approval_material.markdown中的当前已保存剧本，再单独调用film_project approve发起唯一人工审批；未展示全文不得请求批准，不要先用ask_user_question重复询问是否批准。'}

@@ -32,8 +32,8 @@ export function createFilmPresentationGuard() {
   function observe(session: object, event: any) {
     if (event?.type !== 'assistant/message') return;
     const content = event.data?.message?.content;
-    if (!Array.isArray(content)) return;
-    const text = readable(content.filter(block => block.type === 'text' && typeof block.text === 'string').map(block => block.text).join('\n'));
+    if (typeof content !== 'string' && !Array.isArray(content)) return;
+    const text = readable(typeof content === 'string' ? content : content.filter(block => block.type === 'text' && typeof block.text === 'string').map(block => block.text).join('\n'));
     for (const entry of sessions.get(session)?.values() || []) {
       if (entry.shown) continue;
       if (entry.text && text.includes(entry.text)) { entry.shown = true; continue; }

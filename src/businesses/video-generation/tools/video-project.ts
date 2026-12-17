@@ -1,3 +1,4 @@
+import { appendFeedback } from '../workflow/review-feedback.js';
 import { createHash } from 'node:crypto';
 import { approvalChunks, readable, scriptContent } from '../../film-production/approvals/approval.presenter.js';
 import { resolveModel } from '../providers/connection.js';
@@ -9,6 +10,7 @@ import { resolveSegmentPrompts } from '../workflow/planning.js';
 import path from 'node:path';
 import { createProject, readProject, writeProject, lockProject, productionFingerprint, matchesProductionApproval, approvedPlanReference, normalizeProductionSpec, currentProductionApproval, scriptDigest, hasProjectImages } from '../workflow/project.js';
 import { characterChoiceGate } from '../workflow/character-choice.js';
+import { readSegmentProgress } from '../workflow/segment-review.js';
 import { resumeDirOf } from '../workflow/resume.js';
 import { approvalPolicy } from '../workflow/approval.js';
 import { pendingScriptQuestions, syncScriptQuestions, recordQuestionAnswers } from '../workflow/script-questions.js';
@@ -119,7 +121,11 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         const { current, sourceCurrent } = await currentProductionApproval(config, data, source);
         const staleReason = !sourceCurrent && '专业源项目、模型或编译方案已改变或无法读取，请重新编译并审核。';
         const planning = await resolveProjectPlanning(data);
-        return { projectId: data.id, subjectType: data.subjectType, choice: data.choice, duration: data.duration, planning: planningSummary(planning), status: current ? 'approved' : 'draft',...(staleReason?{approval_stale:true,reason:staleReason}:{}) };
+        const segment=await readSegmentProgress(data,exec);
+        return { ...(segment?.revisionFeedback?{segmentFeedback:{done:segment.completed,text:segment.revisionFeedback,resume:segment.resume}}:{}),
+          ...(data.characterFeedback?{characterFeedback:data.characterFeedback}:{}),
+          ...(data.clarifications?.length?{clarifications:data.clarifications}:{}),
+          projectId: data.id, subjectType: data.subjectType, choice: data.choice, duration: data.duration, planning: planningSummary(planning), status: current ? 'approved' : 'draft',...(!current && data.reviewFeedback ? {revisionFeedback:data.reviewFeedback.text}:{}),...(staleReason?{approval_stale:true,reason:staleReason}:{}) };
       }
       if (args.action === 'storyboard') {
         // 分镜示意图改由插件按脚本分镜表本地渲染：秒级、确定性，不再让模型手写绘图程序或 SVG。
@@ -230,7 +236,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
           await writeProject(data);
           const gate = await characterChoiceGate(ctx, config, { ...exec, name: 'video_generate' }, { projectId: data.id, preparation: true, resetCharacterChoice: args.resetCharacterChoice });
           const saved = await readProject(data.id, exec);
-          return { projectId: data.id, duration: data.duration, ratio: planning.ratio, resolution: planning.resolution, planning: planningSummary(saved.planning), choice: saved.choice, status: saved.choice ? 'prepared' : 'pending', nextAction: gate?.reason || (data.filmSource?compiledNextAction:'调用video_script(projectId, idea)编写固定分段脚本，再storyboard展示分镜并review。') };
+          return { projectId: data.id, duration: data.duration, ratio: planning.ratio, resolution: planning.resolution, planning: planningSummary(saved.planning), choice: saved.choice, ...(saved.characterFeedback?{characterFeedback:saved.characterFeedback}:{}), status: saved.choice ? 'prepared' : 'pending', nextAction: gate?.reason || (data.filmSource?compiledNextAction:'调用video_script(projectId, idea)编写固定分段脚本，再storyboard展示分镜并review。') };
         }
         const planning = await resolveProjectPlanning(data);
         if (planning && !data.planning) data.planning = planning;
@@ -345,15 +351,32 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         const service = ctx.get?.('userQuestions') || exec.agent?.ctx?.get?.('userQuestions');
         if (!service?.ask || approvalPolicy(ctx, exec) === 'never') return { projectId: data.id, status: 'pending',  reason: '无法取得脚本审核答复，未生成。' };
         data.approved = null; await writeProject(data);
-        const result = await service.ask({ agent: exec.agent, signal: exec.signal, ...(exec.callId ? { wait: { callId: exec.callId } } : {}), questions: [{ id: 'script_review', header: '脚本审核', question: '请审核刚展示的本版脚本、分镜、角色图及费用预估。是否通过？通过后仍会单独确认视频调用费用。', multiSelect: false, options: [{ label: '脚本通过', description: '使用本版材料，下一步确认视频制作费用。' }, { label: '需要修改', description: '先修改并重新展示审核，不生成。' }] }] }).catch((error: unknown) => {
+        const answers=(data.clarifications||[]).filter(item=>item.status==='ANSWERED');
+        const checklist=[
+          ...answers.map(item=>`${item.question} → ${item.answer}`),
+          ...(data.reviewFeedback ? [data.reviewFeedback.text] : []),
+          ...(data.characterFeedback ? [data.characterFeedback] : []),
+        ];
+        const approveLabel=checklist.length?'已核对并落实，脚本通过':'脚本通过';
+        const result = await service.ask({ agent: exec.agent, signal: exec.signal, ...(exec.callId ? { wait: { callId: exec.callId } } : {}), questions: [{ id: 'script_review', header: '脚本审核', question: '请审核刚展示的本版脚本、分镜、角色图及费用预估。是否通过？通过后仍会单独确认视频调用费用。' + (checklist.length?'\n请核对以下要求是否已落实，未落实请选「需要修改」或输入意见：\n'+checklist.join('\n'):''), multiSelect: false, options: [{ label: approveLabel, description: '使用本版材料，下一步确认视频制作费用。' }, { label: '需要修改', description: '先修改并重新展示审核，不生成。' }] }] }).catch((error: unknown) => {
           if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ASK_ABORTED') return null;
           throw error;
         });
         if (result === null || exec.signal?.aborted) return { projectId: data.id, status: 'draft', reason: '脚本审核已取消，可使用当前稿件重新发起审核。' };
         const answer = result?.answers?.find(a => a.id === 'script_review');
-        if (answer?.custom || answer?.selected?.length !== 1 || answer.selected[0] !== '脚本通过') return { projectId: data.id, status: 'draft',  reason: '未取得审核通过，未生成。' };
+        const feedback=typeof answer?.custom==='string' ? answer.custom.trim() : '';
+        if (feedback) {
+          data.reviewFeedback={scriptHash,text:appendFeedback(data.reviewFeedback?.text,feedback)};
+          await writeProject(data);
+          return {projectId:data.id,status:'draft',revisionFeedback:data.reviewFeedback.text,reason:data.filmSource
+            ? '未批准。请按用户意见在原专业项目修订并重新编译、审核。'
+            : '未批准。请按用户原话修改本项目脚本，重新展示脚本与分镜并审核。不要重复询问已明确的意见。'};
+        }
+        if (answer?.custom || answer?.selected?.length !== 1 || answer.selected[0] !== approveLabel) return { projectId: data.id, status: 'draft',  reason: '未取得审核通过，未生成。' };
         if (!data.storyboard || await scriptDigest(data.storyboard.path).catch(()=>'')!==data.storyboard.imageHash || await scriptDigest(scriptPath) !== scriptHash || productionFingerprint(config, name, spec) !== fingerprint) throw new Error('等待审核期间材料或配置改变，请重新展示审核。');
         if(data.filmSource)assertCompiledProduction(data,await readCompiledSource(data.filmSource.path),spec,resolveModel(config));
+        for (const item of answers) { item.status='APPLIED'; item.appliedScriptHash=scriptHash; }
+        delete data.reviewFeedback;
         data.approved = { scriptPath, scriptHash, fingerprint, specification: spec, name, resumeDir: resumeDirOf(spec.resume), reviewedAt: new Date().toISOString() };
         await writeProject(data);
         return { projectId: data.id, status: 'approved', ...approvedResult(data.approved), nextAction };

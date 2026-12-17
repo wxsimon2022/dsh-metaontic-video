@@ -32,10 +32,11 @@ export function syncScriptQuestions(project:any,questions:string[],scriptHash:st
  }
  const current=new Set(questions.map(questionId));
  for(const item of records) {
-  if(current.has(item.id)&&item.status==='APPLIED')item.status='ANSWERED';
-  if(item.status==='ANSWERED'&&!current.has(item.id)&&item.answeredScriptHash!==scriptHash){item.status='APPLIED';item.appliedScriptHash=scriptHash;}
+  if(item.status==='APPLIED' && (current.has(item.id)||item.appliedScriptHash!==scriptHash)) item.status='ANSWERED';
  }
- return records.filter(item=>item.status!=='APPLIED');
+ // 移除问题只表示新版可送审，必须由用户核对后才算落实。
+ return records.filter(item=>item.status==='PENDING'||(item.status==='ANSWERED' &&
+   (current.has(item.id)||item.answeredScriptHash===scriptHash)));
 }
 export function recordQuestionAnswers(records:any[],asked:any[],result:any,scriptHash:string,aborted:boolean) {
  if(aborted)return;

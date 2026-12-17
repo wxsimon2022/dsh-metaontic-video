@@ -154,7 +154,7 @@ test('真实工具创建、审批、改类型及重读保存一致，旧批准�
   await assert.rejects(()=>tool.execute({action:'approve',projectId:id,stage:'creative',expectedRevision:0},exec),/INVALID_APPROVAL_REVISION/);
   assert.match(approvalText,/创意方案 · 修订 1/);
   assert.match(approvalText,/完整方案应已在当前对话正文展示/);
-  assert.match(approvalText,/此卡片只确认版本，不重复渲染提案/);
+  assert.match(approvalText,/可直接输入你的修改想法/);
   assert.doesNotMatch(approvalText,/核心表达：细节发现/);
   assert.doesNotMatch(approvalText,/15 秒/);
   assert.ok(!approvalText.includes(JSON.stringify(data)));
@@ -167,6 +167,22 @@ test('真实工具创建、审批、改类型及重读保存一致，旧批准�
   assert.equal(read.approvals.creative,undefined);assert.equal(read.nextTask.work_profile.profile.id,'COMEDY');
   await assert.rejects(()=>tool.execute({action:'approve',projectId:id,stage:'creative',expectedRevision:s.revision},exec),/INVALID_APPROVAL/);
   assert.equal(questions,1);
+  const projectId=another.project_id;
+  const feedback='保留水波，结尾改为白鹭飞过，不要旁白。';
+  const draft=await tool.execute({action:'submit',projectId,stage:'creative',expectedRevision:another.revision,artifact:data},exec);
+  observe(exec.agent.session,{type:'assistant/message',data:{message:{content:draft.approval_material.markdown}}});
+  runtime.ctx.get=()=>({ask:async()=>({answers:[{id:'film_approval',custom:feedback,selected:['批准本版']}]})});
+  const revisionResult=await tool.execute({action:'approve',projectId,stage:'creative',expectedRevision:draft.revision},exec);
+  assert.equal(revisionResult.status,'CREATIVE_REVISE');
+  assert.equal(revisionResult.approvals.creative,undefined);
+  assert.equal(revisionResult.nextTask.revision_feedback,feedback);
+  assert.equal(revisionResult.continuation.action,'REVISE_AND_RESUBMIT');
+  assert.equal((await tool.execute({action:'next',projectId},exec)).revision_feedback,feedback);
+  const updated=await tool.execute({action:'submit',projectId,stage:'creative',expectedRevision:revisionResult.revision,artifact:{...data,logline:feedback}},exec);
+  assert.equal(updated.nextTask.action,'approve');
+  assert.equal(updated.nextTask.revision_feedback,undefined);
+  assert.equal(updated.approvals.creative,undefined);
+
   const dimensionSpec={genre:'comedy',format:'skit',purpose:'entertainment',style_profile:'minidv'};
   s=await tool.execute({action:'configure_profile',projectId:id,expectedRevision:s.revision,projectSpec:JSON.stringify(dimensionSpec)},exec);
   const combined=await tool.execute({action:'read',projectId:id},exec);

@@ -183,6 +183,12 @@ test('video_script 按项目 9:16 计划生成并通过分镜契约', () => with
   const config = { ...baseConfig, textModel: 'mock-text' };
   const { exec, tool } = projectFixture(dir, config);
   const prepared = await tool.execute({ action: 'prepare', subjectType: 'scenery', duration: 10, ratio: '9:16', resolution: '480p' }, exec);
+  const project = await api.readProject(prepared.projectId,exec);
+  const feedback = '夜色里的街道只拍路灯，不要行人。';
+  project.reviewFeedback = {scriptHash:'previous',text:feedback};
+  project.characterFeedback='路人穿红色外套';
+  project.clarifications=[{status:'ANSWERED',question:'什么时间？',answer:'凌晨两点'}];
+  await api.writeProject(project);
   const oldFetch = globalThis.fetch;
   let request;
   try {
@@ -199,6 +205,10 @@ test('video_script 按项目 9:16 计划生成并通过分镜契约', () => with
     await assert.rejects(readFile(result.scriptPath), {code:'ENOENT'});
     const boardTool = api.projectTool(config, {}, {visibleText:()=>result.script}, {}, {});
     const board = await boardTool.execute(result.storyboardArguments, exec);
+    assert.ok(request.messages.some(message=>message.content.includes(feedback)));
+    assert.equal((await api.readProject(prepared.projectId,exec)).reviewFeedback.text,feedback);
+    assert.match(request.messages[1].content,/路人穿红色外套/);
+    assert.match(request.messages[1].content,/什么时间？ → 凌晨两点/);
     assert.equal(board.shots,1);
     assert.equal(board.scriptPath,result.scriptPath);
     assert.equal((await readFile(board.scriptPath,'utf8')).trim(),result.script);

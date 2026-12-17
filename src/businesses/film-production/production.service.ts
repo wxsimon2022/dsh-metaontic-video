@@ -329,8 +329,11 @@ export const filmDirectorBusiness: BusinessModule = {
               throw error;
             });
             const decision=answer?.answers?.find(a=>a.id==='film_approval');
-            if (exec.signal?.aborted || decision?.custom || decision?.selected?.length!==1 || !['批准本版','需要修改','拒绝当前方案'].includes(decision.selected[0])) return {status:'needs_input',projectId:id,reason:'未取得批准；保留已展示的当前材料，不重贴正文，不默认同意，等待用户决定'};
-            state=recordApprovalDecision(state,args.stage,{'批准本版':'APPROVED','需要修改':'REVISE','拒绝当前方案':'REJECTED'}[decision.selected[0]],args.expectedRevision);
+            const feedback=typeof decision?.custom==='string' ? decision.custom.trim() : '';
+            const choice=decision?.selected?.length===1 ? decision.selected[0] : undefined;
+            if (exec.signal?.aborted || (!feedback && (decision?.custom || !['批准本版','需要修改','拒绝当前方案'].includes(choice)))) return {status:'needs_input',projectId:id,reason:'未取得批准；保留已展示的当前材料，不重贴正文，不默认同意，等待用户决定'};
+            const outcome=choice==='拒绝当前方案' ? 'REJECTED' : feedback || choice==='需要修改' ? 'REVISE' : 'APPROVED';
+            state=recordApprovalDecision(state,args.stage,outcome,args.expectedRevision,feedback);
           }
           if (!['create','submit','approve','compile','revise','schedule','task_result','verify_issue','configure_profile','chapter_plan','chapter_submit','independent_review'].includes(args.action)) throw Error('INVALID_ACTION');
           if(args.action!=='create' && originalState===JSON.stringify(state))return respond(state,taskFor(),args.responseMode||'compact');

@@ -1,4 +1,4 @@
-import { CUSTOMER_SERVICE_URL, PLUGIN_PACKAGE, RELAY } from '../../shared/constants/plugin.js';
+import { CUSTOMER_SERVICE_URL, GITHUB, PLUGIN_PACKAGE, RELAY } from '../../shared/constants/plugin.js';
 import communityQr from '../../assets/support/wecom-community.jpg';
 import sponsorLogo from '../../assets/sponsors/metaontic-ai.png';
 
@@ -33,6 +33,14 @@ export function createSupportAction({ React, t, PAGE_CSS }: any) {
         ...SPONSOR_LINKS.map((sponsor) => h('a', { key: sponsor.id, className: 'mov-sponsor-logo', href: sponsor.href,
           target: '_blank', rel: 'noopener noreferrer', 'data-tooltip': sponsor.tooltip, 'aria-label': sponsor.ariaLabel,
         }, h('img', { src: sponsor.logo, alt: '', 'aria-hidden': true })))),
+      h('a', { className: 'mov-btn mov-support-action', 'data-action': 'github-star', href: GITHUB.web,
+        target: '_blank', rel: 'noopener noreferrer', referrerPolicy: 'no-referrer',
+        title: t('githubStarHint'), 'aria-label': t('githubStarHint'),
+        style: { alignSelf: 'center', whiteSpace: 'nowrap', textDecoration: 'none' },
+      }, h('svg', { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+        strokeWidth: 1.8, strokeLinejoin: 'round', 'aria-hidden': true },
+        h('path', { d: 'M12 2.5 15 9l7 1-5 4.9 1.2 7L12 18.5l-6.2 3.4L7 14.9 2 10l7-1Z' })),
+      t('githubStar')),
       open ? h('dialog', { ref: dialog, className: 'mov-support-dialog', 'aria-labelledby': 'mov-support-title',
         onCancel: () => setOpen(false), onClose: () => setOpen(false),
         onClick: (event: any) => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) setOpen(false); } },
