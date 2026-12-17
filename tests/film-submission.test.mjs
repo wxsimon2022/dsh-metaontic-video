@@ -139,3 +139,20 @@ test('项目编号兼容复制空格和大写，缺少项目要求时准确提�
  assert.throws(()=>parseFilmCommand({action:'read',content:JSON.stringify({project_id:id})}),/INVALID_PROJECT_ID/);
  assert.throws(()=>parseFilmCommand({action:'submit',projectId:id,stage:'shots'}),/EXPECTED_REVISION_REQUIRED/);
 });
+
+test('分镜引用与时长错误一次返回，修正后通过且不改写输入',()=>{
+ const project=state();
+ project.artifacts.script.data.scenes=[{scene_id:'SC1',chapter_id:'CH1'}];
+ project.artifacts.assets={data:{characters:[],scenes:[{scene_id:'SC1',location_id:'L',scene_state_id:'SS'}],
+  locations:[{location_id:'L'}],scene_states:[{scene_id:'SC1',scene_state_id:'SS',location_id:'L'}],props:[{prop_id:'cup'}]}};
+ const shot={shot_id:'S1',scene_id:'SC1',scene_state_id:'SS',start_ms:0,end_ms:14000,
+  narrative_purpose:'铺垫',character_ids:[],prop_ids:['cup','cup','missing'],costume_ids:[],dialogue_refs:[]};
+ const before=structuredClone(shot);
+ const result=checkSubmission(project,'shots',{shots:[shot]});
+ assert.equal(result.valid,false);
+ assert.equal(result.issues[0].path,'shots[0].prop_ids');
+ assert.match(result.issues[0].message,/S1.*重复引用 cup.*未登记 missing/);
+ assert.match(result.issues[1].message,/DURATION_MISMATCH.*S1.*还差 1000ms/);
+ assert.deepEqual(shot,before);
+ assert.equal(checkSubmission(project,'shots',{shots:[{...shot,prop_ids:['cup'],end_ms:15000}]}).valid,true);
+});

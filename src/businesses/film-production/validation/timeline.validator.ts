@@ -17,5 +17,5 @@ export function validateTimeline(shots: any[], duration: number, start = 0) {
     end = shot.end_ms;
     previous = shot.shot_id;
   }
-  if (end !== start + duration) throw Error(`DURATION_MISMATCH:时间线结束于 ${end}ms，目标结束点为 ${start + duration}ms。`);
+  if (end !== start + duration) throw Error(`DURATION_MISMATCH:时间线结束于 ${end}ms，目标结束点为 ${start + duration}ms。${previous ? `末镜 ${previous}，全片${end < start + duration ? "还差" : "超出"} ${Math.abs(start + duration - end)}ms。请按剧情调整镜头区间，同步相邻切点和 duration_ms。` : "请补齐镜头。"}`);
 }

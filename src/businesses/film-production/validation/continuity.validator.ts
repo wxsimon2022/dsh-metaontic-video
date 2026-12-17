@@ -21,8 +21,21 @@ function registry(items: any, key: string) {
   }
   return rows;
 }
-function refs(ids: any, map: Map<any,any>, kind: string) {
-  if(!Array.isArray(ids)||new Set(ids).size!==ids.length||ids.some(id=>!map.has(id))) throw Error(`INVALID_REFERENCE:${kind}`);
+function refs(ids: any, map: Map<any,any>, kind: string, item:any) {
+  if (!Array.isArray(ids)) throw Error(`INVALID_REFERENCE:${kind}`);
+  const seen = new Set();
+  const problems:string[] = [];
+  for (const id of ids) {
+    if (seen.has(id)) problems.push(`重复引用 ${String(id)}`);
+    else if (!map.has(id)) problems.push(`未登记 ${String(id)}`);
+    seen.add(id);
+    if (problems.length === 8) break;
+  }
+  if (problems.length) {
+    const field = kind === 'dialogue' ? 'dialogue_refs' : kind + '_ids';
+    const context = item.shot_id ? `镜头 ${item.shot_id} 的 ` : '';
+    throw Object.assign(Error(`INVALID_REFERENCE:${kind}:${context}${field} 存在${problems.join('、')}。请核对已批准的编号，保留实际需要的引用。`), {shotId:item.shot_id, field});
+  }
 }
 export function validateReferences(stage: string, value: any, state: any) {
   const expected=sourceRevisions(state,stage);
@@ -45,7 +58,7 @@ export function validateReferences(stage: string, value: any, state: any) {
   const props=assets.props===undefined?null:registry(assets.props,'prop_id');
   const costumes=registry(assets.characters.flatMap(c=>c.costumes || []),'costume_id');
   const check=(item:any)=>{
-    if(item.character_ids!==undefined) refs(item.character_ids,characters,'character');
+    if(item.character_ids!==undefined) refs(item.character_ids,characters,'character',item);
     if(item.location_id!==undefined && (!locations||!locations.has(item.location_id))) throw Error('INVALID_REFERENCE:location');
     if(item.scene_state_id!==undefined) {
       const current=states?.get(item.scene_state_id);
@@ -54,8 +67,8 @@ export function validateReferences(stage: string, value: any, state: any) {
         throw Error(`INVALID_REFERENCE:scene_state:资产的场次 ${item.scene_id||'未指定'} 引用状态 ${item.scene_state_id}，登记地点为 ${current?.location_id||'未登记'}，本项地点为 ${item.location_id||'未填写'}。请在 scene_states 登记该状态，并使地点与引用处一致。`);
       }
     }
-    if(item.prop_ids!==undefined) refs(item.prop_ids,props || new Map(),'prop');
-    if(item.costume_ids!==undefined) refs(item.costume_ids,costumes,'costume');
+    if(item.prop_ids!==undefined) refs(item.prop_ids,props || new Map(),'prop',item);
+    if(item.costume_ids!==undefined) refs(item.costume_ids,costumes,'costume',item);
   };
   if(stage==='assets') {
     for(const scene of assets.scenes) {
@@ -103,7 +116,7 @@ export function validateReferences(stage: string, value: any, state: any) {
         for(const id of shot.costume_ids || []) if(!shot.character_ids.includes(costumes.get(id)?.character_id)) throw Error(`COSTUME_CHARACTER_MISMATCH:镜头 ${shot.shot_id} 的服装 ${id} 未匹配出镜人物。核对已登记服装的归属；仅旁白的角色无需登记为出镜人物。`);
       }
       if(item.dialogue_refs!==undefined) {
-        refs(item.dialogue_refs,dialogue,'dialogue');
+        refs(item.dialogue_refs,dialogue,'dialogue',item);
         for(const id of item.dialogue_refs) {
           const line=dialogue.get(id);
           const narration = Array.isArray(shot.sound_design?.cues) && shot.sound_design.cues.some(cue => cue?.track === 'narration' && cue.dialogue_id === id);
