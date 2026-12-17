@@ -1,8 +1,8 @@
+import { WorkspaceChoice, resolveWorkspace } from './workspace-choice.js';
 import { hasCanvas, loadCanvas, saveCanvas } from '../../canvas/canvas-store.js';
 import { WORKBENCH_THEME, WORKSPACE_DESIGN, workbenchIcon } from './workbench-theme.js';
 const EMPTY_SESSIONS = { ids: [], byId: {} };
 const EMPTY_CURRENT_SESSION = {};
-const EMPTY_WORKSPACES = { items: [] };
 const NO_SUBSCRIPTION = () => () => {};
 const NO_SNAPSHOT = () => undefined;
 import { createProjectLibrary, PROJECT_LIBRARY_CSS } from './project-library.js';
@@ -298,10 +298,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       sessions?.list ? listener => sessions.list.subscribe(listener) : NO_SUBSCRIPTION,
       () => sessions?.list?.getSnapshot() || EMPTY_SESSIONS, () => EMPTY_SESSIONS,
     );
-    const workspaceSnapshot = React.useSyncExternalStore(
-      workspaces?.list ? listener => workspaces.list.subscribe(listener) : NO_SUBSCRIPTION,
-      () => workspaces?.list?.getSnapshot?.() || EMPTY_WORKSPACES, () => EMPTY_WORKSPACES,
-    );
+    const [workspaceRequest, requestWorkspace] = React.useState(0);
     const currentSessionSnapshot = React.useSyncExternalStore(
       currentSession?.subscribe ? listener => currentSession.subscribe(listener) : NO_SUBSCRIPTION,
       () => currentSession?.getSnapshot?.() || EMPTY_CURRENT_SESSION, () => EMPTY_CURRENT_SESSION,
@@ -401,9 +398,12 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       return match ? [match] : [];
     }).sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0)) : recent;
     const startNativeConversation = (prompt:string) => {
-      const workspaceId = currentSessionId
-        ? workspaceSnapshot?.items?.find(item => item.sessionIds?.includes(currentSessionId))?.workspaceId
-        : undefined;
+      const workspaceId = resolveWorkspace(workspaces?.list?.getSnapshot?.()?.items || [], currentSessionId);
+      if (workspaceId === null) {
+        if (workspaces?.list) requestWorkspace(value => value + 1);
+        else throw new Error('workspace_unavailable');
+        return;
+      }
       if (typeof startWorkbenchSession !== 'function') throw new Error('workspace_unavailable');
       startWorkbenchSession(workspaceId, prompt);
     };
@@ -558,6 +558,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
     if (CanvasPage && view === 'legacy-canvas') return h(CanvasPage, { workspace:'', back:() => setView('projects') });
 
     return h('section', { className:'mov-panel mov-wb-theme', 'data-metaontic-sidebar-workbench':'', 'data-rail':rail, 'data-layout':active ? 'project' : 'workspace' }, [
+      workspaces?.list ? h(WorkspaceChoice, {key:'workspace-'+workspaceRequest, React, h, t, list:workspaces.list, modal:true}) : null,
       h('style', { key:'style' }, WORKBENCH_THEME + WORKSPACE_DESIGN + css + commerceCss + PROJECT_LIBRARY_CSS),
       h('header', { key:'header', className:'mov-panel-toolbar' }, [
         h('div', { key:'path', className:'mov-panel-path' }, [

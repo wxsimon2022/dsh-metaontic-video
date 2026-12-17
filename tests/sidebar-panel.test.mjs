@@ -8,9 +8,10 @@ const TOKENS = { text: 'text', muted: 'muted', border: 'border', cardFill: 'card
 const GUIDE_URL = 'https://ai.mybfs.cn';
 
 /** 面板与字典都在 TS 里，按仓库既有做法在隔离上下文里跑纯函数，再用桩 h 收集渲染树。 */
-function harness({ locale = 'zh', props = {}, logo = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/></svg>' } = {}) {
+function harness({ choice = null, locale = 'zh', props = {}, logo = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/></svg>' } = {}) {
   const context = vm.createContext({ AbortController });
-  vm.runInContext(sourceOf('businesses/video-generation/client/workbench-theme', 'businesses/video-generation/client/workbench-sessions', 'businesses/video-generation/client/project-library', 'businesses/video-generation/client/commerce-workbench', 'businesses/video-generation/client/panel', 'businesses/video-generation/client/locale'), context);
+  vm.runInContext(sourceOf('businesses/video-generation/client/workbench-theme', 'businesses/video-generation/client/workbench-sessions', 'businesses/video-generation/client/project-library', 'businesses/video-generation/client/commerce-workbench', 'businesses/video-generation/client/workspace-choice', 'businesses/video-generation/client/panel', 'businesses/video-generation/client/locale'), context);
+  context.window = { localStorage: { getItem: () => choice } };
   const dictionaries = context.createDictionaries();
   const t = (key, args = {}) => String(dictionaries[locale][key] ?? key)
     .replace(/\{(\w+)\}/g, (_, name) => args[name] ?? `{${name}}`);
@@ -165,7 +166,7 @@ test('工作台集合会清理已确认的普通模式会话，缺投影的旧�
 
 test('项目预览只订阅选中会话，取消或打开失败释放宿主引用', async () => {
   const context = vm.createContext({ AbortController });
-  vm.runInContext(sourceOf('businesses/video-generation/client/workbench-theme', 'businesses/video-generation/client/workbench-sessions', 'businesses/video-generation/client/project-library', 'businesses/video-generation/client/commerce-workbench', 'businesses/video-generation/client/panel'), context);
+  vm.runInContext(sourceOf('businesses/video-generation/client/workbench-theme', 'businesses/video-generation/client/workbench-sessions', 'businesses/video-generation/client/project-library', 'businesses/video-generation/client/commerce-workbench', 'businesses/video-generation/client/workspace-choice', 'businesses/video-generation/client/panel'), context);
   const chat = {}, sent = [];
   const input = { state:{ getSnapshot:() => ({ draft:'', phase:'idle' }), subscribe:() => () => {} }, submit:() => sent.push('sent') };
   const binding = { ctx:{ get(name) { return name === 'conversation' ? { input:{ for(scope) { assert.equal(scope, binding.ctx); return input; } } } : undefined; } } };
@@ -342,7 +343,7 @@ test('视频创作面板不再内嵌流程画布，也没有第三方画布安�
 
 test('未配置密钥时主入口引导设置，不启动付费创作', () => {
   const context = vm.createContext({ AbortController });
-  vm.runInContext(sourceOf('businesses/video-generation/client/workbench-theme', 'businesses/video-generation/client/workbench-sessions', 'businesses/video-generation/client/project-library', 'businesses/video-generation/client/commerce-workbench', 'businesses/video-generation/client/panel'), context);
+  vm.runInContext(sourceOf('businesses/video-generation/client/workbench-theme', 'businesses/video-generation/client/workbench-sessions', 'businesses/video-generation/client/project-library', 'businesses/video-generation/client/commerce-workbench', 'businesses/video-generation/client/workspace-choice', 'businesses/video-generation/client/panel'), context);
   let opened = 0;
   let started = 0;
   const panel = context.createSidebarPanel({
@@ -363,7 +364,7 @@ test('未配置密钥时主入口引导设置，不启动付费创作', () => {
 
 test('最近项目按本地日期分组，未知日期放在更早', () => {
   const context = vm.createContext({});
-  vm.runInContext(sourceOf('businesses/video-generation/client/panel'), context);
+  vm.runInContext(sourceOf('businesses/video-generation/client/workspace-choice', 'businesses/video-generation/client/panel'), context);
   const now = new Date(2026, 11, 2, 10).getTime();
   const rows = [
     { id: 'today', updatedAt: new Date(2026, 11, 2, 1).getTime() },
@@ -461,7 +462,7 @@ test('feedback optimization uses the saved comment and an in-flight click never 
 
 test('最近项目按会话归组，历史完整、同名不同会话独立、旧会话不合并', () => {
   const context = vm.createContext({});
-  vm.runInContext(sourceOf('businesses/video-generation/client/panel'),context);
+  vm.runInContext(sourceOf('businesses/video-generation/client/workspace-choice', 'businesses/video-generation/client/panel'),context);
   const rows = [
     { id:'production:old', sessionId:'a', title:'同名', updatedAt:1 },
     { id:'production:b', sessionId:'b', title:'同名', updatedAt:2 },
@@ -474,4 +475,18 @@ test('最近项目按会话归组，历史完整、同名不同会话独立、�
   assert.deepEqual(Array.from(grouped.values(), group=>group[0].id),['film:new','production:b','legacy1','legacy2']);
   assert.deepEqual(Array.from(grouped.get('a'),row=>row.id),['film:new','production:old']);
   assert.deepEqual(rows,original);
+});
+
+test('新创作使用本机选择，跟随当前对话或阻止误用失效的工作区', () => {
+  const items = [{workspaceId:'here', sessionIds:['active']}, {workspaceId:'fixed', sessionIds:[]}];
+  for (const [choice, expected] of [[null,['here']],['',['here']],['fixed',['fixed']],['removed',[]]]) {
+    const starts = [];
+    const {tree} = harness({choice, props:{
+      currentSession:{getSnapshot:()=>({key:'active'})},
+      workspaces:{list:{getSnapshot:()=>({items})}},
+      startWorkbenchSession:id=>starts.push(id),
+    }});
+    find(tree, node => node.props.className === 'mov-panel-composer').props.onSubmit({preventDefault(){}});
+    assert.deepEqual(starts,expected);
+  }
 });

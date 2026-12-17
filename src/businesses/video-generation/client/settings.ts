@@ -1,3 +1,4 @@
+import { WorkspaceChoice } from './workspace-choice.js';
 import { createConnectionCheckController } from './connection-check.js';
 import { createSettingsActions } from './settings-actions.js';
 import { VOLCENGINE_MODE_AVAILABLE } from '../connection-defaults.js';
@@ -14,9 +15,10 @@ export function createSettingsPage(deps: any) {
     FIELD_BY_KEY, SECTIONS, PLUGIN_PACKAGE, UPDATE_SPEC, UPDATE_ATTEMPTS,
     isNewerVersion, updateBell, PAGE_CSS, NotificationBanner,
   } = deps;
-function makePage({ form, t, manager }) {
+function makePage({ form, t, manager, getWorkspaces }) {
       return function ConfigPage(props) {
         const snapshot = useSnapshot(form);
+        const workspaces = getWorkspaces?.();
         const vipHintId = React.useId();
         const value = snapshot.value || {};
         const [draft, setDraft] = React.useState({});
@@ -315,6 +317,7 @@ function makePage({ form, t, manager }) {
           h('div', { key: 'interface', className: 'mov-section mov-interface', 'data-group': 'interface' }, [
             h('div', { key: 'title', className: 'mov-section-title' }, t('sectionInterface')),
             renderGrid(SECTIONS.find(section => section.key === 'sectionInterface')),
+            workspaces?.list ? h(WorkspaceChoice, {key:'workspace', React, h, t, list:workspaces.list}) : null,
           ]),
         ];
 

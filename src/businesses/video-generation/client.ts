@@ -135,7 +135,7 @@ export function createVideoClient(require) {
           }
           return { manager: null, tried };
         };
-        const Page = makePage({ form, t, manager: pluginManager });
+        const Page = makePage({ form, t, manager: pluginManager, getWorkspaces: () => ctx.get?.('workspaces') });
         // 第三方 bundle 的配置页注册到 plugins.bundle.config，以 npm 包名为 key；
         // 打开「已安装插件」里的 metaontic-video 详情页时显示在描述与组件行之间。
         settings.register({ id: 'video', namespace: PLUGIN_PACKAGE, locale: NS, Page });
