@@ -47,10 +47,18 @@ async function generateSeedreamImageCore(liveConfig, body, signal, existingTaskI
     }
     return completed;
   } catch (error) {
-    throw Object.assign(new Error(`${error?.message || error}（图片 task_id=${taskId}）。${error?.terminal ? '任务已失败，未重试。' : '已停止等待，不重复提交；可用 video_prepare_image 的 taskId 查询此图片任务。'}`), { taskId, terminal: Boolean(error?.terminal), code: error?.code || 'image_task_error' });
+    throw Object.assign(new Error(`${error?.message || error}（图片 task_id=${taskId}）。${error?.terminal ? '任务已失败，未重试。' : '已停止等待，不重复提交；可用 video_prepare_image 的 taskId 查询此图片任务。'}`), { taskId, status: error?.status, requestPhase: error?.requestPhase, terminal: Boolean(error?.terminal), code: error?.code || 'image_task_error' });
   }
 }
 
 export async function generateSeedreamImage(...args: Parameters<typeof generateSeedreamImageCore>) {
-  return timedStage(args[3] ? 'image_task_query' : args[1]?.image ? 'image_conversion' : 'character_image_generation', () => generateSeedreamImageCore(...args));
+  try {
+    return await timedStage(args[3] ? 'image_task_query' : args[1]?.image ? 'image_conversion' : 'character_image_generation', () => generateSeedreamImageCore(...args));
+  } catch (error) {
+    if (error?.code === 'provider_auth') {
+      const key = ref(args[0], 'imageUseVideoKey', true) === false ? '图片模型独立 API密钥' : '与视频共用的 API密钥';
+      error.message += ` 本次图片请求使用${key}。`;
+    }
+    throw error;
+  }
 }

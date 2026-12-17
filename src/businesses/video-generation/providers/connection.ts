@@ -120,7 +120,7 @@ export function textConfig(config) {
   const snapshot = snapshotConfig(config);
   if (!isMetaontic(snapshot) || ref(snapshot, 'imageUseVideoKey', true) !== false) return snapshot;
   const key = String(ref(snapshot, 'textApiKey', '')).trim();
-  if (!key) throw new Error('已关闭模型共用 API密钥，请单独填写文本模型 API密钥。');
+  if (!key) throw Object.assign(new Error('已关闭模型共用 API密钥，请单独填写文本模型 API密钥。'), { code: 'CONFIG_MISSING', missingField: 'textApiKey' });
   return Object.freeze({ ...snapshot, metaonticApiKey: key });
 }
 
@@ -129,6 +129,6 @@ export function imageConfig(config) {
   const snapshot = snapshotConfig(config);
   if (!isMetaontic(snapshot) || ref(snapshot, 'imageUseVideoKey', true) !== false) return snapshot;
   const key = String(ref(snapshot, 'imageApiKey', '')).trim();
-  if (!key) throw new Error('已关闭图片与视频共用 API密钥，请单独填写图片模型 API密钥。');
+  if (!key) throw Object.assign(new Error('已关闭图片与视频共用 API密钥，请单独填写图片模型 API密钥。'), { code: 'CONFIG_MISSING', missingField: 'imageApiKey' });
   return Object.freeze({ ...snapshot, [isMetaontic(snapshot) ? 'metaonticApiKey' : 'apiKey']: key });
 }

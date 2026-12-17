@@ -95,7 +95,7 @@ export const FFMPEG_INSTALLS = {
     label: 'macOS（还没装 Homebrew）',
     command: '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"',
   },
-  windows: { label: 'Windows（winget）', command: 'winget install --id Gyan.FFmpeg -e' },
+  windows: { label: 'Windows（winget）', command: 'winget install --id Gyan.FFmpeg -e --source winget' },
   windowsChoco: { label: 'Windows（Chocolatey）', command: 'choco install ffmpeg' },
   linux: { label: 'Linux（Debian / Ubuntu）', command: 'sudo apt update && sudo apt install -y ffmpeg' },
   linuxDnf: { label: 'Linux（Fedora / RHEL / CentOS）', command: 'sudo dnf install -y ffmpeg' },

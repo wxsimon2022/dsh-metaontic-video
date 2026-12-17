@@ -188,3 +188,11 @@ test('明确拒绝的审核请求不会误判为结果未知，失败当次不�
  assert.equal(calls,3);
  assert.equal(await api.journaledReview(file,key,async()=> 'ok'),'ok');
 });
+
+test('历史项目顶层标识和修订号别名可用于终审，但不能覆盖冲突参数',()=>{
+ const cmd={action:'independent_review',project_id:'12345678-1234-1234-1234-123456789abc',expected_revision:12};
+ assert.equal(api.parseFilmCommand(cmd).projectId,cmd.project_id);
+ assert.equal(api.parseFilmCommand(cmd).expectedRevision,12);
+ assert.throws(()=>api.parseFilmCommand({...cmd,projectId:'another'}),/INVALID_PROJECT_ID/);
+ assert.throws(()=>api.parseFilmCommand({...cmd,expectedRevision:11}),/REVISION_CONFLICT/);
+});

@@ -48,9 +48,18 @@ export function captureScriptBody(text: any) {
   // 保留正文中的片名，避免从后面的「## 分镜表」开始截断短稿。
   if (start < 0) {
     const first = lines.findIndex(line => line.trim());
-    if (first >= 0 && /^(?:\*\*[^*]+\*\*|(?:片名|标题)\s*[:：]\s*\S.*)$/.test(lines[first].trim())) {
-      const table = inspectStoryboardTable(lines.slice(first + 1).join('\n'));
-      if (table.rows.some(row => row.valid)) start = first;
+    let title = first >= 0 && /^\*\*[^*]+\*\*$/.test(lines[first].trim()) ? first : -1;
+    for (let i = first; i >= 0 && i < lines.length; i++) {
+      const line = lines[i].trim();
+      if (/^#|[|]/.test(line)) break;
+      if (/^(?:《[^《》]+》|(?:片名|标题|title)\s*[:：]\s*\S.*)$/i.test(line)) {
+        title = i;
+        break;
+      }
+    }
+    if (title >= 0) {
+      const table = inspectStoryboardTable(lines.slice(title + 1).join('\n'));
+      if (table.rows.some(row => row.valid)) start = title;
     }
   }
   if (start < 0) {

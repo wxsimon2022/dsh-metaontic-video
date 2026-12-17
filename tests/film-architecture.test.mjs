@@ -647,3 +647,38 @@ test('独立审核兼容按维度组织的评价和单条证据，拒绝冲突�
  keyed.ending_payoff.status='NOT_EVALUATED';
  await assert.rejects(api.runIndependentReview({},s,{complete}),/STORY_QUALITY_NOT_EVALUATED.*ending_payoff/);
 });
+
+test('超长单章按完整场次拆分，保留各自镜头提示词，分项和全片复审均可复用',async()=>{
+ const s=ready(), script=s.artifacts.script.data;
+ script.chapters[0].scene_ids=['s1','s2'];
+ script.scenes=[scene('1'),{...scene('2'),chapter_id:'1'}];
+ s.artifacts.shots.data.shots=script.scenes.map(({scene_id})=>({scene_id,shot_id:'shot'+scene_id}));
+ s.artifacts.prompts.data.prompts=s.artifacts.shots.data.shots.map(({shot_id})=>({shot_id,prompt:'甲'.repeat(42000)}));
+ const before=structuredClone(s), seen=[],cache={};
+ const result=await api.runIndependentReview({},s,{cache,onCheckpoint:async(k,v)=>{cache[k]=v;},complete:async(_cfg,_brief,opts)=>{
+  assert.ok(opts.taskMessages.reduce((n,m)=>n+m.content.length,0)<=80000);
+  const input=JSON.parse(opts.taskMessages[1].content);
+  if(input.review_scope==='CROSS_CHAPTER_STRUCTURE'){
+   assert.equal(input.chapter_reviews.length,2);
+   return {script:JSON.stringify({status:'PASS',checks:['causal_progression','character_arc','continuity','setup_payoff','requirements'].map(id=>({id,status:'PASS',evidence:seen.map(scene_id=>({scene_id,reason:'动作与衔接一致'}))}))}),model:'mock'};
+  }
+  const [id]=input.scene_scope;
+  seen.push(id);
+  assert.deepEqual(input.inputs.script.data.scenes.map(row=>row.scene_id),[id]);
+  assert.deepEqual(input.inputs.prompts.data.prompts,[{shot_id:'shot'+id,prompt:'甲'.repeat(42000)}]);
+  assert.match(opts.taskMessages[0].content,/FINAL_REVIEW/);
+  const r=report(s);r.review_stage='final-review';
+  for(const c of r.story_assessment.criteria)c.evidence[0].scene_id=id;
+  return {script:JSON.stringify(r),model:'mock'};
+ }});
+ assert.deepEqual(seen,['s1','s2']);assert.equal(result.global_review.status,'PASS');
+ assert.deepEqual(s,before);
+ await api.runIndependentReview({},s,{cache,complete:async()=>assert.fail('重复请求')});
+});
+
+test('后续场次无法拆分时预检全部批次，前面的场次也不触发付费调用',async()=>{
+ const s=ready();s.artifacts.script.data.scenes.push({...scene('2'),chapter_id:'1',detail:'文'.repeat(90000)});
+ let calls=0;
+ await assert.rejects(api.runIndependentReview({},s,{complete:async()=>{calls++;}}),/REVIEW_CONTEXT_BUDGET_EXCEEDED.*s2/);
+ assert.equal(calls,0);
+});

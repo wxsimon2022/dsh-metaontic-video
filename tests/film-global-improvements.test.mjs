@@ -48,6 +48,8 @@ test('independent plan has separate generation and billing, default stays contin
 test('cost comparison counts no previous video for independent shots',async()=>{
  const tool=api.estimateTool({connectionMode:'metaontic',model});
  const result=await tool.execute(spec,{});
+ for(const ratio of ['横屏','16：9','landscape'])assert.equal((await tool.execute({...spec,ratio},{})).ratio,'16:9');
+ assert.equal((await tool.execute({...spec,ratio:'竖版'},{})).ratio,'9:16');
  assert.deepEqual(result.plugin.segments.map(s=>s.inputSeconds),[0,0]);
  assert.deepEqual(result.official.segments.map(s=>s.inputSeconds),[0,0]);
 });

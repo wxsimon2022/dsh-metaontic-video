@@ -176,7 +176,7 @@ export function setupTool(config) {
       }
 
       // 用户已经同意：真的执行安装命令，跑完再验证一次
-      let output = '';
+      let installLog = '';
       let installExitCode:number|null=null;
       try {
         const shellCommand = target === 'package-manager' && bootstrap
@@ -198,11 +198,12 @@ export function setupTool(config) {
           timeoutMs: 18 * 60 * 1000,
         });
         installExitCode=Number.isInteger(result.code)?result.code:null;
-        output = tail(String(result.stdout || '') + String(result.stderr || ''), 800);
+        installLog = String(result.stdout || '') + '\n' + String(result.stderr || '');
       } catch (error) {
-        output = tail(error?.message || String(error), 800);
+        installLog = error?.message || String(error);
       }
 
+      const output = tail(installLog, 800);
       const afterVersion = await probeBinaryVersion(binary, signal);
       if (afterVersion) {
         return {
@@ -232,7 +233,7 @@ export function setupTool(config) {
 
       const needsBootstrap = Boolean(bootstrap) && !ffmpegVersion
         && /command not found|not found|不是内部或外部命令|未找到/i.test(output);
-      const failureReason=classifyFfmpegInstallFailure(output,installExitCode);
+      const failureReason=classifyFfmpegInstallFailure(installLog,installExitCode);
       return {
         status: 'failed',
         errorCode: 'FFMPEG_INSTALL_FAILED',

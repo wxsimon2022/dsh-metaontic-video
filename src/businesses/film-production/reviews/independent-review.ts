@@ -53,15 +53,27 @@ export function independentReviewInput(state:any) {
 /** 章节审核保留完整本章内容；总览保留全片结构和边界连续性，不静默截断。 */
 export function reviewBatches(state:any, budget=80000) {
  const snapshot=independentReviewInput(state);
- if(Buffer.byteLength(JSON.stringify(snapshot.input))<=120000 && reviewInstructions(state).length+JSON.stringify(snapshot.input).length<=budget)return [snapshot];
+ const instructions=reviewInstructions(state);
+ // Measure exactly what the reviewer receives, including instructions and speech warnings.
+ function fits(input:any) {
+  const payload=reviewPayload({input},instructions);
+  return payload.contract.length+JSON.stringify(payload.input).length<=budget;
+ }
+ if(Buffer.byteLength(JSON.stringify(snapshot.input))<=120000 && fits(snapshot.input))return [snapshot];
  const script=snapshot.input.inputs.script.data;
- if(!script.chapters?.length)throw Error('REVIEW_CONTEXT_TOO_LARGE');
- const batches=script.chapters.map(chapter=>{
+ const chapters=script.chapters;
+ if(!chapters?.length || script.scenes.some(scene=>!chapters.some(ch=>ch.chapter_id===scene.chapter_id))) {
+  throw Error('REVIEW_CONTEXT_TOO_LARGE:请先核对剧本的章节和场次归属。');
+ }
+ function split(chapter:any,scenes:any[],partial=false):any[] {
   const input:any=structuredClone(snapshot.input);
   // GLOBAL_* 问题只由全片结构复审处理，避免每个章节重复创建或改写同一问题。
-  if(input.verified_issues)input.verified_issues=input.verified_issues.filter(issue=>!issue.issue_id.startsWith('GLOBAL_'));
-  input.open_issues=(input.open_issues||[]).filter((issue:any)=>!String(issue.issue_id).startsWith('GLOBAL_'));
-  const scenes=script.scenes.filter(s=>s.chapter_id===chapter.chapter_id),ids=new Set(scenes.map(s=>s.scene_id));
+  if(partial || chapters.length>1) {
+   if(input.verified_issues)input.verified_issues=input.verified_issues.filter(issue=>!issue.issue_id.startsWith('GLOBAL_'));
+   input.open_issues=(input.open_issues||[]).filter((issue:any)=>!String(issue.issue_id).startsWith('GLOBAL_'));
+  }
+  const ids=new Set(scenes.map(s=>s.scene_id));
+  if(partial)input.scene_scope=scenes.map(s=>s.scene_id);
   input.chapter_scope=chapter.chapter_id;
   input.chapter_boundaries=state.chapter_workbench?.plan||script.chapters;
   input.continuity_state=script.continuity_state||null;
@@ -76,10 +88,16 @@ export function reviewBatches(state:any, budget=80000) {
   assets.scene_states=assets.scene_states.filter(s=>ids.has(s.scene_id)||stateIds.has(s.scene_state_id)||s.scene_id===undefined&&assets.scenes.some(scene=>scene.location_id===s.location_id));
   const locationIds=new Set([...assets.scenes.map(s=>s.location_id),...scopedShots.map(s=>s.location_id),...assets.scene_states.map(s=>s.location_id)]);
   assets.locations=assets.locations.filter(s=>locationIds.has(s.location_id));
-  if(Buffer.byteLength(JSON.stringify(input))>240000)throw Error('CHAPTER_REVIEW_CONTEXT_TOO_LARGE:'+chapter.chapter_id);
-  return {input,digest:createHash('sha256').update(JSON.stringify(input)).digest('hex')};
- });
- return batches;
+  if(Buffer.byteLength(JSON.stringify(input))<=240000 && fits(input)) {
+   return [{input,digest:createHash('sha256').update(JSON.stringify(input)).digest('hex')}];
+  }
+  if(scenes.length<2) {
+   throw Error(`REVIEW_CONTEXT_BUDGET_EXCEEDED:章节 ${chapter.chapter_id} 的场次 ${scenes[0]?.scene_id||'未指定'} 及关联材料超过审核预算。请细分该场次或精简重复资料后再审核，未截断正文。`);
+  }
+  const middle=Math.ceil(scenes.length/2);
+  return [...split(chapter,scenes.slice(0,middle),true),...split(chapter,scenes.slice(middle),true)];
+ }
+ return chapters.flatMap(chapter=>split(chapter,script.scenes.filter(s=>s.chapter_id===chapter.chapter_id)));
 }
 export function combineReports(reports:any[],state:any) {
  if(reports.length===1)return structuredClone(reports[0]);
@@ -203,7 +221,7 @@ export function reviewCacheKey(config:any,batch:any,instructions=reviewInstructi
 /** 仅供授权的审核请求重试核对当前输入指纹，避免过期授权放行新版本审核。 */
 export function currentReviewRequestKeys(config:any,state:any,options:any={}) {
  const instructions=reviewInstructions(state);
- const local=reviewLocalWork(config,state,instructions);
+ const local=reviewLocalWork(config,state,instructions,reviewInputBudget(options));
  if(local.batch)return [reviewCacheKey(config,local.batch,LOCAL_REVIEW_INSTRUCTIONS)];
  const batches=reviewBatches(state,reviewInputBudget(options));
  const keys=batches.map(batch=>reviewCacheKey(config,batch,instructions));
@@ -243,6 +261,8 @@ function inferIssueOwner(issue:any, input:any) {
 }
 
 function normalizeReviewFields(report:any, input:any, issueRegistry:any={}) {
+ // Normalize only explicit final-review labels. A different review stage cannot authorize delivery.
+ if(typeof report.review_stage==='string' && /^final[ _-]review$/i.test(report.review_stage.trim())) report.review_stage='FINAL_REVIEW';
  // Accept a keyed review only when all IDs are explicit and unambiguous.
  const assessment=report.story_assessment;
  const criteria=assessment?.criteria;
@@ -379,7 +399,7 @@ function modelReviewInput(input:any) {
  return {...input,inputs};
 }
 
-async function requestReview(config:any,batch:any,instructions:string,options:any) {
+function reviewPayload(batch:any,instructions:string) {
  // Preserve the stored request identity so old responses and uncertain attempts remain recoverable.
  let contract = [GLOBAL_INSTRUCTIONS,LOCAL_REVIEW_INSTRUCTIONS].includes(instructions) ? instructions
   : instructions + '\n字段类型：review_scope 必须是字符串数组，仅列实际审核过的范围，合法值为 ' + STAGES.join(', ')
@@ -389,28 +409,38 @@ async function requestReview(config:any,batch:any,instructions:string,options:an
  const input=modelReviewInput(batch.input);
  if(instructions!==GLOBAL_INSTRUCTIONS && instructions!==LOCAL_REVIEW_INSTRUCTIONS) {
   contract+='\n报告顶层必须含 review_id、review_stage、review_status 和 story_assessment。每条 issues 的 issue_id、description、location、evidence、responsible_agent、recheck_criteria 均为非空字符串。story_assessment.criteria 每项须使用真实 scene_id 和具体 reason，不能用 scores 或 score_evidence 代替。';
-  if (!input.chapter_scope) contract+='\n只有完整核查所有阶段且具备逐项故事评价证据后才可通过。PASS 或 PASS_WITH_WARNINGS 必须填写 review_stage="FINAL_REVIEW" 并在 review_scope 中列出全部五个阶段。缺少材料或证据时返回 REVISE_REQUIRED，明确列出未核实项，不得补造评价。';
+  contract+='\n只有完整核查本次范围内所有阶段且具备逐项故事评价证据后才可通过。PASS 或 PASS_WITH_WARNINGS 必须填写 review_stage="FINAL_REVIEW" 并在 review_scope 中列出全部五个阶段。缺少材料或证据时返回 REVISE_REQUIRED，明确列出未核实项，不得补造评价。';
   const warnings=narrativeDiagnostics(input.inputs.script?.data);
   if(warnings.length) {
    input.speech_budget_warnings=warnings;
    contract+='\n逐项复核 speech_budget_warnings 中的场次，结合实际台词、动作、语速与停顿。若通过，budget_checks 必须为数组，每项含原 scene_id、status 和非空字符串 evidence。仅有具体可行依据时使用 ACCEPTED_WITH_REASON，已实际修订并核实时才用 REVISED。无法确认可执行时列出问题并返回 REVISE_REQUIRED，禁止虚构证据。';
   }
  }
+ if (input.scene_scope) contract+='\n本次只审核 scene_scope 列出的完整场次。章节边界仅作背景，不把其余场次判为缺失。';
+ return {contract,input};
+}
+
+async function requestReview(config:any,batch:any,instructions:string,options:any) {
+ const {contract,input}=reviewPayload(batch,instructions);
  assertReviewBudget(contract,input,reviewInputBudget(options));
  const complete=()=> (options.complete||writeScript)(config,{segments:4},{...options,timeoutMs:REVIEW_TIMEOUT_MS,idleTimeoutMs:REVIEW_IDLE_TIMEOUT_MS,taskMessages:[{role:'system',content:contract},{role:'user',content:JSON.stringify(input)}],taskMaxTokens:16000});
  return options.request ? options.request(reviewCacheKey(config,batch,instructions),complete) : complete();
 }
-function reviewLocalWork(config:any,state:any,instructions:string) {
+function reviewLocalWork(config:any,state:any,instructions:string,budget:number) {
  const {input}=independentReviewInput(state);
  const manifest=reviewInputManifest(input,reviewCacheKey(config,{digest:'review-input-manifest',input},instructions));
  const batch=localReviewBatch(input,state,manifest);
+ if(batch) {
+  const payload=reviewPayload(batch,LOCAL_REVIEW_INSTRUCTIONS);
+  if(payload.contract.length+JSON.stringify(payload.input).length>budget)return {manifest,batch:null};
+ }
  return {manifest,batch};
 }
 
 export async function runIndependentReview(config:any,state:any,options:any={}) {
  const budget=reviewInputBudget(options);
  const instructions=reviewInstructions(state);
- const {manifest,batch:local}=reviewLocalWork(config,state,instructions);
+ const {manifest,batch:local}=reviewLocalWork(config,state,instructions,budget);
  if(local) {
   if(options.signal?.aborted)throw Error('REVIEW_ABORTED');
   const response=await requestReview(config,local,LOCAL_REVIEW_INSTRUCTIONS,options);
@@ -422,7 +452,7 @@ export async function runIndependentReview(config:any,state:any,options:any={}) 
   return report;
  }
  const batches=reviewBatches(state,budget);
- for(const batch of batches)assertReviewBudget(instructions,batch.input,budget);
+
  if(batches.length>1)assertReviewBudget(GLOBAL_INSTRUCTIONS,globalReviewInput(state,[],independentReviewInput(state).input).input,budget);
  const reports=[];let requests=0,reusedRequests=0;
  for(const batch of batches) {

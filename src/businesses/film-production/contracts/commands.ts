@@ -13,8 +13,17 @@ export type FilmCommand = BaseCommand & (
 );
 /** 工具 Schema 保持宿主兼容；入口按动作校验，不再让缺参数一路进入磁盘或模型调用。 */
 export function parseFilmCommand(raw: any): FilmCommand & Record<string, any> {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !FILM_ACTIONS.includes(raw.action)) throw Error('INVALID_ACTION');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !FILM_ACTIONS.includes(raw.action)) throw Error('INVALID_ACTION:请使用 film_project 支持的 action。已知项目先用 next 和原 projectId 获取下一步，仅按 tool_arguments 调用，不能将流程状态作为 action。');
   const args = { ...raw };
+  // Historical tool responses used snake_case. Never infer an ID from another session.
+  if (args.action !== 'create' && args.project_id !== undefined) {
+    if (args.projectId !== undefined && args.projectId !== args.project_id) throw Error('INVALID_PROJECT_ID:项目编号冲突，请核对原项目。');
+    args.projectId = args.project_id;
+  }
+  if (args.expected_revision !== undefined) {
+    if (args.expectedRevision !== undefined && args.expectedRevision !== args.expected_revision) throw Error('REVISION_CONFLICT:请使用原项目最新修订号。');
+    args.expectedRevision = args.expected_revision;
+  }
   if (typeof args.projectId === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(args.projectId.trim())) {
     args.projectId = args.projectId.trim().toLowerCase();
   }

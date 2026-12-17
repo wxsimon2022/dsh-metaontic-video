@@ -11,6 +11,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 const temp = await mkdtemp(path.join(tmpdir(), 'metaontic-image-test-'));
 await build({stdin:{contents:`
+export {generateSeedreamImage} from './src/businesses/video-generation/providers/seedream.ts';
 export {apply} from './src/index.ts';
 export {runTask,buildGenerationBody,buildRequestBody} from './src/businesses/video-generation/providers/seedance.ts';
 export {prepareImageTool,imageSize,IMAGE_RATIOS} from './src/businesses/video-generation/tools/video-prepare-image.ts';
@@ -661,3 +662,22 @@ test('image ratios map to low and high sizes without changing their shape',()=>{
  assert.equal(api.imageSize('4:3','preview'),'1152x864');assert.equal(api.imageSize('4:3','high'),'2368x1776');
  assert.equal(api.imageSize('9:16','preview'),'800x1424');assert.equal(api.imageSize('9:16','high'),'1584x2816');
 });
+
+test('图片查询鉴权失败保留阶段和状态，区分独立与共用密钥且不重新提交',async()=>fixture(async h=>{
+ const methods=[];
+ globalThis.fetch=async(_url,opts)=>{methods.push(opts.method || 'GET');return new Response('private-detail',{status:403});};
+ for(const shared of [true,false]){
+  h.config.imageUseVideoKey=shared;
+  h.config.imageApiKey='image-secret';
+  await assert.rejects(api.generateSeedreamImage(h.config,null,undefined,'existing'),error=>{
+   assert.equal(error.code,'provider_auth');
+   assert.equal(error.status,403);
+   assert.equal(error.requestPhase,'query');
+   assert.equal(error.taskId,'existing');
+   assert.match(error.message,shared?/与视频共用/:/图片模型独立/);
+   assert.doesNotMatch(error.message,/image-secret|private-detail/);
+   return true;
+  });
+ }
+ assert.deepEqual(methods,['GET','GET']);
+}));

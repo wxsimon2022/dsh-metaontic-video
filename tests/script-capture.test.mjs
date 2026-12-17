@@ -44,9 +44,10 @@ test('可见制作稿使用二级标题和「镜」也能按原文捕获', () =>
 
 test('短稿保留分镜章节前的片名，兼容三级标题和 Markdown 缩进', () => {
   const table = '| 镜号 | 画面 | 时长 |\n| --- | --- | --- |\n| 1 | 清晨天台 | 5秒 |';
-  for (const title of ['**晨光**', '片名：晨光', '### 晨光', '  # 晨光']) {
+  for (const title of ['**晨光**', '片名：晨光', '《晨光》', '### 晨光', '  # 晨光']) {
     const body = [title, '镜头推近。', '## 分镜表', table, '### 待确认事项', '无'].join('\n');
     assert.equal(api.captureScriptBody(body), body.trim());
+    if (title.startsWith('《') || title.startsWith('片名')) assert.equal(api.captureScriptBody('以下是脚本。\n' + body), body);
     assert.equal(api.captureScriptBody(body.replace(table, '见附件')), '');
     assert.equal(api.captureScriptBody(body.split('### 待确认事项')[0]), '');
   }
