@@ -59,6 +59,18 @@ export function parseFilmCommand(raw: any): FilmCommand & Record<string, any> {
   if (args.materialPart !== undefined && (!Number.isSafeInteger(args.materialPart) || args.materialPart < 1)) throw Error('INVALID_MATERIAL_PART');
   if (args.action === 'retry_review' && !/^[a-f0-9]{64}$/.test(args.requestKey || '')) throw Error('INVALID_REVIEW_REQUEST_KEY');
   if (args.entityIds !== undefined && (!Array.isArray(args.entityIds) || args.entityIds.some(id => typeof id !== 'string' || !id))) throw Error('INVALID_ENTITY_IDS');
+  // Use native tool arguments to avoid escaping the same JSON twice.
+  if (args.commandData !== undefined || args.commandItems !== undefined) {
+    const list=['revise','chapter_plan'].includes(args.action);
+    const value=list?args.commandItems:args.commandData;
+    if ((!list && !['configure_profile','verify_issue'].includes(args.action)) ||
+        args.content!==undefined || args.projectSpec!==undefined || args.artifact!==undefined ||
+        (list ? args.commandData : args.commandItems)!==undefined ||
+        !value || typeof value!=='object' || Array.isArray(value)!==list) {
+      throw Error('INVALID_COMMAND_PAYLOAD:revise、chapter_plan 用 commandItems 数组，configure_profile、verify_issue 用 commandData 对象。不要同时传 content、projectSpec 或 artifact。');
+    }
+    args.content=JSON.stringify(value);
+  }
   if (args.artifact !== undefined) {
     if (!['submit', 'validate', 'chapter_submit'].includes(args.action) || args.content !== undefined) {
       throw Error('INVALID_ARTIFACT_ARGUMENT:submit、validate、chapter_submit 可传顶层 artifact，与 content 二选一。');
@@ -90,7 +102,8 @@ export function parseFilmCommand(raw: any): FilmCommand & Record<string, any> {
     }
     try { args.payload = parseJsonContent(args[jsonField]); } catch (error:any) {
       const code=args.action==='submit'?'INVALID_ARTIFACT_JSON':'INVALID_COMMAND_JSON';
-      throw Error(`${code}:${jsonParseDiagnostic(args[jsonField],error,`${args.action} 的 ${jsonField}`)}`);
+      const alternative=['revise','chapter_plan'].includes(args.action)?'commandItems 数组':['configure_profile','verify_issue'].includes(args.action)?'commandData 对象':'artifact 对象';
+      throw Error(`${code}:${jsonParseDiagnostic(args[jsonField],error,`${args.action} 的 ${jsonField}`)}也可以移除 ${jsonField}，改用顶层 ${alternative}，不要重复序列化。`);
     }
     const array = ['revise', 'chapter_plan'].includes(args.action);
     if (!args.payload || typeof args.payload !== 'object' || Array.isArray(args.payload) !== array) throw Error(`INVALID_COMMAND_PAYLOAD:${args.action}的${jsonField}必须是${array ? 'JSON数组' : 'JSON对象'}字符串，不带Markdown围栏；只修正参数形状，保留原内容与项目。`);

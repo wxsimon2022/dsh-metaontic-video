@@ -1,4 +1,11 @@
 import { ITEM_ARRAYS, ITEM_TEXT_FIELDS, STAGE_ARRAYS } from '../contracts/fields.js';
+export function requiredReviewScores(assets:any) {
+  const required=['requirement_fidelity','narrative_quality','cinematic_quality','temporal_consistency','prompt_executability','structural_completeness'];
+  if(assets?.characters?.length)required.push('character_consistency');
+  if(assets?.scenes?.length)required.push('scene_consistency');
+  return required;
+}
+
 /** 新项目使用严格协议；历史项目保持兼容，不把缺少旧字段自动认定为新稿。 */
 export function validateV31(stage: string, value: any, state: any) {
   if(state.schema_version!=='3.1.0') return;
@@ -42,10 +49,8 @@ export function validateV31(stage: string, value: any, state: any) {
     if(final) {
       if(value.review_stage!=='FINAL_REVIEW')throw Error('FINAL_REVIEW_REQUIRED');
       if(['creative','script','assets','shots','prompts'].some(s=>!value.review_scope.includes(s)))throw Error('FINAL_REVIEW_SCOPE_INCOMPLETE');
-      const required=['requirement_fidelity','narrative_quality','cinematic_quality','temporal_consistency','prompt_executability','structural_completeness'];
-      if(state.artifacts.assets?.data.characters?.length)required.push('character_consistency');
-      if(state.artifacts.assets?.data.scenes?.length)required.push('scene_consistency');
-      if(required.some(k=>typeof value.scores?.[k]!=='number'))throw Error('FINAL_REVIEW_SCORE_NOT_EVALUATED');
+      const missing=requiredReviewScores(state.artifacts.assets?.data).filter(k=>!Number.isFinite(value.scores?.[k]));
+      if(missing.length)throw Error('FINAL_REVIEW_SCORE_NOT_EVALUATED:缺少有效评分 '+missing.join(', ')+'。未核实项应列入 unverified_items 并返回 REVISE_REQUIRED，不能虚构分数。');
     }
     const ids=new Set();
     for(const [index,issue] of (value.issues || []).entries()) {

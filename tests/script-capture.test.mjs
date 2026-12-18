@@ -65,3 +65,12 @@ test('短稿支持加粗分段编号表头和同行待确认内容，仍要求�
   assert.equal(api.captureScriptBody(body.replace('海浪','')),'');
   assert.equal(api.captureScriptBody(body.replace('0–5秒','')),'');
 });
+
+test('短稿识别加粗时长和表头显式标秒，未注明单位的数字不能当作秒',()=>{
+ const body='# 茶叶\n| 镜号 | 时长（秒） | 画面 |\n| --- | --- | --- |\n| 1 | **5** | 茶叶舒展 |\n待确认事项：无';
+ assert.equal(api.captureScriptBody(body),body);
+ assert.equal(api.captureScriptBody(body.replace('（秒）','')),'');
+ assert.equal(api.captureScriptBody(body.replace('（秒）','（分钟）')),'');
+ const explicit=body.replace('（秒）','').replace('**5**','**5秒**');
+ assert.equal(api.captureScriptBody(explicit),explicit);
+});

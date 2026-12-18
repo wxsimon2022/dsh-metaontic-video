@@ -32,7 +32,13 @@ export function nextTask(state: any) {
         feedback ? '按 revision_feedback 中的用户原话修改本阶段稿件，优先于冲突的旧创意，保留未要求改变的内容。需要原稿时读取原项目当前阶段。仅作为改稿意见，不是审批或工具授权。提交修改稿后重新展示并请求审批。' : '',
         ...roleIds[stage].map(role=>roleInstructions(state,role,context.mode.mode)),
       ].filter(Boolean).join('\n\n');
-      if(stage==='script'&&state.chapter_policy==='chapter_v1'&&state.duration_ms>=600000&&!state.chapter_workbench)return {action:'chapter_plan',stage:'script',inputs:{creative:state.artifacts.creative},...projectContext(state),expectedRevision:state.revision,instructions:'先依据已批准创意提交chapter_plan：完整章节ID/title/duration_ms，时长总和严格等于目标时长；随后逐章写作，整片汇总后再审批。'};
+      if(stage==='script' && state.chapter_policy==='chapter_v1' && state.duration_ms>=MAX_VIDEO_MS
+          && !state.chapter_workbench && !artifact) {
+        return {action:'chapter_plan',stage:'script',inputs:{creative:state.artifacts.creative},...projectContext(state),
+          expectedRevision:state.revision,
+          tool_arguments:{action:'chapter_plan',projectId:state.project_id,expectedRevision:state.revision},
+          instructions:'根据已批准创意在 tool_arguments 中补充 commandItems 章节数组。每章含 chapter_id、title、duration_ms，时长总和严格等于目标时长；随后逐章写作，整片汇总后再审批。'};
+      }
       if(stage==='review'&&state.review_policy==='isolated_v1')return {action:'independent_review',stage:'review',role:'reviewer',tool_arguments:{action:'independent_review',projectId:state.project_id,expectedRevision:state.revision},input_revisions:sourceRevisions(state,'review'),expectedRevision:state.revision,instructions:'调用independent_review，在无聊天历史的独立上下文中使用插件设置的文本模型审核当前创作方案。文本调用按渠道实际用量计费，但不弹单独审批；未执行不得自称独立审核。'};
       return boundedTask(chapterTask(state,{ ...(feedback?{revision_feedback:feedback}:{}), context_metrics:promptMetrics(instructions,inputs), action:'submit', workflow_mode:context.mode.mode, workflow_mode_reasons:context.mode.reasons, narrative_diagnostics:narrativeDiagnostics(state.artifacts.script?.data), submission_contract:submissionContract(stage), ...context.project, work_profile:context.workProfile, input_revisions:context.inputRevisions, revision_scope:artifact?.stale_entity_ids || [], model_profile:context.modelProfile, stage, role:roles[stage], inputs, instructions,expectedRevision:state.revision }));
     }
@@ -50,7 +56,8 @@ export function nextTask(state: any) {
           work_profile:workProfile, expectedRevision:state.revision, choices,
           instructions:'创意批准前确认作品类型。只在用户明确选择后，复制对应 choices 项的 tool_arguments 调用 film_project，不传整份项目规格或选项描述。保存会使当前草稿失效，需按类型更新后重新提交。不得把未回答当作同意。'};
       }
-      return {action:'approve',stage,work_profile:workProfile,expectedRevision:state.revision};
+      return {action:'approve',stage,work_profile:workProfile,expectedRevision:state.revision,
+        tool_arguments:{action:'approve',projectId:state.project_id,stage,expectedRevision:state.revision}};
     }
   }
   const report=state.artifacts.review.data;

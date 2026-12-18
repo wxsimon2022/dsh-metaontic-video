@@ -48,6 +48,8 @@ test('independent plan has separate generation and billing, default stays contin
 test('cost comparison counts no previous video for independent shots',async()=>{
  const tool=api.estimateTool({connectionMode:'metaontic',model});
  const result=await tool.execute(spec,{});
+ assert.deepEqual((await tool.execute({...spec,resolution:'４８０Ｐ'},{})).plugin,result.plugin);
+ await assert.rejects(()=>tool.execute({...spec,resolution:'１０８０Ｐ'},{}),{code:'INVALID_RESOLUTION'});
  for(const ratio of ['横屏','16：9','landscape'])assert.equal((await tool.execute({...spec,ratio},{})).ratio,'16:9');
  assert.equal((await tool.execute({...spec,ratio:'竖版'},{})).ratio,'9:16');
  assert.deepEqual(result.plugin.segments.map(s=>s.inputSeconds),[0,0]);
@@ -143,7 +145,8 @@ test('new professional project completes approved evidence chain and persists co
   const submit=async(stage,data)=>{state=await tool.execute({action:'submit',projectId,expectedRevision:state.revision,stage,content:JSON.stringify(data)},exec);};
   await submit('creative',{theme:'关照',logline:'递杯再接受',structure:[{section_id:'s',purpose:'递杯表达关照',visual_evidence:['杯子被接受'],duration_ms:15000}],must_preserve:[],assumptions:[]});
   observe(exec.agent.session,{type:'assistant/message',data:{message:{content:[{type:'text',text:state.approval_material.markdown}]}}});
-  const pending=tool.execute({action:'approve',projectId,stage:'creative',expectedRevision:state.revision},exec);
+  assert.deepEqual(state.nextTask.tool_arguments,{action:'approve',projectId,stage:'creative',expectedRevision:state.revision});
+  const pending=tool.execute(state.nextTask.tool_arguments,exec);
   await waiting;
   assert.equal((await tool.execute({action:'diagnose',projectId},exec)).lock.status,'active');
   assert.equal((await tool.execute({action:'read',projectId,stage:'creative'},exec)).artifact.revision,state.revision);
@@ -154,7 +157,8 @@ test('new professional project completes approved evidence chain and persists co
   const script={...data.script.data,characters:[],dialogue:[],scenes:data.script.data.scenes.map(s=>({...s,scene_goal:'观察杯子',entry_state:'杯子在桌上',exit_state:'杯子被移动',key_actions:['杯子沿桌面移动']}))};
   await submit('script',script);
   observe(exec.agent.session,{type:'assistant/message',data:{message:{content:[{type:'text',text:state.approval_material.markdown}]}}});
-  const cancelled=await tool.execute({action:'approve',projectId,stage:'script',expectedRevision:state.revision},exec);
+  assert.deepEqual(state.nextTask.tool_arguments,{action:'approve',projectId,stage:'script',expectedRevision:state.revision});
+  const cancelled=await tool.execute(state.nextTask.tool_arguments,exec);
   assert.equal(cancelled.status,'needs_input');
   runtime.ctx.get=()=>({ask:async()=>({answers:[{id:'film_approval',selected:['批准本版']}]})});
   state=await tool.execute({action:'approve',projectId,stage:'script',expectedRevision:state.revision},exec);
@@ -170,8 +174,7 @@ test('new professional project completes approved evidence chain and persists co
   assert.equal(conflict.nextTask.action,'independent_review');
   assert.equal((await tool.execute({action:'read',projectId,stage:'prompts'},exec)).revision,beforeConflict);
   const revisions=state.nextTask.input_revisions;
-  const scores={requirement_fidelity:90,narrative_quality:90,character_consistency:null,scene_consistency:90,cinematic_quality:90,temporal_consistency:90,prompt_executability:90,structural_completeness:90};
-  const report={review_id:'r',review_stage:'FINAL_REVIEW',review_scope:Object.keys(revisions),reviewed_revisions:revisions,unverified_items:[],scores,score_evidence:Object.fromEntries(Object.keys(scores).map(k=>[k,'s1递杯，s2接受，关照通过动作呈现'])),theme_evidence:[{scene_id:'s1',evidence:'杯子沿桌面递出'}],issues:[],review_status:'PASS',delivery_allowed:true,dimension_review:{profile_revision:'1',checks:[{dimension:'genre',profile_id:'drama',status:'PASS',evidence:'动作和接受建立因果'}]},story_assessment:{reviewer:'isolated_mock',criteria:['theme_expression','causal_progression','character_credibility','dialogue_function','visual_specificity','ending_payoff'].map(id=>({id,status:'PASS',evidence:[{scene_id:'s1',reason:'杯子移动后被接住，关照通过行为体现'}]}))}};
+  const report=mockFilmReview(revisions);
   let reviewCalls=0;
   globalThis.fetch=async (_url,options)=>{reviewCalls++;const body=JSON.parse(options.body);assert.equal(body.messages.length,2);return {ok:true,headers:{get:()=> 'application/json'},json:async()=>({model:'mock-review',choices:[{message:{content:JSON.stringify(report)}}],usage:{prompt_tokens:100,completion_tokens:50}})};};
   runtime.ctx.get=()=>({ask:async()=>{throw new Error('文本审核不应再弹独立费用审批');}});
@@ -315,4 +318,85 @@ test('连续策略将两个已审镜头编译为一次15秒请求而非独立付
  assert.deepEqual(result.segments[0].shot_ids,['h1','h2']);
  assert.deepEqual(result.specification.segmentPrompts,[result.specification.prompt]);
  assert.match(result.specification.prompt,/\[0–7000ms\] 递杯[\s\S]*\[7000–15000ms\] 接受/);
+});
+
+function mockFilmReview(revisions){
+  const scores={requirement_fidelity:90,narrative_quality:90,character_consistency:null,scene_consistency:90,cinematic_quality:90,temporal_consistency:90,prompt_executability:90,structural_completeness:90};
+  const report={review_id:'r',review_stage:'FINAL_REVIEW',review_scope:Object.keys(revisions),reviewed_revisions:revisions,unverified_items:[],scores,score_evidence:Object.fromEntries(Object.keys(scores).map(k=>[k,'s1递杯，s2接受，关照通过动作呈现'])),theme_evidence:[{scene_id:'s1',evidence:'杯子沿桌面递出'}],issues:[],review_status:'PASS',delivery_allowed:true,dimension_review:{profile_revision:'1',checks:[{dimension:'genre',profile_id:'drama',status:'PASS',evidence:'动作和接受建立因果'}]},story_assessment:{reviewer:'isolated_mock',criteria:['theme_expression','causal_progression','character_credibility','dialogue_function','visual_specificity','ending_payoff'].map(id=>({id,status:'PASS',evidence:[{scene_id:'s1',reason:'杯子移动后被接住，关照通过行为体现'}]}))}};
+  return report;
+}
+
+test('五分钟专业制作从分章、跨章恢复、审批到编译，不能跳过确认或重复调用',async()=>{
+ const prior=process.env.DSH_HOME,fetchBefore=globalThis.fetch;
+ process.env.DSH_HOME=await mkdtemp(path.join(dir,'五分钟 '));
+ let tool,observe,approvals=0,reviews=0;
+ const runtime={config:{model,connectionMode:'metaontic',metaonticApiKey:'mock-only',baseUrl:'https://review.invalid'},
+  tools:{register(_,t){tool=t;}},ctx:{on(_event,listener){observe=listener;},get(){return {ask:async()=>{
+   approvals++;return {answers:[{id:'film_approval',selected:['批准本版']}]};
+  }};}}};
+ const exec={agent:{session:{id:'five-minute-project'}}};
+ const run=args=>tool.execute(args,exec);
+ globalThis.fetch=async()=>assert.fail('审核前不应联网');
+ try{
+  api.filmDirectorBusiness.apply(runtime);
+  let state=await run({action:'create',title:'递杯',sourceBrief:'从桌面到窗边',durationSeconds:300,
+    projectSpec:JSON.stringify({genre:'drama',target_model:model,production_strategy:'continuous_segments',aspect_ratio:'16:9',resolution:'480p'})});
+  const projectId=state.project_id;
+  const next=async(extra={})=>{state=await run({...state.nextTask.tool_arguments,...extra});};
+  const approve=async()=>{
+   assert.equal(state.nextTask.action,'approve');
+   const before=approvals;
+   const blocked=await run(state.nextTask.tool_arguments);
+   assert.equal(blocked.status,'needs_input');assert.equal(approvals,before);
+   observe(exec.agent.session,{type:'assistant/message',data:{message:{content:[{type:'text',text:state.approval_material.markdown}]}}});
+   await next();assert.equal(approvals,before+1);
+  };
+  await next({artifact:{theme:'关照',logline:'递杯再接受',structure:[{section_id:'s',purpose:'递杯表达关照',visual_evidence:['杯子被接受'],duration_ms:300000}],must_preserve:[],assumptions:[]}});
+  await approve();
+  assert.equal(state.nextTask.action,'chapter_plan');
+  const parts=[1,2].map(n=>({chapter_id:'c'+n,title:'递杯'+n,duration_ms:150000}));
+  await next({commandItems:parts});
+  const continuity=JSON.stringify({established_facts:[],unresolved_threads:[],character_state:{}});
+  const chapter=async(stage,n,artifact)=>{
+   const args=state.nextTask.tool_arguments;
+   assert.equal(args.action,'chapter_submit');assert.equal(args.stage,stage);assert.equal(args.chapterId,'c'+n);
+   await next({artifact,continuity});
+   if(n===1){
+    const saved=state.nextTask.tool_arguments;
+    state={nextTask:await run({action:'next',projectId})};
+    assert.deepEqual(state.nextTask.tool_arguments,saved);
+   }
+  };
+  for(const n of [1,2])await chapter('script',n,{characters:[],dialogue:[],scenes:[{scene_id:'s'+n,chapter_id:'c'+n,duration_ms:150000,scene_goal:'观察杯子',entry_state:'杯子在桌上',exit_state:'杯子被移动',key_actions:['杯子沿桌面移动']}]});
+  await approve();
+  await next({artifact:legacyFilm().artifacts.assets.data});
+  const shots=Array.from({length:20},(_,i)=>{
+   const n=i<10?1:2;
+   return {shot_id:'h'+i,scene_id:'s'+n,chapter_id:'c'+n,location_id:'l'+n,scene_state_id:'t'+n,character_ids:[],prop_ids:[],costume_ids:[],dialogue_refs:[],start_ms:i*15000,end_ms:(i+1)*15000,duration_ms:15000,narrative_purpose:'呈现杯子的移动',subject_action:'杯子沿桌面移动',shot_size:'MCU'};
+  });
+  for(const n of [1,2])await chapter('shots',n,{shots:shots.filter(s=>s.chapter_id==='c'+n)});
+  for(const n of [1,2])await chapter('prompts',n,{prompts:shots.filter(s=>s.chapter_id==='c'+n).map(({shot_id,location_id,scene_state_id,duration_ms})=>({shot_id,location_id,scene_state_id,duration_ms,prompt:'杯子沿桌面移动 '+shot_id,generation_mode:'TEXT_TO_VIDEO',dialogue_refs:[]}))});
+  assert.equal(state.nextTask.action,'independent_review');
+  const report=mockFilmReview(state.nextTask.input_revisions);
+  globalThis.fetch=async url=>{
+   assert.equal(new URL(url).hostname,'review.invalid');reviews++;
+   return Response.json({model:'mock-review',choices:[{message:{content:JSON.stringify(report)}}]});
+  };
+  await next();assert.equal(state.nextTask.action,'compile');
+  await next();assert.equal(state.nextTask.action,'prepare_production');
+  assert.equal(state.production.specification.duration,300);
+  assert.equal(state.interaction.authorizes_paid_generation,false);
+  const video=await workflowApi.readProject(state.production.videoProjectId,exec);
+  const project=workflowApi.projectTool({model},{},{},{},{});
+  let board=await project.execute({action:'storyboard',projectId:video.id},exec);
+  while(board.nextArguments){
+   assert.equal(board.reviewArguments,undefined);
+   const part=board.presentation.part;
+   board=await project.execute(board.nextArguments,exec);
+   assert.equal(board.presentation.part,part+1);
+  }
+  assert.equal(board.shots,20);
+  assert.deepEqual(board.reviewArguments,{action:'review',projectId:video.id,scriptPath:board.scriptPath,toolName:'video_generate',useCompiledPlan:true});
+  assert.equal(approvals,2);assert.equal(reviews,1);
+ }finally{globalThis.fetch=fetchBefore;if(prior===undefined)delete process.env.DSH_HOME;else process.env.DSH_HOME=prior;}
 });

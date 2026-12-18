@@ -183,6 +183,7 @@ test('实际独立请求支持断点复用；伪造执行标记不能提交审�
 test('独立审核只修正含义明确的字段，保留审核范围和阻断门槛',async()=>{
  const s=ready();
  s.schema_version='3.1.0';
+ s.artifacts.assets.data.scenes=[{scene_id:'s1'}];
  const r=report(s);
  r.review_scope=r.review_scope.join('、');
  r.issues=[{issue_id:'p1',description:'提示词可再简化',location:'s1',evidence:'螺丝动作重复描述',responsible_agent:' Prompt_Engineer ',recheck_criteria:'只保留一次',severity:'MINOR',status:'OPEN'}];
@@ -193,6 +194,7 @@ test('独立审核只修正含义明确的字段，保留审核范围和阻断�
   assert.equal(options.idleTimeoutMs,180000);
   assert.equal(options.taskMaxTokens,16000);
   assert.match(options.taskMessages[0].content,/review_scope 必须是字符串数组/);
+  assert.match(options.taskMessages[0].content,/必评项：requirement_fidelity.*scene_consistency/);
   assert.match(options.taskMessages[0].content,/review_stage="FINAL_REVIEW"/);
   return {script:JSON.stringify(r),model:'mock'};
  };
@@ -233,7 +235,12 @@ test('分章审核汇总沿用登记问题ID并按最保守状态合并',()=>{
  const registryIssue={...issue};
  const makeReport=(status,owner)=>({review_status:'REVISE_REQUIRED',scores:{narrative_quality:90},issues:[{...issue,status,responsible_agent:owner}],score_evidence:{narrative_quality:'章节场景证据'},story_assessment:{criteria:[]},execution_provenance:{}});
  const s=ready();s.issue_registry={[id]:registryIssue};
- const result=api.combineReports([makeReport('RESOLVED','director'),makeReport('OPEN','creative')],s);
+ const later=makeReport('OPEN','creative');
+ later.scores.scene_consistency=82;
+ later.scores.character_consistency=null;
+ const result=api.combineReports([makeReport('RESOLVED','director'),later],s);
+ assert.equal(result.scores.scene_consistency,82);
+ assert.equal(result.scores.character_consistency,null);
  assert.equal(result.issues.length,1);
  assert.equal(result.issues[0].issue_id,id);
  assert.equal(result.issues[0].responsible_agent,'screenwriter');
@@ -654,6 +661,8 @@ test('超长单章按完整场次拆分，保留各自镜头提示词，分项�
  script.scenes=[scene('1'),{...scene('2'),chapter_id:'1'}];
  s.artifacts.shots.data.shots=script.scenes.map(({scene_id})=>({scene_id,shot_id:'shot'+scene_id}));
  s.artifacts.prompts.data.prompts=s.artifacts.shots.data.shots.map(({shot_id})=>({shot_id,prompt:'甲'.repeat(42000)}));
+ script.dialogue=[{scene_id:'s2',dialogue_id:'d1',exact_text:'修好了'}];
+ script.dialogue_lines=structuredClone(script.dialogue);
  const before=structuredClone(s), seen=[],cache={};
  const result=await api.runIndependentReview({},s,{cache,onCheckpoint:async(k,v)=>{cache[k]=v;},complete:async(_cfg,_brief,opts)=>{
   assert.ok(opts.taskMessages.reduce((n,m)=>n+m.content.length,0)<=80000);
@@ -668,9 +677,15 @@ test('超长单章按完整场次拆分，保留各自镜头提示词，分项�
   assert.deepEqual(input.inputs.prompts.data.prompts,[{shot_id:'shot'+id,prompt:'甲'.repeat(42000)}]);
   assert.match(opts.taskMessages[0].content,/FINAL_REVIEW/);
   const r=report(s);r.review_stage='final-review';
+  if(id==='s1'){
+   assert.deepEqual(input.inputs.script.data.dialogue_lines,[]);
+   const item=r.story_assessment.criteria.find(c=>c.id==='dialogue_function');
+   item.status='NOT_EVALUATED';item.evidence[0].reason='本场无对白，只有修理动作';
+  }
   for(const c of r.story_assessment.criteria)c.evidence[0].scene_id=id;
   return {script:JSON.stringify(r),model:'mock'};
  }});
+ assert.equal(api.evaluateStory(script,result.story_assessment).artistic_status,'PASS');
  assert.deepEqual(seen,['s1','s2']);assert.equal(result.global_review.status,'PASS');
  assert.deepEqual(s,before);
  await api.runIndependentReview({},s,{cache,complete:async()=>assert.fail('重复请求')});
@@ -681,4 +696,43 @@ test('后续场次无法拆分时预检全部批次，前面的场次也不触�
  let calls=0;
  await assert.rejects(api.runIndependentReview({},s,{complete:async()=>{calls++;}}),/REVIEW_CONTEXT_BUDGET_EXCEEDED.*s2/);
  assert.equal(calls,0);
+});
+
+test('专业项目达到五分钟先规划章节，短片和已有完整剧本不强制重新分章',()=>{
+ const s=state();s.project_id='12345678-1234-1234-1234-123456789abc';
+ s.duration_ms=299000;
+ assert.equal(api.nextTask(s).action,'submit');
+ s.duration_ms=300000;
+ const task=api.nextTask(s);
+ assert.deepEqual(task.tool_arguments,{action:'chapter_plan',projectId:s.project_id,expectedRevision:s.revision});
+ const next=api.defineChapters(s,['1','2'].map(id=>({...chapter(id),duration_ms:150000})),s.revision);
+ assert.equal(api.nextTask(next).action,'chapter_submit');
+ s.artifacts.script={revision:2,data:piece('1')};
+ assert.equal(api.nextTask(s).action,'approve');
+});
+
+test('合并时不可略过有对白、无证据或跨场证据的未评估章节',()=>{
+ const s=ready(),a=report(s),b=report(s);
+ const item=a.story_assessment.criteria.find(c=>c.id==='dialogue_function');
+ item.status='NOT_EVALUATED';
+ const scope=piece('1');
+ const status=()=>api.combineReports([a,b],s,[scope,piece('2')]).story_assessment.criteria.find(c=>c.id==='dialogue_function').status;
+ assert.equal(status(),'PASS');
+ scope.dialogue=[{scene_id:'s1'}];assert.equal(status(),'NOT_EVALUATED');
+ scope.dialogue=[];item.evidence[0].scene_id='s2';assert.equal(status(),'NOT_EVALUATED');
+ item.evidence=[];assert.equal(status(),'NOT_EVALUATED');
+});
+
+test('专项汇总保留后续章节才出现的检查项，缺章时不标为通过',()=>{
+ const s=ready(),a=report(s),b=report(s);
+ b.type_review={checks:[{criterion_id:'ending',status:'PASS',evidence:'结尾呼应'}]};
+ b.dimension_review={checks:[{dimension:'genre',profile_id:'drama',status:'PASS',evidence:'人物转变'}]};
+ for(const pair of [[a,b],[b,a]]){
+  const r=api.combineReports(pair,s);
+  assert.equal(r.delivery_allowed,false);
+  assert.equal(r.review_status,"REVISE_REQUIRED");
+  assert.equal(r.type_review.checks[0].criterion_id,'ending');
+  assert.equal(r.dimension_review.checks[0].profile_id,'drama');
+  for(const section of [r.type_review,r.dimension_review])assert.equal(section.checks[0].status,'NOT_EVALUATED');
+ }
 });

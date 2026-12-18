@@ -84,7 +84,7 @@ export function parseExtraParams(config) {
 
 export function assertConfigured(config, apiKey) {
   if (isMetaontic(config)) {
-    if (!apiKey) throw new Error('请在 MetaOntic AI 模式中配置 API密钥。');
+    if (!apiKey) throw Object.assign(new Error('请在 MetaOntic AI 模式中配置 API密钥。打开插件设置，填写并保存共用密钥；使用独立密钥时请核对对应模型配置。未发送请求。'), { code:'CONFIG_MISSING', missingField:'metaonticApiKey' });
     return;
   }
   if (isVolcengine(config)) {

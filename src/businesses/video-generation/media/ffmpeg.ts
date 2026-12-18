@@ -141,7 +141,7 @@ export function ffmpegInstallOptions(platform = currentPlatform()) {
  * Windows 路径从系统环境变量构造，避免假设用户名、系统盘符或安装目录固定。
  */
 export function commonFfmpegPaths(platform = currentPlatform(), env: NodeJS.ProcessEnv = process.env) {
-  if (platform === 'darwin') return ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg'];
+  if (platform === 'darwin') return ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/opt/homebrew/opt/ffmpeg/bin/ffmpeg', '/usr/local/opt/ffmpeg/bin/ffmpeg'];
   if (platform === 'win32') {
     const candidates = new Set<string>();
     const add = (base: string | undefined, ...parts: string[]) => {
@@ -190,8 +190,8 @@ export async function wingetFfmpegPaths(env: NodeJS.ProcessEnv, list = (dir:stri
     };
     for (const name of await dirs(root,/^Gyan\.FFmpeg_Microsoft\.Winget\.Source_[a-z0-9]+$/i)) {
       const pkg=win.join(root,name);
-      for (const folder of await dirs(pkg,/^ffmpeg-[a-z0-9._-]+$/i)) {
-        paths.add(win.join(pkg,folder,'bin','ffmpeg.exe'));
+      for (const folder of await dirs(pkg,/^(?:ffmpeg-[a-z0-9._-]+|bin)$/i)) {
+        paths.add(folder.toLowerCase()==='bin' ? win.join(pkg,folder,'ffmpeg.exe') : win.join(pkg,folder,'bin','ffmpeg.exe'));
       }
     }
   }

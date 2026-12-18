@@ -34,7 +34,7 @@ import { mkdir, readFile, writeFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { dshHome } from '../video-generation/media/references.js';
 import { DATA_DIR } from '../../shared/constants/plugin.js';
-import { MAX_VIDEO_SECONDS } from '../../shared/constants/limits.js';
+import { MAX_VIDEO_MS, MAX_VIDEO_SECONDS } from '../../shared/constants/limits.js';
 import { sessionOwner } from '../video-generation/workflow/project.js';
 import { STAGES, commitArtifact } from './artifacts/artifact.service.js';
 import { FILM_WORKFLOW_GUIDANCE, ORCHESTRATION_GUIDANCE, INTENT_GUIDANCE, PRODUCTION_STRATEGY_GUIDANCE } from './prompts/guidance.js';
@@ -86,6 +86,8 @@ export const filmDirectorBusiness: BusinessModule = {
       timeoutMs: 900000,
       presentCall(args) { return presentChineseToolCall('film_project', args); },
       parameters: { type:'object', properties: {
+        commandData:{type:'object',additionalProperties:true,description:'configure_profile 或 verify_issue 优先直接传规格或核实证据对象，不同时传 projectSpec 或 content。'},
+        commandItems:{type:'array',items:{type:'object',additionalProperties:true},description:'chapter_plan 或 revise 优先直接传章节或修改项对象数组，不同时传 content。'},
         artifact:{type:'object',additionalProperties:true,description:'submit、validate、chapter_submit 优先使用的完整材料对象，与旧 content 二选一。不要序列化成字符串或使用Markdown围栏。shots阶段在artifact顶层提供shots镜头对象数组；prompts阶段提供prompts提示词对象数组；字段严格按当前submission_contract/read产物提供。必须一次提交完整闭合的JSON对象，不得尾随逗号、截断或在字符串内放未转义英文双引号/原始换行。校验失败后只按返回issues[].path和message修正对应内容，保留其余原稿，不重复提交未修改的材料。资产必须在同一对象顶层提供characters、scenes、locations、scene_states、props五个数组。'},
         materialPart:{type:'integer',minimum:1,description:'长创意或剧本正文分页，按approval_material.parts顺序读取和展示。'},
         responseMode:{type:'string',enum:['compact','full'],description:'写操作默认compact：仅返回项目摘要与下一阶段完整必要材料，减少重复上下文；read默认full，完整恢复也可显式选full。read配合stage可只读单阶段产物。'},
@@ -294,7 +296,7 @@ export const filmDirectorBusiness: BusinessModule = {
               message:`本次材料未保存。当前项目修订为 ${state.revision}，请核对 nextTask 的阶段和参数，确认候选稿仍基于当前材料后再提交。`,
             });
             if(!STAGES.includes(args.stage))throw Error('INVALID_STAGE');
-            if(state.chapter_policy==='chapter_v1'&&state.duration_ms>=600000&&['script','shots','prompts'].includes(args.stage))throw Error('CHAPTER_SUBMIT_REQUIRED:长片请按nextTask使用chapter_plan/chapter_submit，逐章保存再汇总');
+            if((state.chapter_workbench || state.duration_ms>=MAX_VIDEO_MS) && ['script','shots','prompts'].includes(args.stage) && ['chapter_plan','chapter_submit'].includes(nextTask(state).action))throw Error('CHAPTER_SUBMIT_REQUIRED:长片请按nextTask使用chapter_plan/chapter_submit，逐章保存再汇总');
             try {state=commitArtifact(state,args.stage,args.payload,args.expectedRevision);}
             catch(error) {
               const check=checkSubmission(state,args.stage,args.artifact ?? args.content);

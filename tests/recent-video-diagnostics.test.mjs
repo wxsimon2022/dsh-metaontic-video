@@ -92,7 +92,7 @@ test('ffmpeg discovery covers Windows package managers and custom Windows direct
 });
 
 test('ffmpeg discovery covers macOS Intel and Apple Silicon plus common Linux package paths', () => {
-  assert.deepEqual(api.commonFfmpegPaths('darwin'), ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg']);
+  assert.deepEqual(api.commonFfmpegPaths('darwin'), ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/opt/homebrew/opt/ffmpeg/bin/ffmpeg', '/usr/local/opt/ffmpeg/bin/ffmpeg']);
   assert.deepEqual(api.commonFfmpegPaths('linux'), ['/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/snap/bin/ffmpeg']);
   assert.equal(api.ffmpegInstallOptions('darwin').os, 'macOS');
   assert.equal(api.ffmpegInstallOptions('win32').os, 'Windows');
@@ -141,8 +141,9 @@ test('Windows 仅检查 WinGet 的 Gyan.FFmpeg 便携包版本目录，忽略其
   if(path.startsWith('C:'))throw Error('EACCES');
   if(path.endsWith('Packages'))return [dir(pkg),dir('Other.FFmpeg'),dir('../Gyan.FFmpeg')];
   assert.ok(path.endsWith(pkg));
-  return [dir('ffmpeg-7.1-full_build'),dir('ffmpeg-8.0-full_build'),dir('other'),{name:'ffmpeg-link',isDirectory:()=>false}];
+  return [dir('ffmpeg-7.1-full_build'),dir('ffmpeg-8.0-full_build'),dir('bin'),dir('other'),{name:'ffmpeg-link',isDirectory:()=>false}];
  });
+ assert.equal(paths.pop(),'D:\\测试 用户\\Microsoft\\WinGet\\Packages\\'+pkg+'\\bin\\ffmpeg.exe');
  assert.deepEqual(paths,['8.0','7.1'].map(v=>'D:\\测试 用户\\Microsoft\\WinGet\\Packages\\'+pkg+'\\ffmpeg-'+v+'-full_build\\bin\\ffmpeg.exe'));
  const result=api.setupTool({}).output.render({}, {status:'pending',requiresConfiguration:true,ffmpegPath:paths[0]});
  assert.match(result[0].text,/保存.*路径/);

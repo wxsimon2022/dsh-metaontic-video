@@ -154,7 +154,7 @@ export const FIXED_RESOLUTION = '720p';
 /** 把清晰度写法归一：480 / '480P' / ' 480p ' 都算 480p；认不出来返回空串，由调用方决定报错还是用默认值。 */
 export function normalizeResolution(value) {
   const text = String(value ?? '').trim().toLowerCase().replace(/\s+/g, '');
-  const matched = /^(480|720)p?$/.exec(text);
+  const matched = /^(480|720)p?$/.exec(text.replace(/[０-９Ｐｐ]/g, ch => String.fromCharCode(ch.charCodeAt(0)-0xfee0)).toLowerCase());
   return matched ? `${matched[1]}p` : '';
 }
 

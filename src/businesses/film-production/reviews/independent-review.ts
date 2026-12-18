@@ -1,3 +1,4 @@
+import { requiredReviewScores } from '../validation/schema.validator.js';
 import { narrativeDiagnostics } from '../validation/content.validator.js';
 import { LOCAL_REVIEW_INSTRUCTIONS, localReviewBatch, mergeLocalReview, reviewInputManifest } from './local-review.js';
 import { GLOBAL_INSTRUCTIONS, globalReviewInput, applyGlobalReview } from './global-review.js';
@@ -10,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { sourceRevisions, projectContext, modelProfile } from '../contracts/index.js';
 import { roleInstructions } from '../roles/index.js';
 import { promptMetrics, assertReviewBudget } from '../roles/context.composer.js';
-import { STORY_CRITERIA } from '../evaluation/story-evaluation.js';
+import { STORY_CRITERIA, isSilentDialogueAssessment } from '../evaluation/story-evaluation.js';
 import { resolveDimensions } from '../profiles/profile.resolver.js';
 import { resolveTextModel, resolveBaseUrl, textConfig } from '../../video-generation/providers/connection.js';
 import { writeScript, textGenerationPolicy } from '../../video-generation/providers/text.js';
@@ -77,7 +78,8 @@ export function reviewBatches(state:any, budget=80000) {
   input.chapter_scope=chapter.chapter_id;
   input.chapter_boundaries=state.chapter_workbench?.plan||script.chapters;
   input.continuity_state=script.continuity_state||null;
-  input.inputs.script.data={...script,chapters:[chapter],scenes,dialogue:script.dialogue.filter(d=>ids.has(d.scene_id))};
+  input.inputs.script.data={...script,chapters:[chapter],scenes,dialogue:script.dialogue.filter(d=>ids.has(d.scene_id)),
+    ...(Array.isArray(script.dialogue_lines)?{dialogue_lines:script.dialogue_lines.filter(d=>!d.scene_id||ids.has(d.scene_id))}:{})};
   input.inputs.shots.data.shots=input.inputs.shots.data.shots.filter(s=>ids.has(s.scene_id));
   const shotIds=new Set(input.inputs.shots.data.shots.map(s=>s.shot_id));
   input.inputs.prompts.data.prompts=input.inputs.prompts.data.prompts.filter(p=>shotIds.has(p.shot_id));
@@ -99,9 +101,13 @@ export function reviewBatches(state:any, budget=80000) {
  }
  return chapters.flatMap(chapter=>split(chapter,script.scenes.filter(s=>s.chapter_id===chapter.chapter_id)));
 }
-export function combineReports(reports:any[],state:any) {
+export function combineReports(reports:any[],state:any,scopes:any[] = []) {
  if(reports.length===1)return structuredClone(reports[0]);
- const scores=Object.fromEntries(Object.keys(reports[0].scores||{}).map(k=>[k,reports.every(r=>r.scores?.[k]===null)?null:Math.min(...reports.map(r=>r.scores?.[k]).filter(v=>typeof v==='number'))]));
+ const keys=new Set<string>(reports.flatMap(r=>Object.keys(r.scores||{})));
+ const scores=Object.fromEntries([...keys].map(k=>{
+  const values=reports.map(r=>r.scores?.[k]).filter(Number.isFinite);
+  return [k,values.length?Math.min(...values):null];
+ }));
  const issueGroups=new Map<string,any>();
  const issueIds=reports.map(()=>new Map<string,string>());
  for(const [i,report] of reports.entries()) for(const issue of report.issues||[]) {
@@ -122,26 +128,48 @@ export function combineReports(reports:any[],state:any) {
  }
  const issues=[...issueGroups.values()];
  const blocking=issues.filter(i=>['CRITICAL','MAJOR'].includes(i.severity)&&i.status!=='VERIFIED').length;
- const revise=blocking||reports.some(r=>!['PASS','PASS_WITH_WARNINGS'].includes(r.review_status))||Object.values(scores).some(v=>typeof v==='number'&&v<80);
+ const needsRevision=blocking||reports.some(r=>!['PASS','PASS_WITH_WARNINGS'].includes(r.review_status))||Object.values(scores).some(v=>typeof v==='number'&&v<80);
  const score_evidence=Object.fromEntries(Object.keys(scores).map(k=>[k,reports.map((r,i)=>`章节${i+1}：${r.score_evidence?.[k]||'未评估'}`).join('\n')]));
- const dimensions=reports[0].dimension_review;
- const dimension_review=dimensions?{...dimensions,checks:dimensions.checks.map(check=>{
-  const all=reports.map(r=>r.dimension_review?.checks?.find(c=>c.dimension===check.dimension&&c.profile_id===check.profile_id));
-  const issueIndex=all.findIndex(c=>c?.status==='CONCERN');
-  return {...check,status:all.some(c=>!c||c.status==='NOT_EVALUATED')?'NOT_EVALUATED':issueIndex>=0?'CONCERN':'PASS',...(issueIndex>=0?{issue_id:issueIds[issueIndex].get(all[issueIndex].issue_id)}:{}) ,evidence:all.map(c=>c?.evidence||'未评估').join('\n')};
- })}:undefined;
- const type = reports[0].type_review;
- const type_review = type ? {...type,checks:type.checks.map(check=>{
-  const all=reports.map(report=>report.type_review?.checks?.find(item=>item.criterion_id===check.criterion_id));
-  const concern=all.findIndex(item=>item?.status==='CONCERN');
-  const status=all.some(item=>!item||item.status==='NOT_EVALUATED')?'NOT_EVALUATED':concern>=0?'CONCERN':'PASS';
-  return {criterion_id:check.criterion_id,status,evidence:all.map(item=>item?.evidence||'未评估').join('\n'),
-   ...(status==='CONCERN'?{issue_id:issueIds[concern].get(all[concern].issue_id)}:{})};
- })}:undefined;
+ function mergeChecks(field:'dimension_review'|'type_review') {
+  const sections=reports.map(r=>r[field]);
+  const first=sections.find(section=>Array.isArray(section?.checks));
+  if(!first)return undefined;
+  const key=(c:any)=>field==='dimension_review'?JSON.stringify([c.dimension,c.profile_id]):c.criterion_id;
+  const byChapter=sections.map(section=>new Map<string,any>(
+   (Array.isArray(section?.checks)?section.checks:[]).map(c=>[key(c),c])
+  ));
+  const keys=new Set(byChapter.flatMap(items=>[...items.keys()]));
+  const checks=[...keys].map(k=>{
+   const all=byChapter.map(items=>items.get(k));
+   const item=all.find(Boolean);
+   const concern=all.findIndex(c=>c?.status==='CONCERN');
+   const incomplete=all.some(c=>!c || c.status==='NOT_EVALUATED');
+   return {
+    ...(field==='dimension_review'?{dimension:item.dimension,profile_id:item.profile_id}:{criterion_id:item.criterion_id}),
+    status:incomplete?'NOT_EVALUATED':concern>=0?'CONCERN':'PASS',
+    evidence:all.map(c=>c?.evidence||'未评估').join('\n'),
+    ...(!incomplete && concern>=0?{issue_id:issueIds[concern].get(all[concern].issue_id)}:{}),
+   };
+  });
+  return {...first,checks};
+ }
+ const dimension_review=mergeChecks('dimension_review');
+ const type_review=mergeChecks('type_review');
+ const revise=needsRevision || [type_review,dimension_review].some(section=>
+  section?.checks.some(check=>check.status==='NOT_EVALUATED'));
  const story_assessment={reviewer:'isolated_chapter_review',criteria:STORY_CRITERIA.map(id=>{
   const all=reports.map(r=>r.story_assessment?.criteria?.find(c=>c.id===id));
   const index=all.findIndex(c=>c?.status==='CONCERN');
-  return {id,status:all.some(c=>!c||c.status==='NOT_EVALUATED')?'NOT_EVALUATED':index>=0?'CONCERN':'PASS',evidence:all.flatMap(c=>c?.evidence||[]),...(index>=0?{issue_id:issueIds[index].get(all[index].issue_id)}:{})};
+  // Each scoped report has already passed evidence validation. A silent scene
+  // does not cancel an actual dialogue assessment in another batch.
+  const pending=all.some((c,i)=>{
+   if(!c)return true;
+   if(c.status!=='NOT_EVALUATED')return false;
+   const script=scopes[i];
+   return id!=='dialogue_function' || !script || !isSilentDialogueAssessment(script,c);
+  });
+  const status=pending||all.every(c=>c?.status==='NOT_EVALUATED')?'NOT_EVALUATED':index>=0?'CONCERN':'PASS';
+  return {id,status,evidence:all.flatMap(c=>c?.evidence||[]),...(index>=0?{issue_id:issueIds[index].get(all[index].issue_id)}:{})};
  })};
  return {story_assessment,...(type_review?{type_review}:{}),review_id:'REVIEW_CHAPTER_AGGREGATE',review_stage:'FINAL_REVIEW',review_scope:STAGES,reviewed_revisions:sourceRevisions(state,'review'),review_status:revise?'REVISE_REQUIRED':issues.length?'PASS_WITH_WARNINGS':'PASS',scores,score_evidence,issues,blocking_issue_count:blocking,delivery_allowed:!revise,unverified_items:reports.flatMap(r=>r.unverified_items||[]),theme_evidence:reports.flatMap(r=>r.theme_evidence||[]),budget_checks:reports.flatMap(r=>r.budget_checks||[]),...(dimension_review?{dimension_review}:{}),chapter_reviews:reports.map(r=>({review_id:r.review_id,review_status:r.review_status,execution_provenance:r.execution_provenance}))};
 }
@@ -410,6 +438,7 @@ function reviewPayload(batch:any,instructions:string) {
  if(instructions!==GLOBAL_INSTRUCTIONS && instructions!==LOCAL_REVIEW_INSTRUCTIONS) {
   contract+='\n报告顶层必须含 review_id、review_stage、review_status 和 story_assessment。每条 issues 的 issue_id、description、location、evidence、responsible_agent、recheck_criteria 均为非空字符串。story_assessment.criteria 每项须使用真实 scene_id 和具体 reason，不能用 scores 或 score_evidence 代替。';
   contract+='\n只有完整核查本次范围内所有阶段且具备逐项故事评价证据后才可通过。PASS 或 PASS_WITH_WARNINGS 必须填写 review_stage="FINAL_REVIEW" 并在 review_scope 中列出全部五个阶段。缺少材料或证据时返回 REVISE_REQUIRED，明确列出未核实项，不得补造评价。';
+  contract+='\n通过时 scores 必须逐项给出有依据的数值，必评项：'+requiredReviewScores(input.inputs.assets?.data).join(', ')+'。必评项不能填 null，无法评估时返回 REVISE_REQUIRED 并列入 unverified_items。';
   const warnings=narrativeDiagnostics(input.inputs.script?.data);
   if(warnings.length) {
    input.speech_budget_warnings=warnings;
@@ -502,7 +531,7 @@ export async function runIndependentReview(config:any,state:any,options:any={}) 
   reports.push(report);
   if(!cached&&options.onCheckpoint)await options.onCheckpoint(cacheKey,structuredClone(report));
  }
- let combined=combineReports(reports,state);
+ let combined=combineReports(reports,state,batches.map(batch=>batch.input.inputs.script.data));
  if(batches.length>1) {
   const globalBatch=globalReviewInput(state,reports,independentReviewInput(state).input);
   assertReviewBudget(GLOBAL_INSTRUCTIONS,globalBatch.input,budget);

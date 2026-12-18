@@ -275,3 +275,11 @@ test('项目准备拒绝无效操作、错误主体和无编号审核，给出�
  await assert.rejects(()=>tool.execute({action:'prepare',subjectType:'other'},exec),{code:'INVALID_SUBJECT_TYPE',diagnosticField:'subjectType'});
  await assert.rejects(()=>tool.execute({action:'review'},exec),{code:'INVALID_PROJECT_ID',diagnosticField:'projectId'});
 }));
+
+test('分镜优先取时长列，时间范围不混用秒、分钟或帧',()=>{
+ const check=(value,header='时长')=>api.validateStoryboardPlan(
+  '| 镜号 | 时间点 | '+header+' | 画面 |\n| --- | --- | --- | --- |\n| 1 | 00:00 | '+value+' | 晨光 |',[{seconds:5}],5);
+ for(const value of ['5秒','0-5秒','0s–5s','00:58–01:03','0.2-5.2秒'])assert.equal(check(value).totalSeconds,5);
+ for(const value of ['0-5分钟','0-5毫秒','0-5帧','00:00-00:60','0-5秒后','5-0秒'])assert.throws(()=>check(value),/秒数|合计/);
+ assert.throws(()=>check('0-5','时长（分钟）'),/秒数/);
+});

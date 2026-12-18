@@ -48,8 +48,8 @@ function selections(input: unknown): Selection {
     const key = canonicalDimensionKey(rawKey);
     if (!Object.hasOwn(REGISTRY, key)) throw Error('UNKNOWN_CREATIVE_DIMENSION:' + rawKey);
     const dimension = key as Dimension;
-    const values = [...new Set(Array.isArray(value) ? value : [value])]
-      .map(id=>canonicalOptionId(dimension,id));
+    const normalized = (Array.isArray(value) ? value : [value]).map(id=>canonicalOptionId(dimension,id));
+    const values = [...new Set([...(result[dimension] || []), ...normalized])];
     const limit = CREATIVE_PROFILE_LIMITS[dimension];
     const invalid = values.some(id => typeof id !== 'string' || !Object.hasOwn(REGISTRY[dimension], id));
     if (invalid || values.length > limit) {

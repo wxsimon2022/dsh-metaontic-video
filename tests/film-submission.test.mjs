@@ -156,3 +156,15 @@ test('分镜引用与时长错误一次返回，修正后通过且不改写输�
  assert.deepEqual(shot,before);
  assert.equal(checkSubmission(project,'shots',{shots:[{...shot,prop_ids:['cup'],end_ms:15000}]}).valid,true);
 });
+
+test('专业命令直接接收原生参数，保留引号换行，不合并冲突内容',()=>{
+ const base={projectId:'123e4567-e89b-12d3-a456-426614174000',expectedRevision:1};
+ for(const action of ['chapter_plan','revise','configure_profile','verify_issue']){
+  const value={text:'第一行\n"台词"'};
+  const list=['chapter_plan','revise'].includes(action);
+  const args={...base,action,issueId:'issue_1',stage:'script',...(list?{commandItems:[value]}:{commandData:value})};
+  assert.deepEqual(parseFilmCommand(args).payload,list?[value]:value);
+  assert.throws(()=>parseFilmCommand({...args,content:'{}'}),/INVALID_COMMAND_PAYLOAD/);
+  assert.throws(()=>parseFilmCommand({...args,commandData:value,commandItems:[value]}),/INVALID_COMMAND_PAYLOAD/);
+ }
+});

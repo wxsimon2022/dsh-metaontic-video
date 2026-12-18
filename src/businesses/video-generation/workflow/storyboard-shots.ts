@@ -8,9 +8,16 @@ const isShotSizeColumn = (value: string) => /景别|镜别|shot\s*size/i.test(va
 const cells = (line: string) => line.trim().replace(/^\|/, '').replace(/\|$/, '')
   .split(/(?<!\\)\|/).map(value => value.trim().replace(/\\\|/g, '|'));
 
-function durationOf(value: string) {
-  const range = value.match(/(\d+(?:\.\d+)?)\s*(?:秒|s)?\s*[–—~～至-]\s*(\d+(?:\.\d+)?)/i);
-  if (range) return Number(range[2]) - Number(range[1]);
+function durationOf(value: string, header: string) {
+  value = value.replace(/^\*\*(.+)\*\*$/, '$1').trim();
+  // Never treat a minute, frame count or part of a clock timestamp as seconds.
+  if (/分钟|毫秒|分[）)]|帧|\b(?:min(?:utes?)?|ms|frames?)\b/i.test(header)) return null;
+  if (/^(?:时长|时间|duration|time)\s*(?:\(\s*(?:秒|s)\s*\)|（\s*(?:秒|s)\s*）|\/\s*(?:秒|s))$/i.test(header)
+      && /^\d+(?:\.\d+)?$/.test(value)) return Number(value);
+  const clock = value.match(/^(\d+):([0-5]\d(?:\.\d+)?)\s*[–—~～至-]\s*(\d+):([0-5]\d(?:\.\d+)?)$/);
+  if (clock) return Number(((Number(clock[3])-Number(clock[1]))*60+Number(clock[4])-Number(clock[2])).toFixed(6));
+  const range = value.match(/^(\d+(?:\.\d+)?)\s*(?:秒|s)?\s*[–—~～至-]\s*(\d+(?:\.\d+)?)\s*(?:秒|s)?$/i);
+  if (range) return Number((Number(range[2]) - Number(range[1])).toFixed(6));
   const explicit = value.match(/^(\d+(?:\.\d+)?)\s*(?:秒|s)$/i);
   return explicit ? Number(explicit[1]) : null;
 }
@@ -28,7 +35,8 @@ export function inspectStoryboardTable(script: string) {
     const titleAt = header.findIndex(value => /镜号|镜头|shot|^镜$|^(?:生成)?(?:分段|段落|段)(?:编号|序号|号)?$/i.test(value));
     const visualAt = header.findIndex(value => /画面|visual|详情|描述|^分镜内容$/i.test(value));
     if (titleAt < 0 || visualAt < 0 || titleAt === visualAt) continue;
-    const timeAt = header.findIndex(value => /时间|时长|time|duration/i.test(value));
+    const durationAt = header.findIndex(value => /时长|duration/i.test(value));
+    const timeAt = durationAt >= 0 ? durationAt : header.findIndex(value => /时间|time/i.test(value));
     if (header[titleAt].includes("段") && timeAt < 0) continue;
     const framingAt = header.findIndex(isShotSizeColumn);
     const viewAt = header.findIndex(value => /视角|机位角度|view\s*angle|angle|perspective/i.test(value));
@@ -46,7 +54,7 @@ export function inspectStoryboardTable(script: string) {
         continue;
       }
       const visual = String(row[visualAt] || '').trim();
-      const duration = timeAt >= 0 ? durationOf(String(row[timeAt] || '')) : null;
+      const duration = timeAt >= 0 ? durationOf(String(row[timeAt] || ''),header[timeAt]) : null;
       if (!visual) errors.push(`第${rowNumber}行缺少画面描述`);
       rows.push({
         rowNumber,

@@ -15,7 +15,7 @@ test('角色和提交契约不向创意、编剧注入资产字段或审核评�
 });
 test('章节和正文来源按项目策略决定，不要求章节项目重提整片',()=>{
  assert.match(api.FILM_WORKFLOW_GUIDANCE,/canonical_v1.*screenplay由工具渲染、可以省略/);
- assert.match(api.FILM_WORKFLOW_GUIDANCE,/达到600秒.*chapter_submit.*不重新submit整片聚合对象/);
+ assert.match(api.FILM_WORKFLOW_GUIDANCE,/达到300秒.*chapter_submit.*不重新submit整片聚合对象/);
  assert.match(api.FILM_WORKFLOW_GUIDANCE,/历史非章节项目沿其submit契约/);
  assert.doesNotMatch(api.FILM_WORKFLOW_GUIDANCE,/分批创作但按当前工具提交完整阶段聚合对象/);
 });

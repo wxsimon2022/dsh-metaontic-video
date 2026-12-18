@@ -106,6 +106,10 @@ test('脚本只在正文生成一次：storyboard 落盘并渲染示意图，rev
   const board=await h.project.execute({action:'storyboard',projectId:p.projectId,scriptPath:h.script,captureScript:true},h.exec);
   assert.match(board.path,/storyboard-v1\.svg$/,'示意图按版本命名，审核守卫按文件名找得到');
   assert.equal(board.shots,2);
+  assert.equal(board.reviewPreparation.projectId,p.projectId);
+  assert.equal(board.reviewPreparation.confirmed.duration,20);
+  assert.ok(board.reviewPreparation.required.includes('specification.prompt'));
+  assert.doesNotMatch(board.hint,/只传scriptPath/);
   assert.match(board.markdown,/^!\[分镜示意图\]\(<.*storyboard-v1\.svg>\)$/);
   const svg=await readFile(board.path,'utf8');
   assert.ok(svg.includes('镜头 2')&&svg.includes('欢迎回来')&&svg.includes('前台接待与行李特写'),'按分镜表渲染每一个镜头');

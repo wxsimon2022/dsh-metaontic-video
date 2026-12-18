@@ -185,7 +185,14 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
           ...(pages?{presentation:{scriptPath,part,parts:pages.length,markdown:last?`${pages[part-1]}\n\n${markdown}\n\n${link}`:pages[part-1]},
             ...(last?{reviewArguments:{action:'review',projectId:project.id,scriptPath,toolName:'video_generate',useCompiledPlan:true}}
               :{nextArguments:{action:'storyboard',projectId:project.id,materialPart:part+1}})}:{}),
-          hint: '脚本已保存，后续review只传scriptPath，不传captureScript，也不重复展示同版脚本。把 markdown 与 link 原样放进用户可见正文一次，再调用review；不要预判SVG无法显示，不自行转PNG、截图或运行浏览器/系统转换命令，自行转换图不能替代审核绑定原图。补展示只贴presentation.markdown，不追加已经展示的图片或其他格式副本。示意图为本地符号草图，只辅助理解主体类别，不代表精确构图、真实文物外观或生成效果；未知主体会标注待细化。不要自己写绘图代码或 SVG，也不要调用付费出图模型。' };
+          ...(!pages ? {reviewPreparation:{
+            action:'review', projectId:project.id, scriptPath,
+            confirmed:{duration:planning.duration,ratio:planning.ratio,resolution:planning.resolution},
+            required:['toolName','specification.prompt','specification.duration','specification.ratio','specification.resolution'],
+          }} : {}),
+          hint: (pages ? (last?'展示最后一页后按 reviewArguments 调用 video_project。':'先按 nextArguments 继续展示，末页前不得审核。')
+            :'脚本已保存。展示分镜后用 video_project(action:review)，不要用 approve。沿用 projectId 和 scriptPath，顶层传 toolName。将 reviewPreparation.confirmed 中的制作参数放进 specification，补齐真实 prompt、逐段提示词和已确认素材；续做保留原 resume，不能直接提交准备信息。')
+            + '不传captureScript，也不重复展示同版脚本。普通项目把 markdown 与 link 原样放进用户可见正文一次，专业项目逐页展示 presentation.markdown；不要预判SVG无法显示，不自行转PNG、截图或运行浏览器/系统转换命令，自行转换图不能替代审核绑定原图。补展示只贴presentation.markdown，不追加已经展示的图片或其他格式副本。示意图为本地符号草图，只辅助理解主体类别，不代表精确构图、真实文物外观或生成效果；未知主体会标注待细化。不要自己写绘图代码或 SVG，也不要调用付费出图模型。' };
         });
       }
       if (!['prepare', 'review'].includes(args.action)) throw Object.assign(new Error('未知项目操作。video_project 仅支持 prepare、status、storyboard、review、review_segment。新建普通项目用 prepare；专业项目的 create、read、submit 使用 film_project。'), {code:'INVALID_PROJECT_ACTION'});

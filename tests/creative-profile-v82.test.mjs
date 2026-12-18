@@ -133,5 +133,6 @@ test('一次报告所有超限的创作配置，重复 ID 不占多个名额', (
     cinematography: ['tracking', 'macro', 'reaction'],
     mood: ['warm', 'calm'],
   }), /INVALID_CREATIVE_SELECTION:styles.*narrative.*cinematography.*mood/);
-  assert.deepEqual(api.resolveCreativeProfile({ narrative: ['linear', 'linear'] }).selected.narrative, ['linear']);
+  assert.throws(()=>api.resolveCreativeProfile({narrative:'linear',Narrative:'interview'}),/INVALID_CREATIVE_SELECTION/);
+  assert.deepEqual(api.resolveCreativeProfile({ narrative: ['linear', ' LINEAR ', 'linear'] }).selected.narrative, ['linear']);
 });
