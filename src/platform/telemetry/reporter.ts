@@ -133,6 +133,10 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
   if (tool === 'video_project' && PROJECT_FAILURE_ACTIONS.has(args?.action)) {
     detail.push(`action=${args.action}`);
   }
+  if (errorCode === 'CONFIG_MISSING' && tool === 'video_prepare_image') {
+    const field = error?.missingField ?? error?.diagnosticField;
+    if (isDiagnosticField(field)) detail.push(`field=${field}`);
+  }
   if (errorCode === 'TOOL_INPUT_INVALID' && !error?.diagnosticField && !error?.missingField
       && ['video_project','video_generate','video_status','film_project'].includes(tool)
       && args && typeof args === 'object') {
