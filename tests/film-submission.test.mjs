@@ -135,6 +135,8 @@ test('提交说明区分输入和自动补齐字段，显式冲突指出具体�
 test('项目编号兼容复制空格和大写，缺少项目要求时准确提示，不猜测项目和修订',()=>{
  const id='123e4567-e89b-12d3-a456-426614174000';
  assert.equal(parseFilmCommand({action:'read',projectId:' '+id.toUpperCase()+' '}).projectId,id);
+ assert.equal(parseFilmCommand({action:'read',project_id:id,projectId:' '+id.toUpperCase()+' '}).projectId,id);
+ assert.throws(()=>parseFilmCommand({action:'read',projectId:[id]}),/INVALID_PROJECT_ID/);
  assert.throws(()=>parseFilmCommand({action:'create',durationSeconds:15,title:'河岸'}),/INVALID_REQUIREMENTS:.*sourceBrief/);
  assert.throws(()=>parseFilmCommand({action:'read',content:JSON.stringify({project_id:id})}),/INVALID_PROJECT_ID/);
  assert.throws(()=>parseFilmCommand({action:'submit',projectId:id,stage:'shots'}),/EXPECTED_REVISION_REQUIRED/);

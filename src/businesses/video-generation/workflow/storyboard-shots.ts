@@ -32,7 +32,7 @@ export function inspectStoryboardTable(script: string) {
     if (fenced || !lines[i].includes('|')) continue;
     const header = cells(lines[i]).map(value => value.replace(/^\*\*(.+)\*\*$/, '$1').trim()), separator = cells(lines[i + 1]);
     if (separator.length !== header.length || !separator.every(value => /^:?-{3,}:?$/.test(value))) continue;
-    const titleAt = header.findIndex(value => /镜号|镜头|shot|^镜$|^(?:生成)?(?:分段|段落|段)(?:编号|序号|号)?$/i.test(value));
+    const titleAt = header.findIndex(value => !isShotSizeColumn(value) && /镜号|镜头|shot|^分镜(?:编号|序号|号)?$|^镜$|^(?:生成)?(?:分段|段落|段)(?:编号|序号|号)?$/i.test(value));
     const visualAt = header.findIndex(value => /画面|visual|详情|描述|^分镜内容$/i.test(value));
     if (titleAt < 0 || visualAt < 0 || titleAt === visualAt) continue;
     const durationAt = header.findIndex(value => /时长|duration/i.test(value));

@@ -47,7 +47,7 @@ const ROUTES = {
 const DEPS = STAGE_DEPS;
 /** 意图由主控按语义显式选择；不通过关键词猜测批准或自动执行写操作。 */
 export function routeIntent(state: any, intent: string, entityIds: string[] = []) {
- if (!Object.hasOwn(ROUTES,intent)) throw Error('UNKNOWN_INTENT');
+ if (!Object.hasOwn(ROUTES,intent)) throw Error('UNKNOWN_INTENT:route 必须指定 intent，可选 '+INTENTS.join('、')+'。仅查询下一步请用 next。');
  if (!Array.isArray(entityIds) || entityIds.some(id=>typeof id!=='string'||!id.trim()))throw Error('INVALID_SCOPE');
  const [role,stage] = ROUTES[intent];
  const dependencies=stage ? DEPS[stage] : [];

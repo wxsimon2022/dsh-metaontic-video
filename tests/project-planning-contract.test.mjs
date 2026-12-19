@@ -75,6 +75,8 @@ test('计划变更会清掉旧审核和分镜，规格相同则保留', () => {
 test('普通项目分镜表必须逐行对应生成计划并闭合总时长', () => {
   const plan = [{ kind: 'generate', seconds: 15 }, { kind: 'extend', seconds: 15 }];
   const valid = scriptTable('| 1 | 清晨的湖面 | 15秒 |\n| 2 | 岸边的人物 | 15秒 |');
+  const numbered = '|分镜编号|画面|时长|\n|---|---|---|\n|1|湖面|15秒|\n|2|岸边|15秒|';
+  assert.equal(api.validateStoryboardPlan(numbered, plan, 30).totalSeconds, 30);
   assert.equal(api.validateStoryboardPlan(valid, plan, 30).totalSeconds, 30);
   assert.throws(()=>api.validateStoryboardPlan(valid,[{seconds:10},{seconds:20}],30),
     {code:'STORYBOARD_PLAN_INVALID',expectedRows:2,actualRows:2,diagnosticReason:'ROW_DURATION'});

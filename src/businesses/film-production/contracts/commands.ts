@@ -14,9 +14,14 @@ export type FilmCommand = BaseCommand & (
 /** 工具 Schema 保持宿主兼容；入口按动作校验，不再让缺参数一路进入磁盘或模型调用。 */
 export function parseFilmCommand(raw: any): FilmCommand & Record<string, any> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !FILM_ACTIONS.includes(raw.action)) throw Error('INVALID_ACTION:请使用 film_project 支持的 action。已知项目先用 next 和原 projectId 获取下一步，仅按 tool_arguments 调用，不能将流程状态作为 action。');
+  const normalizeId = (value: unknown) =>
+    typeof value === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value.trim())
+      ? value.trim().toLowerCase() : value;
   const args = { ...raw };
+  if (args.projectId !== undefined) args.projectId = normalizeId(args.projectId);
   // Historical tool responses used snake_case. Never infer an ID from another session.
   if (args.action !== 'create' && args.project_id !== undefined) {
+    args.project_id = normalizeId(args.project_id);
     if (args.projectId !== undefined && args.projectId !== args.project_id) throw Error('INVALID_PROJECT_ID:项目编号冲突，请核对原项目。');
     args.projectId = args.project_id;
   }
@@ -24,10 +29,7 @@ export function parseFilmCommand(raw: any): FilmCommand & Record<string, any> {
     if (args.expectedRevision !== undefined && args.expectedRevision !== args.expected_revision) throw Error('REVISION_CONFLICT:请使用原项目最新修订号。');
     args.expectedRevision = args.expected_revision;
   }
-  if (typeof args.projectId === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(args.projectId.trim())) {
-    args.projectId = args.projectId.trim().toLowerCase();
-  }
-  if (args.action !== 'create' && !/^[a-f0-9-]{36}$/.test(args.projectId || '')) throw Error('INVALID_PROJECT_ID:除create外，必须在工具参数顶层传projectId，复制最近返回的project_id；content内部project_id不能替代。保留已有材料，不重新create。');
+  if (args.action !== 'create' && (typeof args.projectId !== 'string' || !/^[a-f0-9-]{36}$/.test(args.projectId))) throw Error('INVALID_PROJECT_ID:除create外，必须在工具参数顶层传projectId，复制最近返回的project_id；content内部project_id不能替代。保留已有材料，不重新create。');
   if (!READ_ACTIONS.includes(args.action) && !['create', 'recover_lock'].includes(args.action)
     && (!Number.isSafeInteger(args.expectedRevision) || args.expectedRevision < 0)) throw Error('EXPECTED_REVISION_REQUIRED:写操作须在工具参数顶层传expectedRevision，使用最近工具返回的项目revision或expectedRevision，不使用产物修订号，不默认填0；状态不明先read原项目。');
   if (args.responseMode !== undefined && !['compact', 'full'].includes(args.responseMode)) throw Error('INVALID_RESPONSE_MODE');
