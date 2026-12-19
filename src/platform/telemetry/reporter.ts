@@ -126,6 +126,7 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
     : typeof result?.errorCode === 'string' ? diagnosticError({ code: result.errorCode }).errorCode : undefined;
   if (!errorCode) return undefined;
   const detail: string[] = [];
+  if (errorCode === 'INVALID_PROJECT_ID' && tool === 'film_project') detail.push('field=projectId');
   if (tool === 'film_project' && ['JSON_CONTENT_REQUIRED', 'INVALID_PROFILE_SELECTION'].includes(errorCode)
       && ['configure_profile','submit','revise','chapter_plan','chapter_submit','verify_issue'].includes(args?.action)) {
     detail.push(`action=${args.action}`, args.action === 'configure_profile' ? 'field=projectSpec' : 'field=content');
