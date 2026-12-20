@@ -456,8 +456,9 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
     const selectProject = (id: string) => { setCanvasError(''); setSelected(id); setView('project'); };
     const showProjects = () => {
       if (view === 'project' && (selected === commerceConversationId || commerceRows.some(row => row.id === selected))) {
-        setView('commerce'); setCommerceRoute('projects'); return;
+        setSelected(null); setView('commerce'); setCommerceRoute('projects'); return;
       }
+      setSelected(null);
       setView('projects');
     };
     const icon = (name: string) => workbenchIcon(h, name);

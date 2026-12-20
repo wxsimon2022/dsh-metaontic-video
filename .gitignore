@@ -65,3 +65,4 @@ preview/.build/
 
 # 宿主详情读取的物理语言文件，由build与dist/locale同步生成
 /locale/*.json
+/local
