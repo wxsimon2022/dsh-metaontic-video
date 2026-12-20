@@ -67,7 +67,7 @@ export function scriptTool(config: any) {
         const field = independent
           ? '文本模型 API密钥'
           : `${connectionLabel(live)} API密钥`;
-        throw Object.assign(new Error(`请到插件设置页填写并保存${field}。`), { code: 'CONFIG_MISSING', missingField: independent ? 'textApiKey' : isMetaontic(live) ? 'metaonticApiKey' : 'volcengineApiKey' });
+        throw Object.assign(new Error(`请到插件设置页填写并保存${field}。本次未请求文本模型，保存前请勿重复调用 video_script，也不要在聊天中发送密钥。`), { code: 'CONFIG_MISSING', missingField: independent ? 'textApiKey' : isMetaontic(live) ? 'metaonticApiKey' : 'volcengineApiKey' });
       }
       const project = await readProject(args.projectId, exec);
       if (project.filmSource) throw new Error('专业项目不使用video_script；请按film_project当前角色任务创作并submit。');

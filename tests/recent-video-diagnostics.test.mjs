@@ -172,3 +172,21 @@ test('安装前检查 macOS 和 Windows 常用路径，发现现有 FFmpeg 时�
     }
   }
 });
+
+test('安装命令异常与成功后未发现二进制分开，安装 Homebrew 后等待确认', async () => {
+  assert.equal(api.classifyFfmpegInstallFailure('执行超时', null), 'install_command_failed');
+  assert.equal(api.classifyFfmpegInstallFailure('Download complete', 0), 'install_not_found_after_install');
+  const commands = [];
+  const context = vm.createContext({
+    resolveBinary: (_, key, fallback) => fallback,
+    ffmpegInstallOptions: () => ({ os: 'macOS', installs: [{ command: 'brew install ffmpeg' }], bootstrap: { command: 'bootstrap' } }),
+    probeBinaryVersion: async () => null,
+    tail: value => value,
+    runProcess: async command => { commands.push(command); return { code: 0 }; },
+  });
+  vm.runInContext(sourceOf('businesses/video-generation/tools/video-setup'), context);
+  const result = await context.setupTool({}).execute({ install: true, target: 'package-manager' }, {});
+  assert.equal(result.status, 'pending');
+  assert.equal(result.installCommand, 'brew install ffmpeg');
+  assert.deepEqual(commands, ['bootstrap']);
+});

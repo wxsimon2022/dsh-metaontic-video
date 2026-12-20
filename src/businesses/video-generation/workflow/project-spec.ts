@@ -17,7 +17,7 @@ export type ProjectPlanning = {
 };
 
 export function normalizeProjectRatio(value: any): '16:9' | '9:16' | '' {
-  const text = String(value ?? '').trim().toLowerCase().replace(/\s+/g, '');
+  const text = String(value ?? '').replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xfee0)).trim().toLowerCase().replace(/\s+/g, '');
   if (['16:9', '16：9', '横屏', '横版', 'landscape'].includes(text)) return '16:9';
   if (['9:16', '9：16', '竖屏', '竖版', 'portrait'].includes(text)) return '9:16';
   return '';

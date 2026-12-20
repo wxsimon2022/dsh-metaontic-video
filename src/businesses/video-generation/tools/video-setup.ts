@@ -6,8 +6,8 @@ export function classifyFfmpegInstallFailure(output:string, exitCode:number|null
   if(/winget[^\r\n]*(?:not recognized|not found|不是内部或外部命令|无法识别)|(?:not recognized|not found|不是内部或外部命令)[^\r\n]*winget/i.test(output))return 'package_manager_missing';
   if(/access is denied|permission denied|0x80070005|需要提升权限|拒绝访问|requires elevation/i.test(output))return 'permission_denied';
   if(/no package found|source[^\r\n]*(?:unavailable|failed|not found)|找不到匹配的程序包/i.test(output))return 'package_not_found';
-  if(/network|internet|download|connection|proxy|0x80072|网络|连接超时|下载失败|证书/i.test(output))return 'network_or_source';
-  if(Number.isInteger(exitCode)&&exitCode!==0)return 'install_command_failed';
+  if(exitCode!==0 && /network|internet|download|connection|proxy|0x80072|网络|连接超时|下载失败|证书/i.test(output))return 'network_or_source';
+  if(exitCode!==0)return 'install_command_failed';
   return 'install_not_found_after_install';
 }
 function installFailureGuidance(reason:string, os:string) {
@@ -94,6 +94,8 @@ export function setupTool(config) {
         const lines = [];
         if (value?.requiresConfiguration) {
           lines.push('已找到 ffmpeg，请先在插件设置中保存下方路径，避免重复安装。');
+        } else if (status === 'pending') {
+          lines.push('FFmpeg 尚未验证。');
         } else if (status === 'ready') {
           lines.push('本机环境没问题：ffmpeg 已经能用了，长视频可以直接合并成一条。');
         } else if (status === 'installed') {
@@ -106,7 +108,7 @@ export function setupTool(config) {
           lines.push('用户同意的话，我可以用 video_setup（install=true）直接帮他装。');
         } else if (status === 'failed') {
           lines.push('ffmpeg 没装成功。按下面步骤处理后再检查，无需重新生成视频。');
-          lines.push(note || '');
+
           if(Array.isArray(manualSteps))lines.push(...manualSteps.map((step,index)=>`${index+1}. ${step}`));
           else lines.push(`手动步骤：${installCommand || ''}`);
         } else {
@@ -204,6 +206,10 @@ export function setupTool(config) {
       }
 
       const output = tail(installLog, 800);
+      if (target === 'package-manager' && bootstrap && installExitCode === 0) {
+        return { ...base, status: 'pending', output, installCommand: installs[0].command,
+          note: 'Homebrew 安装命令已完成。请先运行 brew --version 验证，再确认是否安装 FFmpeg。' };
+      }
       const afterVersion = await probeBinaryVersion(binary, signal);
       if (afterVersion) {
         return {

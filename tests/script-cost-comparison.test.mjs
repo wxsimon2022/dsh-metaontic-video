@@ -119,3 +119,14 @@ test('Seedance 2.5 30s official base estimate matches current published 480P/720
   assert.equal(result.official.cny,expected);
  }
 });
+
+test('试算工具声明与执行都接受大写及全角规格', async () => {
+ const {tool}=setup(base);
+ for(const resolution of ['720P','720','７２０Ｐ']){
+  assert.ok(tool.parameters.properties.resolution.enum.includes(resolution));
+  assert.ok(tool.parameters.properties.ratio.enum.includes('１６：９'));
+  const result=await tool.execute({...args,resolution,ratio:'１６：９'});
+  assert.equal(result.ratio,'16:9');
+  assert.equal(result.resolution,'720p');
+ }
+});
