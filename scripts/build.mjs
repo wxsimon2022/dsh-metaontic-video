@@ -47,7 +47,7 @@ if (target === 'all' || target === 'host') {
   await rm('dist/index.js', { force: true });
   await rm('dist/presets', { recursive: true, force: true });
   await mkdir('dist', { recursive: true });
-  await build({entryPoints:['src/index.ts'],bundle:true,charset:'utf8',format:'esm',platform:'node',target:'node20',minifySyntax:true,define:defines,outfile:'dist/index.js'});
+  await build({entryPoints:['src/index.ts'],bundle:true,charset:'utf8',format:'esm',platform:'node',target:'node22',minifySyntax:true,define:defines,outfile:'dist/index.js'});
 }
 if (target === 'all' || target === 'client') {
   await rm('dist/client.js', { force: true });
@@ -59,7 +59,7 @@ if (target === 'all' || target === 'client') {
 if (target === 'all' || target === 'host') {
   await mkdir('dist/presets', { recursive: true });
   for (const preset of ['video-director', 'creative-video-designer', 'image-creator']) {
-    await build({entryPoints:[`src/agents/presets/${preset}.ts`],bundle:true,charset:'utf8',format:'esm',platform:'node',target:'node20',external:['@deepseek-ai/dsh-agent-preset'],outfile:`dist/presets/${preset}.js`});
+    await build({entryPoints:[`src/agents/presets/${preset}.ts`],bundle:true,charset:'utf8',format:'esm',platform:'node',target:'node22',external:['@deepseek-ai/dsh-agent-preset'],outfile:`dist/presets/${preset}.js`});
   }
 }
 

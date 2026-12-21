@@ -15,8 +15,8 @@ stages:
       - step: build@nodejs
         name: build_test
         displayName: 安装依赖、构建与测试
-        # 构建机实际使用下面命令准备的 Node 20，本字段不决定构建结果；下拉里若有 18 及以上的版本，选哪个都可以
-        nodeVersion: 20.11.1
+        # 校验预装和缓存的 Node，版本不符时下载 Node 22。
+        nodeVersion: 22.24.0
         commands:
           - 'set -x'
           - 'echo "构建机 $(uname -s -m) / $(head -1 /etc/os-release 2>/dev/null) / $(ldd --version 2>/dev/null | head -1)"'
@@ -24,9 +24,10 @@ stages:
           - 'echo "提交 $(git log -1 --oneline 2>/dev/null)"'
           - 'echo "标签 $(git describe --tags --exact-match HEAD 2>/dev/null || echo 无)"'
           - 'for c in curl wget tar git python3 python yum dnf apt-get; do printf "%s=%s " "$c" "$(command -v $c || echo 无)"; done; echo'
-          - 'command -v node >/dev/null 2>&1 || for p in "$HOME"/.local/node/bin/node /opt/*/bin/node /opt/*/*/bin/node /usr/local/*/bin/node /usr/local/lib/nodejs/*/bin/node "$HOME"/.nvm/versions/node/*/bin/node; do [ -x "$p" ] && { export PATH="$(dirname "$p"):$PATH"; break; }; done'
-          - 'if ! command -v node >/dev/null 2>&1; then'
-          - 'NODE_VERSION=20.19.0'
+          - 'valid_node() { "$1" -e "const [major,minor]=process.versions.node.split(\".\").map(Number); process.exit(major===22 && minor>=12 ? 0 : 1)" 2>/dev/null; }'
+          - 'if ! valid_node node && valid_node "$HOME/.local/node/bin/node"; then export PATH="$HOME/.local/node/bin:$PATH"; fi'
+          - 'if ! valid_node node; then'
+          - 'NODE_VERSION=22.24.0'
           - 'if uname -m | grep -qE "aarch64|arm64"; then ARCH=linux-arm64; else ARCH=linux-x64; fi'
           - 'GLIBC=$(ldd --version 2>/dev/null | head -1 | grep -oE "[0-9]+\.[0-9]+$")'
           - 'if [ -n "$GLIBC" ] && [ "${GLIBC%%.*}" = 2 ] && [ "${GLIBC#*.}" -lt 28 ]; then FLAVOR="$ARCH-glibc-217"; BASE=https://cdn.npmmirror.com/binaries/node-unofficial-builds; else FLAVOR="$ARCH"; BASE=https://cdn.npmmirror.com/binaries/node; fi'
@@ -46,7 +47,7 @@ stages:
           - 'export PATH="$NODE_DIR/bin:$PATH"'
           - 'fi'
           - 'node -v && npm -v || { echo "构建机上没有可用的 Node/npm，请把本次流水线日志发给维护者"; exit 1; }'
-          - 'V=$(node -p process.versions.node | cut -d. -f1); [ "$V" -ge 18 ] || { echo "构建需要 Node 18 及以上，当前为 $V"; exit 1; }'
+          - 'valid_node node || { echo "构建需要 Node 22.12.0 及以上的 22.x"; exit 1; }'
           - 'npm config set registry https://registry.npmmirror.com'
           - 'npm ci'
           - 'npm run build'
