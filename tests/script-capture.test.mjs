@@ -74,3 +74,9 @@ test('短稿识别加粗时长和表头显式标秒，未注明单位的数字�
  const explicit=body.replace('（秒）','').replace('**5**','**5秒**');
  assert.equal(api.captureScriptBody(explicit),explicit);
 });
+
+test('说明文字后的加粗书名号片名保留在短稿中',()=>{
+ const body='**《茶叶》**\n## 分镜表\n| 镜号 | 时长（秒） | 画面 |\n| --- | --- | --- |\n| 1 | 5 | 茶叶舒展 |\n待确认事项：无';
+ assert.equal(api.captureScriptBody('以下为脚本。\n---\n'+body),body);
+ assert.equal(api.captureScriptBody('以下为脚本。\n'+body.replace('## 分镜表','')),body.replace('## 分镜表',''));
+});

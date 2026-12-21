@@ -190,3 +190,20 @@ test('安装命令异常与成功后未发现二进制分开，安装 Homebrew �
   assert.equal(result.installCommand, 'brew install ffmpeg');
   assert.deepEqual(commands, ['bootstrap']);
 });
+
+test('动态提示按当前模型独立检查密钥且不包含密钥值',()=>{
+ const cfg={metaonticApiKey:'dummy-secret',imageUseVideoKey:false,imageApiKey:'dummy-image'};
+ for(const scope of ['production','creation']){
+   const prompt=api.buildPromptGuidance(cfg,scope);
+   assert.match(prompt,/暂停以下调用：普通脚本生成（video_script）。/);
+   assert.doesNotMatch(prompt,/dummy-/);
+   assert.doesNotMatch(api.buildPromptGuidance({...cfg,textApiKey:'dummy-text'},scope),/暂停以下调用|dummy-/);
+ }
+ assert.match(api.buildPromptGuidance({connectionMode:'volcengine',volcengineApiKey:'  '}),/暂停以下调用：普通脚本生成（video_script）、图片生成与改图、视频生成/);
+});
+
+test('winget 源不可用与查询无结果分别处理',()=>{
+ for(const msg of ['Failed when opening source: winget','Source unavailable','打开源失败'])
+   assert.equal(api.classifyFfmpegInstallFailure(msg,1),'network_or_source');
+ assert.equal(api.classifyFfmpegInstallFailure('No package found matching input criteria',1),'package_not_found');
+});

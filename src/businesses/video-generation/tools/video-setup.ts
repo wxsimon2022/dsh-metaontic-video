@@ -5,8 +5,8 @@ import { tail } from '../utils/files.js';
 export function classifyFfmpegInstallFailure(output:string, exitCode:number|null|undefined) {
   if(/winget[^\r\n]*(?:not recognized|not found|不是内部或外部命令|无法识别)|(?:not recognized|not found|不是内部或外部命令)[^\r\n]*winget/i.test(output))return 'package_manager_missing';
   if(/access is denied|permission denied|0x80070005|需要提升权限|拒绝访问|requires elevation/i.test(output))return 'permission_denied';
-  if(/no package found|source[^\r\n]*(?:unavailable|failed|not found)|找不到匹配的程序包/i.test(output))return 'package_not_found';
-  if(exitCode!==0 && /network|internet|download|connection|proxy|0x80072|网络|连接超时|下载失败|证书/i.test(output))return 'network_or_source';
+  if(/no package found|找不到匹配的程序包/i.test(output))return 'package_not_found';
+  if(exitCode!==0 && /source[^\r\n]*(?:unavailable|failed|not found)|failed (?:to open|when opening) source|打开源失败|network|internet|download|connection|proxy|0x80072|网络|连接超时|下载失败|证书/i.test(output))return 'network_or_source';
   if(exitCode!==0)return 'install_command_failed';
   return 'install_not_found_after_install';
 }

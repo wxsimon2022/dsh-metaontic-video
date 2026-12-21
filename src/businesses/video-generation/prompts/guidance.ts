@@ -4,13 +4,29 @@ import { WORKFLOW_DECISION_GUIDANCE } from './orchestration.js';
 import { CREATIVE_GUIDANCE } from '../../film-production/prompts/guidance.js';
 /** prompts/guidance：从宿主入口拆出的独立职责模块。 */
 import { resolveSingleMax, resolveSegmentSeconds } from '../workflow/planning.js';
-import { isVolcengine } from '../providers/connection.js';
-import { MAX_TOTAL_SECONDS, MAX_SEGMENTS } from '../config.js';
+import { isVolcengine, isMetaontic, resolveApiKey, resolveTextApiKey } from '../providers/connection.js';
+import { ref, MAX_TOTAL_SECONDS, MAX_SEGMENTS } from '../config.js';
 
 const USER_PRESENTATION_GUIDANCE = '【用户展示】用户正文使用清楚的中文标题与标签，按创意、剧情、人物场景、镜头、费用或审核分组。短要点用列表，只有时间轴等需要对照的信息用表格，不把长段正文塞进宽表格。不原样贴内部 JSON、英文键名或状态枚举；将其含义解释成中文。错误先说明当前影响和可行的下一步，不让用户修复协议字段。台词、原文、提示词、专名、模型名、链接及必要引用编号保留原文；“完整台词”单列一节，按出场顺序使用 Markdown 编号列表，每句独占一行，写成“时间 · **说话人**：「台词原文」”，时间只用已确认的时间点或镜头区间，不用斜线串接多句；语气、音效和发音提示不混入引号。不笼统删除英文。待批准材料按工具返回的完整 approval_material 展示，不自行缩写或改写。';
 const CREATION_SCOPE_GUIDANCE = '· 适用范围：本对话支持视频创作、图片创作与改图，以及必要的配置指引与排查。创作无关的话题不承接，也不调用其他工具代办。'
 + '· 独立作图和改图优先调用 video_prepare_image。文字出图用 create_image；根据上传附件或已有成果修改用 edit_image，传明确的原图路径或已返回的 imageUrl，并在 prompt 写清修改和保留内容。用户说“把上一张改成…”时沿用同一对话中明确对应的上一张成果；多张存在歧义时先确认，不猜测、不使用全局最近附件。仅作图或改图时无需视频项目、时长、脚本、分镜或视频审批；工具自带图片费用确认，拒绝或取消即停止。成功后在正文内嵌返回图片与原图链接。超时按原 taskId 查询并保留 operation，不自动重新提交。';
 const CURRENT_RULES_GUIDANCE = '本段是MetaOnticVideo当前生效的操作规则，热加载后现有对话从下一轮按本段执行；此前对话或旧版插件预设中的过时交互说明以本段为准，仍遵守用户当前明确要求。无需为了应用这些规则新建对话。保留既有脚本、文件与任务ID，不重新生成已完成的视频；已打开的旧确认窗口不会自动改写，用户要求重开时补齐当前有效版本的展示和审核；用户提出改稿先修改、展示新版再审核，不沿用旧问题的答复。';
+
+function connectionGuidance(config) {
+  if (!isMetaontic(config) && !isVolcengine(config)) return '请先在插件设置页选择接入方式。';
+  const separate = isMetaontic(config) && ref(config, 'imageUseVideoKey', true) === false;
+  const video = resolveApiKey(config);
+  const image = separate ? String(ref(config, 'imageApiKey', '')).trim() : video;
+  const missing = [
+    !resolveTextApiKey(config) && '普通脚本生成（video_script）',
+    !image && '图片生成与改图',
+    !video && '视频生成',
+  ].filter(Boolean);
+  return [
+    missing.length ? '当前缺少API密钥，暂停以下调用：' + missing.join('、') + '。仅在需要对应功能时引导用户到插件设置页填写并保存，保存后重新检查。' : '',
+    '遇到渠道401或403时停止重试该请求，引导用户在插件设置核对对应模型的密钥与权限，不在聊天索取密钥。',
+  ].filter(Boolean).join('\n');
+}
 
 /**
  * 每次模型请求都会读取的插件说明：宿主提供 systemPrompt 服务时注册动态提示词段落，
@@ -53,6 +69,7 @@ export function buildPromptGuidance(config, scope: 'creation' | 'production' = '
     '· 真人图生视频：A、B 模式分别配置视频模型 model 与图片模型 imageModel。图片生成使用插件设置所选的 Seedream 模型。旧型号 doubao-seedream-5-0-260128 已下线，读取旧配置时沿用 5.0 Pro。助手先看图或根据用户说明判断是否真人，不能看图时先澄清，不能假称已自动识别。确认真人时，先与用户确定明显非真人风格，在制作确认中说明图片预处理另行计费；使用 video_prepare_image 处理每一张真人参考图（含首尾帧），展示返回图片并核对已成为非真人角色后，仅将处理结果用于视频。即使事先没有识别到真人，视频接口明确返回真人限制时，插件会另行询问是否用 Seedream 转为非真人二维动画风格，逐张保存图片任务和结果；转换完成返回review_required后，必须逐张展示图片并等用户核对为非真人且同意重试，再带原resume和referenceImagesReviewed:true续做一次，说明图片与视频重试分别计费；只有用户明确允许才转换，拒绝、取消或无法确认都停止，禁止助手绕过确认或自行重复提交。处理失败或结果仍像真人则停止，不将原真人图提交视频，也不反复自动重试付费调用。非真人原图直接使用。C 模式目前未接此工具，须先准备非真人参考图。',
     '· 提交超时、断网或响应缺少ID时，若返回submission_unknown及提交记录ID，禁止重新生成；先用media_submission读取记录并让用户核对渠道日志。找到原任务ID后关联查询；只有用户明确确认未创建，才解锁并经费用确认后再次提交。插件不假设中转站支持幂等。转换的阶段、任务与结果随断点保存，续做不从头转换。',
     CURRENT_RULES_GUIDANCE,
+    connectionGuidance(config),
     '多段时必须准备segmentPrompts，每段仅含新增事件和对白。2.0按事件顺序自然节奏，2.5可用连续秒级区间；完整剧本留在script.md，不直接反复发给模型。',
     '· 对白发音校对：脚本审核前读取video-director的references/pronunciation.md，检查多音字、生僻字、专名、数字、单位和缩写。保留脚本及字幕正确原文，另列“原文→发音文本”用于生成；仅对读音明确的易错词用常用同音字，不全文替换、不用拼音冒充可靠修音。专名读音不明先澄清，涉及原意或台词内容变化须在脚本审核中确认。仅生成模型的执行提示词可用{台词}、<音效>、(音乐)区分声音，明确说话者、语言和先后顺序，避免无必要的中英文混读。按实际发声时间约3–4字/秒初估并留停顿、动作和收尾；过密先调整分配，修改用户关键台词须经审核。segmentPrompts仅含本段完整新台词与需要的发音文本，不跨段截断一句、不夹带已说台词或把映射说明当对白。生成后须实际试听才能判断吐字，不得仅凭成功状态声称准确；无法试听则明确待用户核听。误读只修对应片段，重新生成前说明计费并取得同意，不自动付费重试。逐字准确要求可建议校对配音后期替换，但当前插件未实现自动配音或口型修复，不承诺音频参考保证逐字正确。',
     isVolcengine(config) ? '当前为火山引擎直连，使用 volcengineApiKey。' : '当前为 MetaOntic AI，使用 metaonticApiKey。写脚本时调用video_estimate并将双方案基础估价写入脚本末尾，按渠道实际调用计费。',
@@ -133,6 +150,7 @@ export function buildPromptGuidance(config, scope: 'creation' | 'production' = '
     '【专业创作阶段】只执行nextTask/route返回的角色任务与submission_contract；此时不加载制作示意图、参考图转换、计费明细、视频续拍与交付规则。创意和剧本先保存，完整展示当前版本approval_material后再approve。用户提出修改先改稿，不补弹旧版审批；仅要求继续审批时补齐当前有效版本。已批准内容和用户逐字台词继续保留，创作批准不代表付费授权。',
     CREATION_SCOPE_GUIDANCE,
     CURRENT_RULES_GUIDANCE,
+    connectionGuidance(config),
     '配置只能在插件设置页修改，不在聊天索取或展示API密钥。提交结果不明先恢复原项目，不新建项目、重放付费请求或跳过审批。'
   ].join('\n');
   return guidance.join('\n');

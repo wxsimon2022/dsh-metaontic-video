@@ -20,7 +20,7 @@ export function normalizeScriptContract(text: any, options: any = {}) {
   let lines = body.split('\n');
   let titleAt = lines.findIndex(line => /^#\s+\S/.test(line.trim()));
   if (titleAt < 0) {
-    const first = lines.findIndex(line => line.trim());
+    const first = lines.findIndex(line => line.trim() && !RULE.test(line));
     if (first < 0) return '';
     const raw = lines[first].trim()
       .replace(/^#+\s*/, '')
@@ -47,11 +47,15 @@ export function captureScriptBody(text: any) {
   let start = lines.findIndex(line => /^ {0,3}#\s+\S/.test(line));
   // 保留正文中的片名，避免从后面的「## 分镜表」开始截断短稿。
   if (start < 0) {
-    const first = lines.findIndex(line => line.trim());
+    const first = lines.findIndex(line => line.trim() && !RULE.test(line));
     let title = first >= 0 && /^\*\*[^*]+\*\*$/.test(lines[first].trim()) ? first : -1;
     for (let i = first; i >= 0 && i < lines.length; i++) {
       const line = lines[i].trim();
       if (/^#|[|]/.test(line)) break;
+      if (/^\*\*《[^《》]+》\*\*$/.test(line)) {
+        title = i;
+        break;
+      }
       if (/^(?:《[^《》]+》|(?:片名|标题|title)\s*[:：]\s*\S.*)$/i.test(line)) {
         title = i;
         break;
