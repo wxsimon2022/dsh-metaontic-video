@@ -2,6 +2,8 @@
 
 [English](./README.en.md)
 
+[![DSH Insights health](https://dsh-insights.com/badge/wxsimon2022/dsh-metaontic-video.svg)](https://dsh-insights.com/p/wxsimon2022/dsh-metaontic-video/?utm_source=badge&utm_medium=readme&utm_campaign=wxsimon2022/dsh-metaontic-video)
+
 MetaOnticVideo 是 DeepSeek Harness（DSH）的 AI 视频与图片创作插件，帮助个人创作者和小团队把想法或参考素材变成可用视频与图片。视频可审核脚本、分镜与预算，再分段生成、续拍并合并；图片可文生图、基于原图修改，并先看预览再决定是否生成高清版。
 
 ## 能做什么

@@ -2,6 +2,8 @@
 
 [简体中文](./README.md)
 
+[![DSH Insights health](https://dsh-insights.com/badge/wxsimon2022/dsh-metaontic-video.svg)](https://dsh-insights.com/p/wxsimon2022/dsh-metaontic-video/?utm_source=badge&utm_medium=readme&utm_campaign=wxsimon2022/dsh-metaontic-video)
+
 MetaOnticVideo is an AI video and image creation plugin for DeepSeek Harness (DSH). It helps solo creators and small teams turn ideas or reference material into finished videos and images. Video workflows review the script, storyboard, and cost estimate before generating, extending, and merging clips; image workflows create from text or edit one source image, with a preview before optional high-resolution output.
 
 ## What it does
