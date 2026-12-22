@@ -14,7 +14,7 @@ import { readSegmentProgress } from '../workflow/segment-review.js';
 import { resumeDirOf } from '../workflow/resume.js';
 import { approvalPolicy } from '../workflow/approval.js';
 import { pendingScriptQuestions, syncScriptQuestions, recordQuestionAnswers } from '../workflow/script-questions.js';
-import { captureScriptBody } from '../workflow/script-capture.js';
+import { captureScriptResult } from '../workflow/script-capture.js';
 import { scriptVersion } from '../workflow/script-tracking.js';
 import { scriptStoryboardShots, validateStoryboardPlan, validateStoryboardTimeline } from '../workflow/storyboard-shots.js';
 import { nextStoryboardVersion, renderStoryboardSvg, storyboardFileName } from '../workflow/storyboard-image.js';
@@ -48,7 +48,7 @@ function planningSummary(planning: any) {
 /** 脚本落盘：正文是唯一来源，插件代写 script.md，并把脚本设计阶段计时就地收口。
  *  助手不再用写文件工具把同一段脚本写第二遍（实测省 10–25 秒和等量 token）；老路子（助手自己写文件）仍照常工作。 */
 async function captureScriptFile(scriptPath: string, text: string, validate?: (body: string) => void) {
-  const body = captureScriptBody(text);
+  const body = captureScriptResult(text).body;
   if (!body) return null;
   validate?.(body);
   await mkdir(path.dirname(scriptPath), { recursive: true, mode: 0o700 });
@@ -87,6 +87,10 @@ async function compiledStoryboardScript(project:any, model:string) {
 
 /** 真实用户答复只由宿主 userQuestions 获取，不接受助手提交 approved:true。 */
 export function projectTool(config, ctx, reviewGuard, generationProperties, extensionProperties, segmentReview = null) {
+  const specificationProperties = Object.fromEntries(
+    Object.entries({ ...extensionProperties, ...generationProperties })
+      .filter(([key]) => !['projectId', 'approvedPlan', 'resetCharacterChoice'].includes(key)),
+  );
   return {
     name: 'video_project',
     description: '先在完善创意的同一轮合并询问时长、画幅和清晰度，用户回答后prepare创建独立projectId并传已确认duration；主体类型必须区分人物、商品、空镜和已有参考图。人物选person；fixed_subject仅兼容旧项目。商品已有图片选provided_images；无图但用户明确希望补图时选product，商品图只能用create_image，不能进入人物角色图或真人风格流程。普通项目脚本只在正文生成一次：从video_script结果复制完整Markdown脚本路径scriptPath，贴出完整脚本后调storyboard并传captureScript:true，插件据此落script.md并就地渲染本版分镜示意图；若脚本已保存且路径确实存在才用captureScript:false。把示意图正文发出，再调review（复用scriptPath，不再传captureScript、不再重贴同版脚本）；普通项目review必须带上当前video_script返回的完整生成参数，尤其prompt、duration、ratio、resolution，不得省略。专业项目编译后直接用已绑定projectId调storyboard，省略scriptPath与captureScript；必须将工具返回的reviewArguments原样作为下一次调用参数，不重建、不翻译、不附加完整specification。使用presentation和reviewArguments。不要自己写绘图代码/SVG，也不要用写文件工具再把脚本写一遍。原始需求未写时长但已在完善创意中回答，也必须传确认的duration，禁止省略造成重复询问；只有从未确认时长才由工具兜底询问，未答不继续，禁止自行默认15秒。无出镜人物或角色的纯风景、空镜、物件展示、仅旁白视频选scenery，不询问角色图。主体素材路线绑定项目不随提示词改变。脚本、分镜、逐段生成提示词及完整制作参数准备后，正文完整展示，再review弹本版脚本审核（同版已通过不重复，改稿需重审）；通过后直接调用对应生成工具，工具付费审批即开始制作确认，不另弹开始制作问题。改稿或参数改变须review，status只读取真实状态。每段完成后先展示视频，再调用review_segment并传resume弹结果确认窗；这不属于重复制作确认，禁止跳过。不会生成或扣费。',
@@ -104,7 +108,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
       resetCharacterChoice: { type: 'boolean', description: '仅用户明确改变角色图路线时传true' },
       toolName: { type: 'string', enum: ['video_generate', 'video_extend'] },
       scriptPath: { type: 'string', description: '普通项目必须原样复制video_script返回的Markdown文件路径，不能省略或猜路径；storyboard保存后，review仍复用同一路径。专业编译项目调用storyboard时省略。审核后不要改写状态标记，真实审核状态由插件保存。' },
-      specification: { type: 'object', properties: { ...extensionProperties, ...generationProperties }, description: '之后生成调用的完整参数，toolName放在外层，不含projectId；续做改稿需包含原resume；含prompt、逐段segmentPrompts、素材、duration、ratio、resolution等' },
+      specification: { type: 'object', properties: specificationProperties, description: '之后生成调用的完整参数，toolName和projectId放在外层，不含approvedPlan；续做改稿需包含原resume；含prompt、逐段segmentPrompts、素材、duration、ratio、resolution等' },
     }, required: ['action'] },
     output: { schema: { type: 'object' }, render(_args, value) { return [{ type: 'text', text: JSON.stringify(value) }]; } },
     timeoutMs: 600000,
@@ -135,9 +139,9 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         const session = exec.agent?.session;
         const compiled=project.filmSource&&!args.scriptPath ? await compiledStoryboardScript(project,resolveModel(config)) : null;
         const scriptPath = compiled?.file ?? path.resolve(session?.header?.cwd || process.cwd(), String(args.scriptPath || ''));
-        if (!/\.md$/i.test(scriptPath)) throw Object.assign(new Error('storyboard需传脚本文件路径scriptPath（.md）。'), { diagnosticField: 'scriptPath' });
+        if (!/\.md$/i.test(scriptPath)) throw Object.assign(new Error('storyboard需传脚本文件路径scriptPath（.md）。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'scriptPath' });
         const planning = await resolveProjectPlanning(project);
-        if (!planning) throw Object.assign(new Error('项目缺少已确认的制作计划，请先调用video_project(action:prepare)确认时长、画幅和清晰度。'), { diagnosticField: 'planning' });
+        if (!planning) throw Object.assign(new Error('项目缺少已确认的制作计划，请先调用video_project(action:prepare)确认时长、画幅和清晰度。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'planning' });
         const validate = (body: string) => {
           try {
             if (project.filmSource || args.toolName === 'video_extend') validateStoryboardTimeline(body, project.duration);
@@ -147,14 +151,18 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
             throw error;
           }
         };
+        const visibleScript = reviewGuard.visibleText?.(session) || '';
         const captured = !compiled && args.captureScript === true
-          ? await captureScriptFile(scriptPath, reviewGuard.visibleText?.(session) || '', validate)
+          ? await captureScriptFile(scriptPath, visibleScript, validate)
           : null;
         if (!compiled && args.captureScript === true && !captured) {
-          throw Object.assign(new Error('正文里没有找到完整脚本，本次未写入稿件，也未生成分镜。不要原样重试：先把含片名和完整分镜表的脚本作为独立消息发到用户可见正文，正文发出后再调用一次storyboard并传captureScript:true。工具结果、摘要、链接或隐藏推理不算正文。若确认scriptPath文件已存在且就是本版稿件，可改用captureScript:false读取。'), { code: 'SCRIPT_CAPTURE_MISSING', diagnosticField: 'captureScript' });
+          const reason = captureScriptResult(visibleScript).reason;
+          throw Object.assign(new Error('正文里没有找到完整脚本，本次未写入稿件，也未生成分镜。不要原样重试：先把含片名和完整分镜表的脚本作为独立消息发到用户可见正文，正文发出后再调用一次storyboard并传captureScript:true。工具结果、摘要、链接或隐藏推理不算正文。若确认scriptPath文件已存在且就是本版稿件，可改用captureScript:false读取。'), {
+            code: 'SCRIPT_CAPTURE_MISSING', diagnosticField: 'captureScript', ...(reason ? { diagnosticReason: reason } : {}),
+          });
         }
         const script = compiled?.body ?? captured?.body ?? await readFile(scriptPath, 'utf8').catch(() => '');
-        if (!script.trim()) throw Object.assign(new Error('还没读到脚本文件：先在正文贴出完整脚本并传captureScript，或先把脚本写到scriptPath。'), { diagnosticField: 'script' });
+        if (!script.trim()) throw Object.assign(new Error('还没读到脚本文件：先在正文贴出完整脚本并传captureScript，或先把脚本写到scriptPath。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'script' });
         if (!captured) validate(script);
         if (!project.planning) project.planning = planning;
         const pages=compiled?approvalChunks(script,12000):null;
@@ -195,7 +203,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
             + '不传captureScript，也不重复展示同版脚本。普通项目把 markdown 与 link 原样放进用户可见正文一次，专业项目逐页展示 presentation.markdown；不要预判SVG无法显示，不自行转PNG、截图或运行浏览器/系统转换命令，自行转换图不能替代审核绑定原图。补展示只贴presentation.markdown，不追加已经展示的图片或其他格式副本。示意图为本地符号草图，只辅助理解主体类别，不代表精确构图、真实文物外观或生成效果；未知主体会标注待细化。不要自己写绘图代码或 SVG，也不要调用付费出图模型。' };
         });
       }
-      if (!['prepare', 'review'].includes(args.action)) throw Object.assign(new Error('未知项目操作。video_project 仅支持 prepare、status、storyboard、review、review_segment。新建普通项目用 prepare；专业项目的 create、read、submit 使用 film_project。'), {code:'INVALID_PROJECT_ACTION'});
+      if (!['prepare', 'review'].includes(args.action)) throw Object.assign(new Error('未知项目操作。video_project 仅支持 prepare、status、storyboard、review、review_segment。新建普通项目用 prepare；专业项目的 create、read、submit 使用 film_project。'), { code: 'INVALID_PROJECT_ACTION', diagnosticField: 'action' });
       let data = args.projectId ? await readProject(args.projectId, exec) : null;
       if (!data) {
         if (args.action === 'prepare' && !args.subjectType) return {status:'pending',missingFields:['subjectType'],nextAction:'请先明确主体类型 subjectType，再用 prepare 继续。人物选 person，商品选 product，无出镜角色选 scenery，已有参考图选 provided_images。尚未创建项目。'};
@@ -207,13 +215,13 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         data = await readProject(data.id, exec);
         if (args.action === 'prepare') {
           const samePerson=['person','fixed_subject'].includes(args.subjectType)&&['person','fixed_subject'].includes(data.subjectType);
-          if (args.subjectType && args.subjectType !== data.subjectType && !samePerson) throw new Error('新主体方案请创建新项目，不覆盖原项目。');
+          if (args.subjectType && args.subjectType !== data.subjectType && !samePerson) throw Object.assign(new Error('新主体方案请创建新项目，不覆盖原项目。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'subjectType' });
           const length = await ensureProjectDuration(ctx, exec, data, args.duration, writeProject);
           if (length.status !== 'confirmed') return { projectId: data.id, status: 'pending', nextAction: length.reason };
           if (args.resetCharacterChoice) { data.choice = ''; data.approved = null; }
           if (data.filmSource) {
             const compiled = await resolveProjectPlanning(data);
-            if (!compiled) throw new Error('专业项目缺少可读取的编译制作计划，请回到film_project重新编译并审核。');
+            if (!compiled) throw Object.assign(new Error('专业项目缺少可读取的编译制作计划，请回到film_project重新编译并审核。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'planning' });
             data.planning = compiled;
           } else {
             const previous = data.planning;
@@ -248,7 +256,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         const planning = await resolveProjectPlanning(data);
         if (planning && !data.planning) data.planning = planning;
         const name = args.toolName || 'video_generate';
-        if (!['video_generate', 'video_extend'].includes(name)) throw new Error('未知生成工具');
+        if (!['video_generate', 'video_extend'].includes(name)) throw Object.assign(new Error('未知生成工具'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'toolName' });
         const { toolName: nestedToolName, projectId: nestedProjectId, ...input } = args.specification ?? {};
         if (nestedProjectId !== undefined && nestedProjectId !== data.id) {
           throw Object.assign(new Error('specification.projectId 与当前项目冲突，请核对项目后只传外层 projectId。'), {
@@ -256,13 +264,13 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
           });
         }
         if (nestedToolName !== undefined && nestedToolName !== name) {
-          throw new Error('specification.toolName 与外层工具名冲突，请只在外层指定 toolName。');
+          throw Object.assign(new Error('specification.toolName 与外层工具名冲突，请只在外层指定 toolName。'), { code: 'REVIEW_SPEC_FIELDS_INVALID', diagnosticField: 'toolName' });
         }
         const allowed = name === 'video_extend' ? extensionProperties : generationProperties;
         if (Object.keys(input).some(key => !Object.hasOwn(allowed, key))) {
           throw Object.assign(new Error('specification只能包含对应生成工具的公开参数，禁止凭据或未知字段。'), { code: 'REVIEW_SPEC_FIELDS_INVALID', diagnosticField: 'unsupported_parameter' });
         }
-        if(args.useCompiledPlan && (!data.filmSource || input.resume)) throw Error('只有专业项目首次制作审核支持 useCompiledPlan；续做沿用原 resume。');
+        if(args.useCompiledPlan && (!data.filmSource || input.resume)) throw Object.assign(new Error('只有专业项目首次制作审核支持 useCompiledPlan；续做沿用原 resume。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'useCompiledPlan' });
         const source=data.filmSource?await readCompiledSource(data.filmSource.path):null;
         const requested=args.useCompiledPlan?{...source?.production?.specification,...input}:args.specification && input;
         const spec = requested ? normalizeProductionSpec(config,name,requested) : null;
@@ -273,25 +281,31 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         const missingFields = (['prompt', 'duration', 'ratio', 'resolution'] as const).filter(field => !spec?.[field]);
         if (missingFields.length) throw Object.assign(new Error(`review需完整specification，缺少或无效：${missingFields.join('、')}。请沿用已确认的制作参数。${missingFields.includes('duration')?(name==='video_extend'?'请在 specification.duration 填写已确认的续拍时长（秒）。':'请在 specification.duration 填写已确认的总时长（秒），不要用单段时长代替。'):''}`), { code: 'REVIEW_SPEC_REQUIRED', missingFields });
         if (spec.projectId !== undefined || spec.approvedPlan !== undefined) throw Object.assign(new Error('review的specification不能包含projectId或approvedPlan。'), { code: 'REVIEW_SPEC_FIELDS_INVALID', diagnosticField: 'projectId' });
-        if (!data.choice) throw new Error('角色图选择未完成，请先prepare。');
-        if (data.subjectType === 'product' && !hasProjectImages(spec)) throw new Error('商品项目必须先提供或生成商品参考图，并将已确认图片作为referenceImages提交审核。');
-        if (data.subjectType === 'product' && Array.isArray(spec.characterReferenceImages) && spec.characterReferenceImages.length > 0) throw new Error('商品图片请放入referenceImages，不得作为人物角色参考图提交。');
-        if (['generate_first', 'provided_images'].includes(data.choice) && !hasProjectImages(spec)) throw new Error('先提供并审核参考图，再提交带图specification。');
-        if (data.duration == null) throw new Error('视频总时长尚未确认，请先prepare询问用户，不得默认15秒。');
+        if (!data.choice) throw Object.assign(new Error('角色图选择未完成，请先prepare。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'choice' });
+        if (data.subjectType === 'product' && !hasProjectImages(spec)) throw Object.assign(new Error('商品项目必须先提供或生成商品参考图，并将已确认图片作为referenceImages提交审核。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'referenceImages' });
+        if (data.subjectType === 'product' && Array.isArray(spec.characterReferenceImages) && spec.characterReferenceImages.length > 0) throw Object.assign(new Error('商品图片请放入referenceImages，不得作为人物角色参考图提交。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'characterReferenceImages' });
+        if (['generate_first', 'provided_images'].includes(data.choice) && !hasProjectImages(spec)) throw Object.assign(new Error('先提供并审核参考图，再提交带图specification。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'referenceImages' });
+        if (data.duration == null) throw Object.assign(new Error('视频总时长尚未确认，请先prepare询问用户，不得默认15秒。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'duration' });
         if (name === 'video_extend') validateExtensionDuration(config, spec);
         const requestedTotal = name === 'video_extend' ? Number(spec.duration) * Number(spec.segments || 1) : Number(spec.duration);
-        if (requestedTotal !== data.duration && !spec.resume) throw new Error('脚本时长与用户确认的总时长不一致，请先用prepare确认变更，再重新审核。');
+        if (requestedTotal !== data.duration && !spec.resume) throw Object.assign(new Error('脚本时长与用户确认的总时长不一致，请先用prepare确认变更，再重新审核。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'duration' });
         if (name === 'video_generate' && !spec.resume) {
-          if (!planning) throw new Error('项目缺少已确认的制作计划，请先调用video_project(action:prepare)。');
-          if (Number(spec.duration) !== Number(planning.duration)) throw new Error(`生成时长${spec.duration}秒与项目计划${planning.duration}秒不一致，请重新prepare并审核。`);
-          if (normalizeProjectRatio(spec.ratio) !== planning.ratio) throw new Error(`生成画幅${spec.ratio}与项目计划${planning.ratio}不一致，请重新prepare并审核。`);
-          if (String(spec.resolution) !== String(planning.resolution)) throw new Error(`生成清晰度${spec.resolution}与项目计划${planning.resolution}不一致，请重新prepare并审核。`);
+          if (!planning) throw Object.assign(new Error('项目缺少已确认的制作计划，请先调用video_project(action:prepare)。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'planning' });
+          if (Number(spec.duration) !== Number(planning.duration)) throw Object.assign(new Error(`生成时长${spec.duration}秒与项目计划${planning.duration}秒不一致，请重新prepare并审核。`), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'duration' });
+          if (normalizeProjectRatio(spec.ratio) !== planning.ratio) throw Object.assign(new Error(`生成画幅${spec.ratio}与项目计划${planning.ratio}不一致，请重新prepare并审核。`), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'ratio' });
+          if (String(spec.resolution) !== String(planning.resolution)) throw Object.assign(new Error(`生成清晰度${spec.resolution}与项目计划${planning.resolution}不一致，请重新prepare并审核。`), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'resolution' });
         }
         const session = exec.agent?.session;
         const scriptPath = path.resolve(session?.header?.cwd || process.cwd(), String(args.scriptPath || ''));
-        if (!/\.md$/i.test(scriptPath)) throw new Error('scriptPath需为Markdown脚本文件。');
-        if (args.captureScript === true && !await readFile(scriptPath, 'utf8').catch(() => '') && !await captureScriptFile(scriptPath, reviewGuard.visibleText?.(session) || '')) {
-          throw Object.assign(new Error('正文里没有找到完整脚本：请先把本版脚本正文完整贴进用户可见正文（摘要、链接、示意图都不算），再调用review；脚本只需在正文写这一次，插件会据此落成script.md。'), { code: 'SCRIPT_CAPTURE_MISSING' });
+        if (!/\.md$/i.test(scriptPath)) throw Object.assign(new Error('scriptPath需为Markdown脚本文件。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'scriptPath' });
+        if (args.captureScript === true && !await readFile(scriptPath, 'utf8').catch(() => '')) {
+          const visibleScript = reviewGuard.visibleText?.(session) || '';
+          if (!await captureScriptFile(scriptPath, visibleScript)) {
+            const reason = captureScriptResult(visibleScript).reason;
+            throw Object.assign(new Error('正文里没有找到完整脚本：请先把本版脚本正文完整贴进用户可见正文（摘要、链接、示意图都不算），再调用review；脚本只需在正文写这一次，插件会据此落成script.md。'), {
+              code: 'SCRIPT_CAPTURE_MISSING', diagnosticField: 'captureScript', ...(reason ? { diagnosticReason: reason } : {}),
+            });
+          }
         }
         const scriptFile = await readFile(scriptPath).catch(error => {
           if (error?.code !== 'ENOENT') throw error;
@@ -299,9 +313,9 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         });
         const scriptHash = createHash('sha256').update(scriptFile).digest('hex');
         const scriptBody = scriptFile.toString('utf8').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '').trim();
-        if (!scriptBody) throw new Error('脚本正文不能为空。');
+        if (!scriptBody) throw Object.assign(new Error('脚本正文不能为空。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'script' });
         if (name === 'video_generate' && !spec.resume) {
-          if (!planning) throw new Error('项目缺少已确认的制作计划，请先调用video_project(action:prepare)。');
+          if (!planning) throw Object.assign(new Error('项目缺少已确认的制作计划，请先调用video_project(action:prepare)。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'planning' });
           if (data.filmSource) validateStoryboardTimeline(scriptBody, planning.duration);
           else validateStoryboardPlan(scriptBody, planning.steps, planning.duration);
         }
@@ -325,7 +339,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         }
 
         if (name === 'video_generate' && !spec.resume) {
-          if (!planning) throw new Error('项目缺少已确认的制作计划，请先调用video_project(action:prepare)。');
+          if (!planning) throw Object.assign(new Error('项目缺少已确认的制作计划，请先调用video_project(action:prepare)。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'planning' });
           resolveSegmentPrompts(spec.segmentPrompts, planning.steps.length);
         }
         const fingerprint = productionFingerprint(config, name, spec);
@@ -385,7 +399,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
             : '未批准。请按用户原话修改本项目脚本，重新展示脚本与分镜并审核。不要重复询问已明确的意见。'};
         }
         if (answer?.custom || answer?.selected?.length !== 1 || answer.selected[0] !== approveLabel) return { projectId: data.id, status: 'draft',  reason: '未取得审核通过，未生成。' };
-        if (!data.storyboard || await scriptDigest(data.storyboard.path).catch(()=>'')!==data.storyboard.imageHash || await scriptDigest(scriptPath) !== scriptHash || productionFingerprint(config, name, spec) !== fingerprint) throw new Error('等待审核期间材料或配置改变，请重新展示审核。');
+        if (!data.storyboard || await scriptDigest(data.storyboard.path).catch(()=>'')!==data.storyboard.imageHash || await scriptDigest(scriptPath) !== scriptHash || productionFingerprint(config, name, spec) !== fingerprint) throw Object.assign(new Error('等待审核期间材料或配置改变，请重新展示审核。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'review' });
         if(data.filmSource)assertCompiledProduction(data,await readCompiledSource(data.filmSource.path),spec,resolveModel(config));
         for (const item of answers) { item.status='APPLIED'; item.appliedScriptHash=scriptHash; }
         delete data.reviewFeedback;

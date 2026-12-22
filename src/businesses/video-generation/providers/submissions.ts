@@ -27,8 +27,10 @@ async function save(file, record, exclusive = false) {
   }
   finally { await rm(temporary, { force: true }).catch(() => {}); }
 }
-function blocked(record) {
-  return Object.assign(new Error(`提交结果尚不确定，已阻止重复提交。记录 ID：${record.id}。请先在渠道记录中核对，再用 media_submission 关联原任务 ID，或在确认未创建后解锁；不要直接重新生成。`), { code: 'submission_unknown', submissionId: record.id });
+function blocked(record, diagnosticReason?: string) {
+  return Object.assign(new Error(`提交结果尚不确定，已阻止重复提交。记录 ID：${record.id}。请先在渠道记录中核对，再用 media_submission 关联原任务 ID，或在确认未创建后解锁；不要直接重新生成。`), {
+    code: 'submission_unknown', submissionId: record.id, ...(diagnosticReason ? { diagnosticReason } : {}),
+  });
 }
 export async function guardedSubmit(config, requestPath, body, signal, scope = '') {
   if (signal?.aborted) throw abortError();
@@ -48,7 +50,7 @@ export async function guardedSubmit(config, requestPath, body, signal, scope = '
   try {
     const result = await relayRequest(config, requestPath, { method: 'POST', body, signal });
     const taskId = extractTaskId(result);
-    if (!taskId) throw new Error('提交响应缺少任务 ID');
+    if (!taskId) throw Object.assign(new Error('提交响应缺少任务 ID'), { code: 'MISSING_TASK_ID' });
     record.taskId = taskId; record.status = 'created';
     await save(file, record); // 先持久化，再交回调用者写业务断点。
     return result;
@@ -60,7 +62,7 @@ export async function guardedSubmit(config, requestPath, body, signal, scope = '
     }
     record.status = 'uncertain';
     await save(file, record).catch(() => {});
-    throw blocked(record);
+    throw blocked(record, error?.code === 'MISSING_TASK_ID' ? 'MISSING_TASK_ID' : undefined);
   }
 }
 export async function finishSubmission(config, requestPath, body) {
@@ -81,7 +83,9 @@ export async function finishKnownTask(config, taskId) {
   }
 }
 export async function readSubmission(id) {
-  if (!/^[a-f0-9]{64}$/.test(String(id))) throw new Error('提交记录 ID 格式不正确。');
+  if (!/^[a-f0-9]{64}$/.test(String(id))) throw Object.assign(new Error('提交记录 ID 格式不正确。'), {
+    code: 'TOOL_INPUT_INVALID', diagnosticField: 'submissionId',
+  });
   const raw = await readFile(path.join(directory(), `${id}.json`), 'utf8');
   let record;
   try { record = JSON.parse(raw); } catch { /* Legacy records may be empty or truncated. */ }
@@ -95,16 +99,20 @@ export async function readSubmission(id) {
 export async function reconcileSubmission(config, id, taskId, confirmedNotCreated) {
   const record = await readSubmission(id);
   if (/\/tasks\/doubao$/.test(record.requestPath)) config = imageConfig(config);
-  if (record.identity !== submissionIdentity(config)) throw new Error('请恢复原接入方式、地址和 API密钥后核对提交。');
+  if (record.identity !== submissionIdentity(config)) {
+    throw Object.assign(new Error('请恢复原接入方式、地址和 API密钥后核对提交。'), { code: 'SUBMISSION_CONNECTION_MISMATCH' });
+  }
   const file = path.join(directory(), `${id}.json`);
   // 防止运行中的提交被另一工具解锁；进程崩溃残留需等请求超时预算过去。
-  if (record.status === 'submitting' && Date.now() - Date.parse(record.createdAt) < 150000) throw new Error('原提交仍可能正在执行，请等待其返回后再核对。');
+  if (record.status === 'submitting' && Date.now() - Date.parse(record.createdAt) < 150000) {
+    throw Object.assign(new Error('原提交仍可能正在执行，请等待其返回后再核对。'), { code: 'SUBMISSION_IN_PROGRESS' });
+  }
   if (taskId !== undefined && taskId !== null) {
     if (typeof taskId !== 'string' || !taskId.trim() || confirmedNotCreated === true)
-      throw Object.assign(new Error('请提供非空原任务 ID。确认未创建时请省略 taskId，不能同时关联与解锁。'), {code:'TOOL_INPUT_INVALID'});
+      throw Object.assign(new Error('请提供非空原任务 ID。确认未创建时请省略 taskId，不能同时关联与解锁。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'taskId' });
     taskId = taskId.trim();
     if (record.taskId && record.taskId !== taskId)
-      throw Object.assign(new Error('记录已关联其他任务 ID，请查询原任务，不能覆盖。'), {code:'TOOL_INPUT_INVALID'});
+      throw Object.assign(new Error('记录已关联其他任务 ID，请查询原任务，不能覆盖。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'taskId' });
     const image = /\/tasks\/doubao$/.test(record.requestPath);
     const queryPath = image ? record.requestPath.replace(/\/doubao$/, '') + '/' + encodeURIComponent(taskId)
       : (await import('./connection.js')).resolveQueryPath(config, taskId);
@@ -124,8 +132,12 @@ export async function reconcileSubmission(config, id, taskId, confirmedNotCreate
     await save(file, record);
     return { submissionId: id, taskId, status: 'linked' };
   }
-  if (record.taskId) throw new Error('此记录已有明确任务 ID，请先查询原任务，不能按未创建解锁。');
-  if (confirmedNotCreated !== true) throw new Error('必须提供原任务 ID，或由用户在渠道侧核对并明确确认未创建。');
+  if (record.taskId) throw Object.assign(new Error('此记录已有明确任务 ID，请先查询原任务，不能按未创建解锁。'), {
+    code: 'TOOL_INPUT_INVALID', diagnosticField: 'confirmedNotCreated',
+  });
+  if (confirmedNotCreated !== true) throw Object.assign(new Error('必须提供原任务 ID，或由用户在渠道侧核对并明确确认未创建。'), {
+    code: 'TOOL_INPUT_INVALID', diagnosticField: 'taskId',
+  });
   await rm(file);
   return { submissionId: id, status: 'unlocked', note: '仅解除本机防重，未提交新任务；下一次生成仍需费用确认。' };
 }

@@ -1,5 +1,5 @@
 import { reportOutcome, outcomeError } from '../../../platform/telemetry/outcomes.js';
-import { timedStage } from '../../../shared/utils/timing.js';
+import { diagnosticError, timedStage } from '../../../shared/utils/timing.js';
 /** media/merge：从宿主入口拆出的独立职责模块。 */
 import { type RunOptions } from '../providers/types.js';
 import { uniqueSuffix, exists, tail, formatSeconds } from '../utils/files.js';
@@ -266,7 +266,12 @@ async function mapLimit(items, limit, worker) {
 export async function downloadSegmentsAndMerge(config, {
   segments, segmentsDir, outDir, stamp, notes = [], keepSingleFile = false, signal, analyticsExec = undefined,
 }) {
-  const report = (stage, status, began, error?) => reportOutcome(analyticsExec, 'outcome_finished', { stage, action: stage, status, durationMs: Date.now() - began, errorCategory: error ? outcomeError(error) : undefined, flowKey: segmentsDir });
+  const report = (stage, status, began, error?) => reportOutcome(analyticsExec, 'outcome_finished', {
+    stage, action: stage, status, durationMs: Date.now() - began,
+    errorCategory: error ? outcomeError(error) : undefined,
+    errorCode: error ? diagnosticError(error).errorCode : undefined,
+    flowKey: segmentsDir,
+  });
   const downloadBegan = Date.now();
   const files = [];
   const deliveredSeconds = segments.reduce((sum, item) => sum + (item.seconds || 0), 0);
@@ -313,7 +318,7 @@ export async function downloadSegmentsAndMerge(config, {
     report('retrieve', 'failed', downloadBegan, failed.failure);
     const reason = `分段已生成，但下载失败：${failed.failure?.message || failed.failure}`;
     notes.push(reason);
-    return { files, segmentsDir, deliveredSeconds, error: reason };
+    return { files, segmentsDir, deliveredSeconds, error: reason, errorCode: diagnosticError(failed.failure).errorCode };
   }
   report('retrieve', 'succeeded', downloadBegan);
   const dests = downloaded.map((item) => item.dest);
@@ -364,7 +369,7 @@ export async function downloadSegmentsAndMerge(config, {
     notes.push(error);
     report('merge', 'blocked', Date.now(), { code: 'segment_duration_unconfirmed' });
     await appendRequestLog({ event: 'merge_failed', errorCode: 'segment_duration_unconfirmed', segmentsDir });
-    return { files: dests, segmentsDir, deliveredSeconds, error };
+    return { files: dests, segmentsDir, deliveredSeconds, error, errorCode: 'segment_duration_unconfirmed' };
   }
 
   if (!ffmpegReady && files.length > 1) {
@@ -375,7 +380,7 @@ export async function downloadSegmentsAndMerge(config, {
     notes.push(guide.hint);
     return {
       files, segmentsDir, deliveredSeconds, merged: false,
-      ffmpegMissing: true, installHint: guide.hint,
+      ffmpegMissing: true, installHint: guide.hint, errorCode: 'FFMPEG_MISSING',
     };
   }
 
@@ -431,6 +436,6 @@ export async function downloadSegmentsAndMerge(config, {
     }
     notes.push(reason);
     await appendRequestLog({ event: 'merge_failed', errorCode: String(failure?.code || 'merge_error'), segmentsDir });
-    return { files, segmentsDir, deliveredSeconds, error: reason, ffmpegMissing: Boolean(installHint), installHint };
+    return { files, segmentsDir, deliveredSeconds, error: reason, errorCode: diagnosticError(failure).errorCode, ffmpegMissing: Boolean(installHint), installHint };
   }
 }

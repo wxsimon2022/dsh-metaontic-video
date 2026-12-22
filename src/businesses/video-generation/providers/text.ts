@@ -31,14 +31,22 @@ export function scriptPrompt(brief: any) {
   const planned = Array.isArray(brief?.plan) && brief.plan.length
     ? brief.plan.map(step => ({ kind: step?.kind === 'extend' ? 'extend' : 'generate', seconds: Number(step?.seconds) }))
     : Array.from({ length: Math.max(1, Number(brief?.segments) || 1) }, () => ({ kind: 'extend', seconds: Number(brief?.segmentSeconds) || 15 }));
-  if (planned.some(step => !Number.isFinite(step.seconds) || step.seconds <= 0)) throw new Error('脚本分段计划包含无效秒数。');
+  if (planned.some(step => !Number.isFinite(step.seconds) || step.seconds <= 0)) throw Object.assign(new Error('脚本分段计划包含无效秒数。'), {
+    code: 'TOOL_INPUT_INVALID', diagnosticField: 'plan',
+  });
   const segments = planned.length;
   const total = Number(brief?.totalSeconds) || planned.reduce((sum, step) => sum + step.seconds, 0);
   const ratio = String(brief?.ratio || '16:9');
   const idea = String(brief?.idea ?? '').trim();
-  if (idea.length > MAX_BRIEF_CHARS) throw new Error('创意超过 4000 字符，请缩小范围或分章，并逐字保留用户指定对白及硬约束。本次未请求文本模型。');
-  if(String(brief?.productInfo||'').length>6000)throw new Error('商品资料超过6000字符，请仅提供与本次创作相关的商品信息。本次未请求文本模型。');
-  if (!idea) throw new Error('请先写下想拍什么，再让文本模型写脚本。');
+  if (idea.length > MAX_BRIEF_CHARS) throw Object.assign(new Error('创意超过 4000 字符，请缩小范围或分章，并逐字保留用户指定对白及硬约束。本次未请求文本模型。'), {
+    code: 'TOOL_INPUT_INVALID', diagnosticField: 'idea',
+  });
+  if(String(brief?.productInfo||'').length>6000)throw Object.assign(new Error('商品资料超过6000字符，请仅提供与本次创作相关的商品信息。本次未请求文本模型。'), {
+    code: 'TOOL_INPUT_INVALID', diagnosticField: 'productInfo',
+  });
+  if (!idea) throw Object.assign(new Error('请先写下想拍什么，再让文本模型写脚本。'), {
+    code: 'TOOL_INPUT_INVALID', diagnosticField: 'idea',
+  });
   const seconds = Math.min(total, MAX_TOTAL_SECONDS);
   const durationPlan = seconds <= 15
     ? '聚焦一个核心事件和一个情绪落点，不加支线。'
@@ -199,7 +207,9 @@ export async function writeScript(config: any, brief: any, options: any = {}) {
   const apiKey = resolveApiKey(cfg);
   assertConfigured(cfg, apiKey);
   const model = resolveTextModel(cfg);
-  if (!model) throw new Error('请在设置页填写文本模型，再让文本模型写脚本。');
+  if (!model) throw Object.assign(new Error('请在设置页填写文本模型，再让文本模型写脚本。'), {
+    code: 'CONFIG_MISSING', missingField: 'textModel',
+  });
   const messages = options.taskMessages || [
     { role: 'system', content: '你只输出 Markdown 剧本正文，不解释过程，不使用代码块。' },
     { role: 'user', content: scriptPrompt(brief) },

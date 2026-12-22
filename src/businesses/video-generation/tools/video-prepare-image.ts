@@ -51,11 +51,11 @@ async function readImageHistory(key: string): Promise<ImageSessionHistory> {
   try {
     const raw = await readFile(imageHistoryPath(key), 'utf8');
     let parsed: unknown;
-    try { parsed = JSON.parse(raw); } catch { throw new Error('本地图片版本记录格式损坏，已保留原文件并停止历史图片选择。'); }
-    if (!parsed || typeof parsed !== 'object') throw new Error('本地图片版本记录格式无效，已保留原文件。');
+    try { parsed = JSON.parse(raw); } catch { throw Object.assign(new Error('本地图片版本记录格式损坏，已保留原文件并停止历史图片选择。'), { code: 'IMAGE_HISTORY_INVALID' }); }
+    if (!parsed || typeof parsed !== 'object') throw Object.assign(new Error('本地图片版本记录格式无效，已保留原文件。'), { code: 'IMAGE_HISTORY_INVALID' });
     const record = parsed as { version?: unknown; images?: unknown };
     if (record.version !== 1 || !Array.isArray(record.images) || !record.images.every(isImageVersion)) {
-      throw new Error('本地图片版本记录结构不受支持，已保留原文件。');
+      throw Object.assign(new Error('本地图片版本记录结构不受支持，已保留原文件。'), { code: 'IMAGE_HISTORY_INVALID' });
     }
     return { version: 1, images: record.images };
   } catch (error) {
@@ -87,7 +87,7 @@ async function writeImageHistory(key: string, images: ImageVersionRecord[]): Pro
 }
 async function findImageVersion(exec: DshToolExec, taskId: string): Promise<ImageVersionRecord | undefined> {
   const key = sessionHistoryKey(exec);
-  if (!key) throw new Error('当前对话没有可用的会话标识，无法选择历史图片版本。');
+  if (!key) throw Object.assign(new Error('当前对话没有可用的会话标识，无法选择历史图片版本。'), { code: 'TOOL_INPUT_INVALID' });
   const history = await readImageHistory(key);
   return history.images.find(item => item.taskId === taskId);
 }
@@ -268,9 +268,9 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
     async execute(args, exec) {
       if (args?.operation === 'list_history') {
         if (['taskId', 'sourceTaskId', 'image', 'prompt', 'approvalSummary', 'ratio', 'quality', 'style', 'seed']
-          .some(key => args?.[key] !== undefined)) throw new Error('list_history 只读列出版本，不能同时传入生成、编辑或任务参数。');
+          .some(key => args?.[key] !== undefined)) throw Object.assign(new Error('list_history 只读列出版本，不能同时传入生成、编辑或任务参数。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'operation' });
         const key = sessionHistoryKey(exec);
-        if (!key) throw new Error('当前对话没有可用的会话标识，无法读取图片版本。');
+        if (!key) throw Object.assign(new Error('当前对话没有可用的会话标识，无法读取图片版本。'), { code: 'TOOL_INPUT_INVALID' });
         const history = await readImageHistory(key);
         return { versions: history.images.slice(-20).reverse().map(item => ({
           taskId: item.taskId, ...(item.parentTaskId ? { parentTaskId: item.parentTaskId } : {}),
@@ -279,16 +279,16 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
       }
       const config = imageConfig(liveConfig);
       const taskProgress=progress;
-      if (isVolcengine(config)) throw new Error('对话作图、改图与角色参考图生成使用 MetaOntic AI 图片接入，火山直连暂不提供此图片通道。');
+      if (isVolcengine(config)) throw Object.assign(new Error('对话作图、改图与角色参考图生成使用 MetaOntic AI 图片接入，火山直连暂不提供此图片通道。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'connectionMode' });
       assertConfigured(config, resolveApiKey(config));
       const model = String(ref(config, 'imageModel', IMAGE_MODEL));
-      if (!SEEDREAM_MODELS.includes(model)) throw new Error('请选择受支持的 Seedream 图片模型。');
-      if (args?.taskId !== undefined && !String(args.taskId).trim()) throw new Error('图片 taskId 不能为空白。');
+      if (!SEEDREAM_MODELS.includes(model)) throw Object.assign(new Error('请选择受支持的 Seedream 图片模型。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'imageModel' });
+      if (args?.taskId !== undefined && !String(args.taskId).trim()) throw Object.assign(new Error('图片 taskId 不能为空白。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'taskId' });
       if (args?.taskId) {
         const hasGenerationInput = ['prompt', 'approvalSummary', 'image', 'sourceTaskId', 'ratio', 'quality', 'style', 'seed']
           .some(key => args?.[key] !== undefined);
         if (hasGenerationInput || ![undefined, 'create_image', 'edit_image', 'create_character', 'convert_reference'].includes(args?.operation)) {
-          throw new Error('taskId 仅用于查询已提交任务，不能同时携带新建、编辑或其他操作参数。');
+          throw Object.assign(new Error('taskId 仅用于查询已提交任务，不能同时携带新建、编辑或其他操作参数。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'taskId' });
         }
         const result = await generateSeedreamImage(config, undefined, exec?.signal, String(args.taskId).trim(), taskProgress);
         const standaloneTask = ['create_image', 'edit_image'].includes(args?.operation);
@@ -326,23 +326,23 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
           if (args?.sourceTaskId) {
             const sourceTaskId = String(args.sourceTaskId).trim();
             const source = sourceTaskId ? await findImageVersion(exec, sourceTaskId) : undefined;
-            if (!source) throw new Error('当前会话找不到这个成功的历史图片版本；请检查 taskId 或重新提供图片。');
+            if (!source) throw Object.assign(new Error('当前会话找不到这个成功的历史图片版本；请检查 taskId 或重新提供图片。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'sourceTaskId' });
             parentTaskId = source.taskId;
             if (source.localPath) {
               try { input = await resolveImageInput(source.localPath, '历史图片底图', null, { allowRecentUpload:false }); }
               catch { input = source.imageUrl ? await resolveImageInput(source.imageUrl, '历史图片底图', null, { allowRecentUpload:false }) : undefined; }
             } else if (source.imageUrl) input = await resolveImageInput(source.imageUrl, '历史图片底图', null, { allowRecentUpload:false });
-            if (!input) throw new Error('历史图片没有可用的本地文件或图片地址，请重新提供底图。');
+            if (!input) throw Object.assign(new Error('历史图片没有可用的本地文件或图片地址，请重新提供底图。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'sourceTaskId' });
           } else {
             input = await resolveImageInput(args?.image, '待修改原图', null, { allowRecentUpload:false });
             const parent = await findParentImageVersion(exec, String(args?.image || ''));
             parentTaskId = parent?.taskId || '';
           }
-        } else if (args?.image) throw new Error('根据原图修改请使用 edit_image。');
+        } else if (args?.image) throw Object.assign(new Error('根据原图修改请使用 edit_image。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'image' });
       } else if (operation === 'create_character') {
         const character = String(args?.prompt || '').trim();
-        if (!character) throw new Error('请先确认角色外形设定，再生成角色参考图。');
-        if (args?.image) throw new Error('文生角色图不需要原图；已有图片请使用转换操作。');
+        if (!character) throw Object.assign(new Error('请先确认角色外形设定，再生成角色参考图。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'prompt' });
+        if (args?.image) throw Object.assign(new Error('文生角色图不需要原图；已有图片请使用转换操作。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'image' });
         const appearance = characterType === 'realistic'
           ? '采用真人写实摄影风格，自然的皮肤纹理、真实的人体比例与柔和光影，不使用卡通、插画或动画造型。'
           : '采用明显的非真人插画或动画造型，不要输出摄影或看起来仍是真人的照片。';

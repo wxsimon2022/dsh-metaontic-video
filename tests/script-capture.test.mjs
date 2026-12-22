@@ -80,3 +80,42 @@ test('说明文字后的加粗书名号片名保留在短稿中',()=>{
  assert.equal(api.captureScriptBody('以下为脚本。\n---\n'+body),body);
  assert.equal(api.captureScriptBody('以下为脚本。\n'+body.replace('## 分镜表','')),body.replace('## 分镜表',''));
 });
+
+test('脚本围栏允许前置说明与 front matter，普通代码块和 JSON 不会被误捕获',()=>{
+ const fenced=['以下是脚本。','---','```markdown','---','title: 晨光','---',SCRIPT,'```'].join('\n');
+ assert.equal(api.captureScriptBody(fenced),SCRIPT);
+ const multiple=['说明','```json','{"title":"不是脚本"}','```','```markdown',SCRIPT,'```'].join('\n');
+ assert.equal(api.captureScriptBody(multiple),SCRIPT);
+ assert.equal(api.captureScriptBody('```json\n{"title":"不是脚本"}\n```'),'');
+});
+
+test('captureScriptResult 返回稳定的缺失原因',()=>{
+ assert.deepEqual(api.captureScriptResult(''),{body:'',reason:'NO_SCRIPT_TEXT'});
+ assert.equal(api.captureScriptResult('本版要点：只有摘要。').reason,'NO_SCRIPT_TITLE');
+ const short='# 晨光\n| 镜号 | 画面 | 时长 |\n| --- | --- | --- |\n| 1 | 天台 | 5秒 |';
+ assert.equal(api.captureScriptResult(short).reason,'MISSING_PENDING_SECTION');
+ const pending=short+'\n待确认事项：无';
+ assert.deepEqual(api.captureScriptResult(pending),{body:pending,reason:undefined});
+ assert.equal(api.captureScriptResult(pending.replace('| 镜号 | 画面 | 时长 |\n| --- | --- | --- |\n| 1 | 天台 | 5秒 |','## 分镜表\n见附件')).reason,'STORYBOARD_TABLE_MISSING');
+ assert.equal(api.captureScriptResult(pending.replace('| 5秒 |','|  |')).reason,'STORYBOARD_TABLE_INVALID');
+});
+
+test('分镜表兼容 #/无编号表头、GFM 短分隔行与合并时间列，不放松计时校验',()=>{
+ const hashHeader='# 晨光\n| # | 画面 | 时长 |\n| - | - | - |\n| 1 | 天台 | 5秒 |\n待确认事项：无';
+ assert.equal(api.captureScriptBody(hashHeader),hashHeader);
+ assert.equal(api.inspectStoryboardTable(hashHeader).rows.length,1);
+ const noTitle='# 晨光\n| 时间 | 画面 |\n| --- | --- |\n| 0–5秒 | 天台 |\n待确认事项：无';
+ assert.equal(api.captureScriptBody(noTitle),noTitle);
+ assert.equal(api.captureScriptBody('# 晨光\n| 画面 | 备注 |\n| --- | --- |\n| 天台 | 无 |\n待确认事项：无'),'');
+ const merged='# 晨光\n| 全片时间 / 时长 | 画面 |\n| --- | --- |\n| 0–5秒 / 5秒 | 天台 |\n待确认事项：无';
+ assert.equal(api.captureScriptBody(merged),merged);
+ assert.equal(api.captureScriptBody(merged.replace('0–5秒 / 5秒','0–5秒 / 6秒')),'');
+ assert.equal(api.captureScriptBody(merged.replace('0–5秒 / 5秒','5 / 5')),'');
+ const secondsHeader=merged.replace('全片时间 / 时长','全片时间 / 时长（秒）').replace('0–5秒 / 5秒','5 / 5');
+ assert.equal(api.captureScriptBody(secondsHeader),secondsHeader);
+});
+
+test('分镜校验在完全没有分镜表时标记 TABLE_NOT_FOUND',()=>{
+ assert.throws(()=>api.validateStoryboardPlan('# 晨光\n没有分镜表',[{seconds:5}]),error=>error.code==='STORYBOARD_PLAN_INVALID'&&error.diagnosticReason==='TABLE_NOT_FOUND'&&error.expectedRows===1&&error.actualRows===0);
+ assert.throws(()=>api.validateStoryboardTimeline('# 晨光\n没有分镜表',5),error=>error.code==='STORYBOARD_TIMELINE_INVALID'&&error.diagnosticReason==='TABLE_NOT_FOUND');
+});

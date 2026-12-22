@@ -135,7 +135,12 @@ export async function runSegmentDelivery({
   }
   if (delivery.error) {
     result.deliveryError = delivery.error;
-    if (delivery.ffmpegMissing) { result.ffmpegMissing = true; result.installHint = delivery.installHint; }
+    if (delivery.errorCode) result.errorCode = delivery.errorCode;
+    if (delivery.ffmpegMissing) {
+      result.ffmpegMissing = true;
+      result.installHint = delivery.installHint;
+      if (!result.errorCode) result.errorCode = 'FFMPEG_MISSING';
+    }
     result.nextAction = 'resume_delivery_without_regeneration';
     result.segmentsDir = delivery.segmentsDir;
     result.note = notes.join('\n');
@@ -162,6 +167,7 @@ export async function runSegmentDelivery({
     result.segmentsDir = delivery.segmentsDir;
     result.merged = false;
     result.ffmpegMissing = true;
+    result.errorCode = delivery.errorCode || 'FFMPEG_MISSING';
     result.installHint = delivery.installHint;
     result.note = notes.join('\n');
     return result;

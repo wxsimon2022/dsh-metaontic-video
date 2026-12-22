@@ -7,16 +7,57 @@ import { inspectStoryboardTable } from './storyboard-shots.js';
 const IMAGE_OR_LINK = /^!?\[[^\]]*\]\([^)]*\)$/;
 const ONLY_TARGET = /^<[^>]+>$/;
 const RULE = /^([-*_]\s*){3,}$/;
+const FENCE_LANGUAGES = new Set(['', 'md', 'markdown']);
+
+function stripFrontMatter(text: string) {
+  if (!text.startsWith('---\n')) return text;
+  const match = text.match(/^---\n[\s\S]*?\n---(?:\n|$)/);
+  return match ? text.slice(match[0].length).replace(/^\n+/, '') : text;
+}
+
+function fencedBlocks(source: string) {
+  const lines = source.split('\n');
+  const blocks: Array<{ language: string; content: string }> = [];
+  for (let index = 0; index < lines.length; index++) {
+    const open = lines[index].match(/^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`]*)[ \t]*$/);
+    if (!open) continue;
+    const marker = open[1];
+    for (let end = index + 1; end < lines.length; end++) {
+      const close = lines[end].match(/^ {0,3}(`{3,}|~{3,})[ \t]*$/);
+      if (close && close[1][0] === marker[0] && close[1].length >= marker.length) {
+        blocks.push({ language: open[2].toLowerCase(), content: lines.slice(index + 1, end).join('\n') });
+        index = end;
+        break;
+      }
+    }
+  }
+  return blocks;
+}
+
+/** 展开 Markdown 脚本围栏：兼容整段围栏，以及前置说明后的唯一脚本围栏；不接受普通代码块。 */
+function unwrapScriptFence(source: string) {
+  const trimmed = source.trim();
+  const whole = trimmed.match(/^(`{3,}|~{3,})[ \t]*([A-Za-z]*)[ \t]*\n([\s\S]*?)\n *\1$/);
+  if (whole && FENCE_LANGUAGES.has(whole[2].toLowerCase())) return whole[3];
+  const blocks = fencedBlocks(source).filter(block => FENCE_LANGUAGES.has(block.language));
+  if (!blocks.length) return source;
+  const titleOf = (content: string) => /^ {0,3}#\s+\S/m.test(stripFrontMatter(content));
+  const tableOf = (content: string) => inspectStoryboardTable(stripFrontMatter(content)).found;
+  const scriptLike = blocks.filter(block => titleOf(block.content) || tableOf(block.content));
+  if (!scriptLike.length) return source;
+  const best = scriptLike.find(block => titleOf(block.content) && tableOf(block.content))
+    || scriptLike.find(block => titleOf(block.content)) || scriptLike.at(-1);
+  return best.content;
+}
+
+function prepareScriptSource(text: any) {
+  const source = String(text ?? '').replace(/\r\n?/g, '\n');
+  return stripFrontMatter(unwrapScriptFence(source)).trim();
+}
 
 /** 统一脚本入口格式：第一个一级标题就是片名；可选的待确认章节由生成入口补齐。 */
 export function normalizeScriptContract(text: any, options: any = {}) {
-  let body = String(text ?? '').replace(/\r\n?/g, '\n').trim();
-  const fenced = body.match(/^```[a-zA-Z]*\n([\s\S]*?)\n?```$/);
-  if (fenced) body = fenced[1].trim();
-  if (body.startsWith('---\n')) {
-    const end = body.indexOf('\n---', 4);
-    if (end >= 0) body = body.slice(end + 4).replace(/^\n+/, '').trim();
-  }
+  let body = prepareScriptSource(text);
   let lines = body.split('\n');
   let titleAt = lines.findIndex(line => /^#\s+\S/.test(line.trim()));
   if (titleAt < 0) {
@@ -40,10 +81,10 @@ export function normalizeScriptContract(text: any, options: any = {}) {
 }
 
 /** 只截脚本本体：从片名起，到末尾；结尾的图片、链接、分隔线与空行丢掉，寒暄不会写进脚本。 */
-export function captureScriptBody(text: any) {
-  const source = String(text ?? '').replace(/\r\n?/g, '\n');
-  const fenced = source.trim().match(/^```(?:markdown|md)?[ \t]*\n([\s\S]*?)\n```$/i);
-  const lines = (fenced?.[1] ?? source).split('\n');
+export function captureScriptResult(text: any) {
+  const normalized = prepareScriptSource(text);
+  if (!normalized) return { body: '', reason: 'NO_SCRIPT_TEXT' };
+  const lines = normalized.split('\n');
   let start = lines.findIndex(line => /^ {0,3}#\s+\S/.test(line));
   // 保留正文中的片名，避免从后面的「## 分镜表」开始截断短稿。
   if (start < 0) {
@@ -70,7 +111,7 @@ export function captureScriptBody(text: any) {
     const heading = lines.findIndex(line => /^ {0,3}#{2,3}\s+\S/.test(line));
     if (heading >= 0 && inspectStoryboardTable(lines.slice(heading).join('\n')).found) start = heading;
   }
-  if (start < 0) return '';
+  if (start < 0) return { body: '', reason: 'NO_SCRIPT_TITLE' };
   const kept = lines.slice(start);
   while (kept.length) {
     const line = kept[kept.length - 1].trim();
@@ -78,10 +119,20 @@ export function captureScriptBody(text: any) {
     break;
   }
   const body = kept.join('\n').trim();
-  if (body.length >= 200) return body;
+  if (!body) return { body: '', reason: 'NO_SCRIPT_TITLE' };
+  if (body.length >= 200) return { body, reason: undefined };
   // 短片稿可能不足 200 字。仅接收包含完整计时分镜和待确认章节的结构化稿件。
   const inlinePending = /^ {0,3}(?:#{2,6}[ \t]+|\*\*)?(?:用户)?(?:待(?:用户)?确认(?:事项|问题)?|确认事项)(?:\*\*)?[：:](?:\*\*)?[ \t]*[^\s*#|]/m;
-  if (!inlinePending.test(body) && !/^ {0,3}(?:#{2,6}[ \t]+[^\n]*(?:待确认|确认事项)[^\n]*|\*\*(?:用户)?(?:待(?:用户)?确认(?:事项|问题)?|确认事项)[:：]?\*\*[:：]?)[ \t]*\n\s*\S/m.test(body)) return '';
+  if (!inlinePending.test(body) && !/^ {0,3}(?:#{2,6}[ \t]+[^\n]*(?:待确认|确认事项)[^\n]*|\*\*(?:用户)?(?:待(?:用户)?确认(?:事项|问题)?|确认事项)[:：]?\*\*[:：]?)[ \t]*\n\s*\S/m.test(body)) {
+    return { body: '', reason: 'MISSING_PENDING_SECTION' };
+  }
   const table = inspectStoryboardTable(body);
-  return table.rows.length && !table.errors.length && table.rows.every(row => row.valid && row.duration > 0) ? body : '';
+  if (!table.found) return { body: '', reason: 'STORYBOARD_TABLE_MISSING' };
+  return table.rows.length && !table.errors.length && table.rows.every(row => row.valid && row.duration > 0)
+    ? { body, reason: undefined }
+    : { body: '', reason: 'STORYBOARD_TABLE_INVALID' };
+}
+
+export function captureScriptBody(text: any) {
+  return captureScriptResult(text).body;
 }

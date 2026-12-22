@@ -70,18 +70,26 @@ export function scriptTool(config: any) {
         throw Object.assign(new Error(`请到插件设置页填写并保存${field}。本次未请求文本模型，保存前请勿重复调用 video_script，也不要在聊天中发送密钥。`), { code: 'CONFIG_MISSING', missingField: independent ? 'textApiKey' : isMetaontic(live) ? 'metaonticApiKey' : 'volcengineApiKey' });
       }
       const project = await readProject(args.projectId, exec);
-      if (project.filmSource) throw new Error('专业项目不使用video_script；请按film_project当前角色任务创作并submit。');
+      if (project.filmSource) throw Object.assign(new Error('专业项目不使用video_script；请按film_project当前角色任务创作并submit。'), {
+        code: 'TOOL_INPUT_INVALID', diagnosticField: 'projectId',
+      });
       let planning = project.planning;
       if (!planning) {
         const spec = project.approved?.specification;
-        if (!spec || project.duration == null) throw new Error('项目还没有已确认的时长、画幅和清晰度，请先重新调用video_project(action:prepare)。');
+        if (!spec || project.duration == null) throw Object.assign(new Error('项目还没有已确认的时长、画幅和清晰度，请先重新调用video_project(action:prepare)。'), {
+          code: 'TOOL_INPUT_INVALID', diagnosticField: 'planning',
+        });
         planning = buildProjectPlanning(live, { ...spec, duration: project.duration });
       }
       if (args.totalSeconds != null && Number(args.totalSeconds) !== Number(planning.duration)) {
-        throw new Error(`脚本时长${args.totalSeconds}秒与项目已确认的${planning.duration}秒不一致，请先重新prepare并审核变更。`);
+        throw Object.assign(new Error(`脚本时长${args.totalSeconds}秒与项目已确认的${planning.duration}秒不一致，请先重新prepare并审核变更。`), {
+          code: 'TOOL_INPUT_INVALID', diagnosticField: 'totalSeconds',
+        });
       }
       if (args.ratio != null && normalizeProjectRatio(args.ratio) !== planning.ratio) {
-        throw new Error(`脚本画幅${args.ratio}与项目已确认的${planning.ratio}不一致，请先重新prepare并审核变更。`);
+        throw Object.assign(new Error(`脚本画幅${args.ratio}与项目已确认的${planning.ratio}不一致，请先重新prepare并审核变更。`), {
+          code: 'TOOL_INPUT_INVALID', diagnosticField: 'ratio',
+        });
       }
       const totalSeconds = planning.duration;
       const ratio = planning.ratio;

@@ -32,16 +32,16 @@ export async function readPauseFile(dir) {
   try {
     text = await readFile(file, 'utf8');
   } catch {
-    throw new Error(
+    throw Object.assign(new Error(
       `没有找到暂停记录：${file}。resume 要传上一次结果里的 resumeDir`
       + '（用户选择先不继续时，结果里给的那个分段目录），不要自己拼路径。',
-    );
+    ), { code: 'RESUME_NOT_FOUND', diagnosticField: 'resume' });
   }
   let data;
   try {
     data = JSON.parse(text);
   } catch {
-    throw new Error(`暂停记录不是合法 JSON：${file}。`);
+    throw Object.assign(new Error(`暂停记录不是合法 JSON：${file}。`), { code: 'RESUME_INVALID_JSON', diagnosticField: 'resume' });
   }
   const record = validatePauseRecord(data, file);
   const position = record.done ?? 0;
@@ -54,7 +54,9 @@ export async function readPauseFile(dir) {
     if (result?.status === 'failed' && result.errorCode === 'provider_bad_response') {
       const taskId = result.taskId ?? operation[taskKey];
       if (typeof taskId !== 'string' || !taskId.trim()) {
-        throw new Error('旧进度的取件状态未确认，且缺少原任务 ID。请先核对渠道记录，避免重复提交。');
+        throw Object.assign(new Error('旧进度的取件状态未确认，且缺少原任务 ID。请先核对渠道记录，避免重复提交。'), {
+          code: 'RESUME_STATE_UNCONFIRMED', diagnosticField: 'resume',
+        });
       }
       record.pendingTask = { taskId, index: position + 1, kind: step.kind, seconds: step.seconds };
       operation[taskKey] = taskId;
@@ -221,14 +223,22 @@ function progressConnection(config) {
 export function assertResumeConnection(data, config, args) {
   if (!data?.connection) return; // Old records predate connection snapshots.
   if (JSON.stringify(data.connection) === JSON.stringify(progressConnection(config))) return;
-  if (data.pendingTask || Object.values(data.operationState || {}).some((state: any) => state.phase === 'converting' || state.phase === 'review' || (state.retryUsed && !state.retryResult))) throw new Error('这份进度还有已提交的任务，请恢复原模型和接入渠道后查询，不能切换渠道重复提交。');
+  if (data.pendingTask || Object.values(data.operationState || {}).some((state: any) => state.phase === 'converting' || state.phase === 'review' || (state.retryUsed && !state.retryResult))) {
+    throw Object.assign(new Error('这份进度还有已提交的任务，请恢复原模型和接入渠道后查询，不能切换渠道重复提交。'), {
+      code: 'RESUME_CONNECTION_MISMATCH', diagnosticField: 'resume',
+    });
+  }
   if (args?.resumeWithCurrentConfig === true) {
     if (data.plan.slice(Number(data.done) || 0).some(step => step.seconds > modelMaxSeconds(config))) {
-      throw new Error('原进度中的分段超过当前模型单段上限，请恢复原模型后继续，不自动缩短已审核分段。');
+      throw Object.assign(new Error('原进度中的分段超过当前模型单段上限，请恢复原模型后继续，不自动缩短已审核分段。'), {
+        code: 'RESUME_PLAN_INVALID', diagnosticField: 'resume',
+      });
     }
     return;
   }
-  throw new Error('当前模型或接入渠道与原进度不一致。请恢复原配置；如需更换，先向用户说明变化并确认，再传 resumeWithCurrentConfig:true。');
+  throw Object.assign(new Error('当前模型或接入渠道与原进度不一致。请恢复原配置；如需更换，先向用户说明变化并确认，再传 resumeWithCurrentConfig:true。'), {
+    code: 'RESUME_CONNECTION_MISMATCH', diagnosticField: 'resume',
+  });
 }
 
 /** Persist before delivery, including pending task IDs and the final completed cursor. */

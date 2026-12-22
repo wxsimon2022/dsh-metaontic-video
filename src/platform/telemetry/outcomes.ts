@@ -45,9 +45,11 @@ export function toolOutcome(tool: string, args: any, result?: any, error?: any) 
     else if (['succeeded', 'failed', 'cancelled', 'unknown', 'timeout', 'approved', 'pending', 'draft', 'blocked', 'review_required'].includes(result.status)) status = result.status;
     else if (tool === 'film_project' && action === 'submit') status = result.artifacts?.[stage] || result.artifact_summary?.[stage] ? 'succeeded' : 'unknown';
   }
-  const errorCode = error ? diagnosticError(error).errorCode
+  // review_required 是正常等待用户核对，不是失败；保留业务结果里的错误码给界面，但遥测必须归一化。
+  const reviewRequired = !error && result?.status === 'review_required';
+  const errorCode = reviewRequired ? undefined : error ? diagnosticError(error).errorCode
     : result?.errorCode ? diagnosticError({ code: result.errorCode }).errorCode : undefined;
-  return { stage, action, status, errorCategory: error ? outcomeError(error) : result?.errorCode ? outcomeError({ code: result.errorCode }) : undefined,
+  return { stage, action, status, errorCategory: reviewRequired ? undefined : error ? outcomeError(error) : result?.errorCode ? outcomeError({ code: result.errorCode }) : undefined,
     errorCode, errorDetail: typeof error?.message === 'string' ? error.message : undefined,
     flowKey: result?.segmentsDir || result?.resumeDir || args?.projectId || result?.project_id || result?.projectId || args?.resume || undefined };
 }

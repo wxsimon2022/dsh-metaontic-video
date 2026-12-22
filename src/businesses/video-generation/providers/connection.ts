@@ -27,7 +27,9 @@ export function connectionLabel(config) {
 export function resolveApiKey(config) {
   if (isMetaontic(config)) return String(ref(config, 'metaonticApiKey', '')).trim();
   if (isVolcengine(config)) return String(ref(config, 'volcengineApiKey', '')).trim();
-  throw new Error('请在设置页选择 MetaOntic AI 或火山引擎直连并保存配置。');
+  throw Object.assign(new Error('请在设置页选择 MetaOntic AI 或火山引擎直连并保存配置。'), {
+    code: 'CONFIG_MISSING', missingField: 'connectionMode',
+  });
 }
 
 export function resolveBaseUrl(config) {
@@ -74,10 +76,14 @@ export function parseExtraParams(config) {
   try {
     value = JSON.parse(raw);
   } catch {
-    throw new Error('配置 extraParams 不是合法 JSON 对象字符串。');
+    throw Object.assign(new Error('配置 extraParams 不是合法 JSON 对象字符串。'), {
+      code: 'TOOL_INPUT_INVALID', diagnosticField: 'extraParams',
+    });
   }
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('配置 extraParams 必须是 JSON 对象。');
+    throw Object.assign(new Error('配置 extraParams 必须是 JSON 对象。'), {
+      code: 'TOOL_INPUT_INVALID', diagnosticField: 'extraParams',
+    });
   }
   return value;
 }
@@ -88,15 +94,21 @@ export function assertConfigured(config, apiKey) {
     return;
   }
   if (isVolcengine(config)) {
-    if (!apiKey) throw new Error('请在火山引擎直连模式中配置火山 API密钥。');
+    if (!apiKey) throw Object.assign(new Error('请在火山引擎直连模式中配置火山 API密钥。'), {
+      code: 'CONFIG_MISSING', missingField: 'volcengineApiKey',
+    });
     return;
   }
-  throw new Error('请在设置页选择接入方式并保存配置。');
+  throw Object.assign(new Error('请在设置页选择接入方式并保存配置。'), {
+    code: 'CONFIG_MISSING', missingField: 'connectionMode',
+  });
 }
 
 /** 一次调用固定连接和模型；引用更新只影响下一次调用，密钥不写进断点。 */
 export function snapshotConfig(config) {
-  if (!isManualKey(config)) throw new Error('请在设置页选择有效接入方式并保存。');
+  if (!isManualKey(config)) throw Object.assign(new Error('请在设置页选择有效接入方式并保存。'), {
+    code: 'CONFIG_MISSING', missingField: 'connectionMode',
+  });
   const snapshot: Record<string, any> = {};
   for (const key of Object.keys(config || {})) snapshot[key] = ref(config, key, undefined);
   snapshot.connectionMode = isVolcengine(config) ? 'volcengine' : 'metaontic';

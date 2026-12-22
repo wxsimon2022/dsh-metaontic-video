@@ -173,13 +173,15 @@ export function configTool(config, settings) {
         return { action, ...view, patchPath, ...(typeof logDiagnostics === 'function' ? { logging: logDiagnostics() } : {}) };
       }
       if (action === 'set') {
-        throw new Error(
+        throw Object.assign(new Error(
           '插件配置不能在对话里改：video_config 是只读的，接入方式、API密钥、模型、地址等任何一项都只能由用户'
           + '在插件设置页（「插件 → 已安装插件 → MetaOnticVideo → 查看」）修改并保存。'
           + '请说明要改的是哪一项并引导用户去设置页，不要代改、不要索取或展示 API密钥。',
-        );
+        ), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'action' });
       }
-      throw new Error('action 只能是 get：插件配置只能在设置页修改，本工具不提供写入。');
+      throw Object.assign(new Error('action 只能是 get：插件配置只能在设置页修改，本工具不提供写入。'), {
+        code: 'TOOL_INPUT_INVALID', diagnosticField: 'action',
+      });
     },
   };
 }

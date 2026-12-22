@@ -11,26 +11,28 @@ const RATES = [
   ['doubao-seedance-2-5', [70, 42]],
 ] as const;
 const PRICE_DATE = '2026-11-07';
-const inputError = (message, code = 'TOOL_INPUT_INVALID') => Object.assign(new Error(message), { code });
+const inputError = (message, code = 'TOOL_INPUT_INVALID', diagnosticField = '') => Object.assign(new Error(message), {
+  code, ...(diagnosticField ? { diagnosticField } : {}),
+});
 
 function compareVideoCosts(config, args) {
   const duration = args?.duration;
   if (!Number.isInteger(duration) || duration < 4 || duration > MAX_TOTAL_SECONDS) {
-    throw inputError(`目标时长须为4–${MAX_TOTAL_SECONDS}秒整数；超过${MAX_TOTAL_SECONDS}秒不会自动截短。`, 'INVALID_DURATION');
+    throw inputError(`目标时长须为4–${MAX_TOTAL_SECONDS}秒整数；超过${MAX_TOTAL_SECONDS}秒不会自动截短。`, 'INVALID_DURATION', 'duration');
   }
   const resolution = normalizeResolution(args?.resolution);
-  if (!resolution) throw inputError('请先由用户确认480P或720P，再试算。', 'INVALID_RESOLUTION');
+  if (!resolution) throw inputError('请先由用户确认480P或720P，再试算。', 'INVALID_RESOLUTION', 'resolution');
   const ratio = normalizeProjectRatio(args?.ratio ?? ref(config, 'ratio', '9:16'));
-  if (!['16:9', '9:16'].includes(ratio)) throw inputError('当前仅有16:9和9:16的像素计费依据，其他画幅需核对实际宽高后试算，不能套用横屏价格。', 'INVALID_RATIO');
+  if (!['16:9', '9:16'].includes(ratio)) throw inputError('当前仅有16:9和9:16的像素计费依据，其他画幅需核对实际宽高后试算，不能套用横屏价格。', 'INVALID_RATIO', 'ratio');
   const model = resolveModel(config);
   const rates = RATES.find(([prefix]) => model.startsWith(prefix));
-  if (!rates) throw inputError(`尚无${model}的可靠价目，不能套用其他模型报价。`, 'MODEL_PRICE_UNKNOWN');
+  if (!rates) throw inputError(`尚无${model}的可靠价目，不能套用其他模型报价。`, 'MODEL_PRICE_UNKNOWN', 'model');
   const planned = resolveTargetPlan(config, args);
-  if (planned.total !== duration) throw inputError('该时长超出当前分段方案能力，请先调整分段计划。', 'PLAN_CAPACITY_EXCEEDED');
+  if (planned.total !== duration) throw inputError('该时长超出当前分段方案能力，请先调整分段计划。', 'PLAN_CAPACITY_EXCEEDED', 'duration');
   // 手填 API密钥的分组权限未知，默认按1；仅明确确认的倍率可覆盖。
   const groupRatio = args?.groupRatio ?? (isVolcengine(config) || isMetaontic(config) ? 1 : ref(config, 'estimateGroupRatio', 0.8));
-  if (!Number.isFinite(groupRatio) || groupRatio < 0 || groupRatio > 10) throw inputError('分组倍率须为0–10的有效数字。', 'INVALID_GROUP_RATIO');
-  if (isVolcengine(config) && groupRatio !== 1) throw inputError('火山直连不适用中转分组折扣。', 'INVALID_PRICING_CHANNEL');
+  if (!Number.isFinite(groupRatio) || groupRatio < 0 || groupRatio > 10) throw inputError('分组倍率须为0–10的有效数字。', 'INVALID_GROUP_RATIO', 'groupRatio');
+  if (isVolcengine(config) && groupRatio !== 1) throw inputError('火山直连不适用中转分组折扣。', 'INVALID_PRICING_CHANNEL', 'connectionMode');
   // 火山官方参照一律按 Seedance 2.5 计价：单段上限就是 30 秒，按实际秒数排段——
   // 不足 30 秒如实按秒计，不凑整；超过 30 秒按「30 秒直出 + 逐段续拍」拆开，
   // 续拍计入上一段完整视频时长，既不把尾段凑成 30 秒，也不把 45 秒算成两段 30 秒。
@@ -85,16 +87,16 @@ export function estimateTool(config) {
 export function estimateSegmentCosts(config, args, plan) {
   const model = resolveModel(config);
   const entry = RATES.find(([prefix]) => model.startsWith(prefix));
-  if (!entry) throw inputError(`尚无${model}的可靠价目`, 'MODEL_PRICE_UNKNOWN');
+  if (!entry) throw inputError(`尚无${model}的可靠价目`, 'MODEL_PRICE_UNKNOWN', 'model');
   const ratio = normalizeProjectRatio(args.ratio ?? ref(config, 'ratio', '9:16'));
-  if (!['16:9', '9:16'].includes(ratio)) throw inputError('此画幅缺少可靠像素计费依据', 'INVALID_RATIO');
+  if (!['16:9', '9:16'].includes(ratio)) throw inputError('此画幅缺少可靠像素计费依据', 'INVALID_RATIO', 'ratio');
   const resolution = normalizeResolution(args.resolution);
-  if (!resolution) throw inputError('未明确480P或720P', 'INVALID_RESOLUTION');
+  if (!resolution) throw inputError('未明确480P或720P', 'INVALID_RESOLUTION', 'resolution');
   const pixels = resolution === '720p' ? [1280, 720] : model.startsWith('doubao-seedance-2-5') ? [854, 480] : [864, 496];
   const segments = plan.map((step, index) => {
     const input = step.kind === 'extend' || step.usesVideoInput === true
       ? Number(step.inputSeconds ?? (index ? plan[index - 1].seconds : args.inputVideoSeconds)) : 0;
-    if (!Number.isFinite(input) || input < 0 || (step.kind === 'extend' && input <= 0)) throw inputError('缺少已核实的输入视频时长', 'MISSING_VIDEO_INPUT_DURATION');
+    if (!Number.isFinite(input) || input < 0 || (step.kind === 'extend' && input <= 0)) throw inputError('缺少已核实的输入视频时长', 'MISSING_VIDEO_INPUT_DURATION', 'duration');
     const tokens = (input + step.seconds) * pixels[0] * pixels[1] * 24 / 1024;
     return { seconds: step.seconds, inputSeconds: input, cny: tokens * entry[1][input ? 1 : 0] / 1e6 };
   });

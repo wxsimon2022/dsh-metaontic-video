@@ -94,6 +94,36 @@ test('analytics payload contains only allowlisted metadata and approved basic de
  assert.doesNotMatch(JSON.stringify(body),/private|secret/);assert.equal(body.events[0].attempts,undefined);
  }finally{r.dispose();}
 });
+test('safe business error codes are retained while arbitrary lowercase text is rejected',async()=>{
+ for(const code of ['download_failed','ffmpeg_missing','submission_unknown','IMAGE_TASK_ERROR']){
+  assert.equal(api.analyticsFields({errorCode:code}).errorCode,code);
+ }
+ for(const code of ['private_error','some random text','download-failed']){
+  assert.equal(api.analyticsFields({errorCode:code}).errorCode,'other');
+ }
+ let body;const r=fixture(async(_url,options)=>{body=JSON.parse(options.body);return{ok:true};});
+ try{r.record('tool_finished',{tool:'video_generate',status:'failed',errorCode:'download_failed',errorDetail:'download_failed: field=videoUrl'});await r.flush();
+  assert.equal(body.events[0].errorCode,'download_failed');
+  assert.equal(body.events[0].errorDetail,'download_failed: field=videoUrl');
+ }finally{r.dispose();}
+});
+test('review_required is a normal wait and never reported as a telemetry failure',async()=>{
+ const fields=api.toolOutcome('video_generate',{}, {status:'review_required',errorCode:'reference_review_required',error:'等待图片核对'});
+ assert.equal(fields.status,'review_required');
+ assert.equal(fields.errorCode,undefined);
+ assert.equal(fields.errorCategory,undefined);
+ const rows=[];const reporter={record:(name,data)=>rows.push({name,data})};
+ const wrapped=api.withUsageAnalytics({name:'video_generate',execute:async()=>({status:'review_required',errorCode:'reference_review_required'})},reporter);
+ await wrapped.execute({prompt:'private'},{});
+ const failed=rows.filter(row=>row.name.endsWith('finished'));
+ assert.ok(failed.length>=1);
+ assert.ok(failed.every(row=>row.data.errorCode===undefined&&row.data.errorDetail===undefined));
+ const disabled=fixture(async()=>{throw Error('should not send');},{enabled:()=>false,releaseBuild:()=>false});
+ try{
+  disabled.record('outcome_finished',{tool:'video_generate',stage:'generation',action:'generate',status:'review_required',errorCode:'reference_review_required'});
+  assert.equal(disabled.pending(),0);
+ }finally{disabled.dispose();}
+});
 test('local builds report failed tool diagnostics by default, retain safe details, and never report successful usage',async()=>{
  const bodies=[];const r=fixture(async(_url,o)=>{bodies.push({url:_url,body:JSON.parse(o.body)});return{ok:true};},{releaseBuild:()=>false,enabled:()=>false});
  try{
@@ -210,6 +240,7 @@ test('failed, cancelled, overridden and unrelated host operations do not create 
  try{
   r.watchInstallOperations(ctx);const fire=operation=>listeners['plugin-manager/operation']({id:JSON.stringify(operation),time:new Date().toISOString(),reason:'install',target:'dsh-metaontic-video',stage:'enable',phase:'settled',changed:true,application:'applied',...operation});
   fire({application:'failed'});fire({application:'cancelled'});fire({application:'overridden'});fire({application:undefined});fire({errorCode:'operation-error'});fire({target:'another-plugin'});fire({reason:'bundle'});
+  fire({errorCode:'already-installed'});fire({errorCode:'plugin-manager/already-installed'});
   await tick();await r.flush();assert.equal(calls,0);assert.equal(r.pending(),0);
  }finally{r.dispose();}
 });
@@ -401,8 +432,11 @@ test('reported failures retain safe project action, storyboard counts, validatio
     ['video_script',{},Object.assign(Error('private'),{code:'provider_bad_response',diagnosticReason:'EMPTY_TEXT'}),'PROVIDER_BAD_RESPONSE: reason=EMPTY_TEXT'],
     ['video_prepare_image',{},Object.assign(Error('private'),{code:'TOOL_INPUT_INVALID',diagnosticField:'operation'}),'TOOL_INPUT_INVALID: field=operation'],
     ['video_project',{action:'storyboard'},Object.assign(Error('private script'),{code:'STORYBOARD_PLAN_INVALID',diagnosticReason:'ROW_DURATION',expectedRows:2,actualRows:2}),'STORYBOARD_PLAN_INVALID: action=storyboard reason=ROW_DURATION expected=2 actual=2'],
+    ['video_project',{action:'storyboard'},Object.assign(Error('private script'),{code:'STORYBOARD_PLAN_INVALID',diagnosticReason:'TABLE_NOT_FOUND',expectedRows:2,actualRows:0}),'STORYBOARD_PLAN_INVALID: action=storyboard reason=TABLE_NOT_FOUND expected=2 actual=0'],
+    ['video_project',{action:'storyboard'},Object.assign(Error('private script'),{code:'SCRIPT_CAPTURE_MISSING',diagnosticField:'captureScript',diagnosticReason:'NO_SCRIPT_TITLE'}),'SCRIPT_CAPTURE_MISSING: action=storyboard field=captureScript reason=NO_SCRIPT_TITLE'],
     ['video_project',{action:'storyboard'},Object.assign(Error('private script path'),{code:'STORYBOARD_PLAN_INVALID',expectedRows:2,actualRows:6}),'STORYBOARD_PLAN_INVALID: action=storyboard expected=2 actual=6'],
     ['video_project',{action:'review'},Object.assign(Error('private prompt'),{code:'REVIEW_SPEC_REQUIRED',missingFields:['prompt','secret','resolution']}),'REVIEW_SPEC_REQUIRED: action=review field=prompt.resolution'],
+    ['video_generate',{},Object.assign(Error('private submission'),{code:'submission_unknown',diagnosticReason:'MISSING_TASK_ID'}),'submission_unknown: reason=MISSING_TASK_ID'],
     ['film_project',{action:'submit',stage:'shots'},Error('ARTIFACT_VALIDATION_FAILED: shots：AUDIO_LOCKED_MODE_CONFLICT:private-shot'),'ARTIFACT_VALIDATION_FAILED: field=AUDIO_LOCKED_MODE_CONFLICT'],
     ['video_prepare_image',{},Object.assign(Error('private provider credentials'),{code:'provider_auth',status:403,requestPhase:'retrieve'}),'PROVIDER_AUTH: status=403 phase=retrieve'],
   ];
@@ -411,8 +445,8 @@ test('reported failures retain safe project action, storyboard counts, validatio
       const tool=api.withUsageAnalytics({name,execute:async()=>{throw failure;}},reporter);
       await assert.rejects(tool.execute(args,{}),error=>error===failure);
     }
-    await reporter.flush();
-    await reporter.flush();
+    await tick();
+    for (let attempt = 0; attempt < 10 && reporter.pending(); attempt++) await reporter.flush();
     const details=sent.map(event=>event.errorDetail).filter(Boolean);
     assert.deepEqual(details.sort(),cases.map(item=>item[3]).sort());
     assert.doesNotMatch(JSON.stringify(sent),/private script|private-shot|private provider/);

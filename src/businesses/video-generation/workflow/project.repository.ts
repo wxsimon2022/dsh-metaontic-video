@@ -14,7 +14,9 @@ export function sessionOwner(exec) {
 }
 
 function projectFile(id) {
-  if (!/^[a-f0-9-]{36}$/.test(String(id || ''))) throw new Error('缺少有效 projectId，请先调用 video_project(action:prepare)。');
+  if (!/^[a-f0-9-]{36}$/.test(String(id || ''))) throw Object.assign(new Error('缺少有效 projectId，请先调用 video_project(action:prepare)。'), {
+    code: 'INVALID_PROJECT_ID', diagnosticField: 'projectId',
+  });
   return path.join(dshHome(), DATA_DIR, 'projects', `${id}.json`);
 }
 export async function readProject(id, exec) {
@@ -24,7 +26,9 @@ export async function readProject(id, exec) {
     if (error?.code !== 'ENOENT') throw error;
     throw Object.assign(new Error('当前会话找不到该制作项目，请从原会话打开项目并核对 projectId。'), { code:'VIDEO_PROJECT_NOT_FOUND' });
   }));
-  if (data.version !== 1 || data.owner !== owner) throw new Error('此项目不属于当前会话。');
+  if (data.version !== 1 || data.owner !== owner) throw Object.assign(new Error('此项目不属于当前会话。'), {
+    code: 'INVALID_PROJECT_ID', diagnosticField: 'projectId',
+  });
   return data;
 }
 export async function writeProject(data) {

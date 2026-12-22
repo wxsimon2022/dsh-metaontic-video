@@ -1,5 +1,5 @@
 import { toolOutcome } from './outcomes.js';
-import { diagnosticError } from '../../shared/utils/timing.js';
+import { diagnosticError, isStableErrorCode } from '../../shared/utils/timing.js';
 /** 旁路匿名统计：调用方不等待网络；队列、超时、重试与退出均有界。 */
 import { randomUUID, createHash } from 'node:crypto';
 import { acquireFileLock } from '../../shared/utils/file-lock.js';
@@ -99,8 +99,8 @@ export async function claimDeviceRegistration(id: string) {
 function scrubErrorDetail(raw: unknown) {
   if (typeof raw !== 'string') return undefined;
   const firstLine = raw.split(/[\r\n]/, 1)[0].slice(0, 1200);
-  const code = /^[A-Z][A-Z0-9_]{1,63}/.exec(firstLine)?.[0];
-  if (!code) return undefined;
+  const code = /^[A-Za-z][A-Za-z0-9_]{0,63}(?=$|[:：\s])/.exec(firstLine)?.[0];
+  if (!code || !isStableErrorCode(code)) return undefined;
   const tail = firstLine.slice(code.length).replace(/^[:：\s]+/, '').trim();
   // 只保留机器字段和值（例如 expected=1 actual=undefined）；任意自然语言一律丢弃。
   const safeTail = /^(?:(?:expected|actual|revision|stage|field|action|phase|line|column|position|index|count|limit|status|reason|exit)=[A-Za-z0-9_.-]+[\s,;:]*)+$/i.test(tail)
@@ -114,14 +114,18 @@ const DIAGNOSTIC_FIELDS = new Set(['story_assessment','criteria','review_id','re
   'content', 'structure', 'must_preserve', 'assumptions', 'characters', 'chapters', 'scenes', 'dialogue', 'locations', 'scene_states', 'props',
   'shots', 'prompts', 'issues', 'review_scope', 'unverified_items', 'character_ids', 'prop_ids', 'costume_ids', 'dialogue_refs', 'chapter_id',
   'scene_id', 'location_id', 'scene_state_id', 'narrative_purpose', 'duration_ms', 'beats', 'performance', 'sound_design', 'shot_id',
-  'generation_mode', 'prompt', 'segmentPrompts', 'ratio', 'resolution', 'productionStrategy', 'shotDurations', 'mode', 'transitionDescription']);
+  'generation_mode', 'prompt', 'segmentPrompts', 'ratio', 'resolution', 'productionStrategy', 'shotDurations', 'mode', 'transitionDescription',
+  'taskId', 'submissionId', 'confirmedNotCreated', 'lockedDialogue', 'textModel', 'imageModel', 'model', 'groupRatio',
+  'resume', 'totalSeconds', 'plan', 'idea', 'productInfo', 'referenceImages', 'characterReferenceImages', 'choice', 'review',
+  'extraParams', 'connectionMode']);
 // For generic schema failures, report only recognized argument names, never values.
-const INPUT_DIAGNOSTIC_FIELDS = new Set(['action','projectId','resume','useCompiledPlan','materialPart','captureScript','duration','ratio','resolution','segmentSeconds','subjectType','resetCharacterChoice','toolName','scriptPath','specification','operation','taskId','prompt','approvalSummary','image','sourceTaskId','quality','style','characterType','seed','mode','firstFrameUrl','lastFrameUrl','shotFrames','shotDurations','segmentPrompts','productionStrategy','videoUrl','retry','limit','offset']);
+const INPUT_DIAGNOSTIC_FIELDS = new Set(['action','projectId','resume','useCompiledPlan','materialPart','captureScript','duration','ratio','resolution','segmentSeconds','subjectType','resetCharacterChoice','toolName','scriptPath','specification','operation','taskId','submissionId','confirmedNotCreated','prompt','approvalSummary','image','referenceImages','characterReferenceImages','sourceTaskId','quality','style','characterType','seed','mode','firstFrameUrl','lastFrameUrl','shotFrames','shotDurations','segmentPrompts','productionStrategy','videoUrl','retry','limit','offset']);
 const isDiagnosticField = (value:unknown):value is string => typeof value==='string'&&value.length<=120
   &&value.split('.').length<=4&&value.split('.').every(field=>DIAGNOSTIC_FIELDS.has(field));
 
 /** Pick only bounded counters, HTTP status and known contract codes. */
 function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
+  if (!error && result?.status === 'review_required') return undefined;
   const errorCode = error ? diagnosticError(error).errorCode
     : typeof result?.errorCode === 'string' ? diagnosticError({ code: result.errorCode }).errorCode : undefined;
   if (!errorCode) return undefined;
@@ -167,7 +171,7 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
     if(Number.isSafeInteger(result?.installExitCode)&&result.installExitCode>=0&&result.installExitCode<=255)detail.push(`exit=${result.installExitCode}`);
   }
   const safeReason = error?.diagnosticReason;
-  if (typeof safeReason === 'string' && ['TIMEOUT','provider_bad_response','INTERNAL_ERROR'].includes(errorCode) && /^[A-Z][A-Z0-9_]{1,47}$/.test(safeReason)) detail.push(`reason=${safeReason}`);
+  if (typeof safeReason === 'string' && ['TIMEOUT','provider_bad_response','INTERNAL_ERROR','submission_unknown'].includes(errorCode) && /^[A-Z][A-Z0-9_]{1,47}$/.test(safeReason)) detail.push(`reason=${safeReason}`);
   const safePhase = error?.requestPhase;
   if (errorCode !== 'provider_auth' && errorCode !== 'provider_failed' && ['submit','query','retrieve'].includes(safePhase)) detail.push(`phase=${safePhase}`);
   const safeErrorType = ['TypeError','RangeError','SyntaxError','AbortError','ReferenceError','URIError','EvalError'].includes(error?.name) ? error.name : undefined;
@@ -187,12 +191,19 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
     const fields=[...new Set(error.diagnosticFields.filter(field=>DIAGNOSTIC_FIELDS.has(field)))].slice(0,4);
     if(fields.length)detail.push(`field=${fields.join('.')}`);
   }
-  if (errorCode === 'STORYBOARD_PLAN_INVALID') {
-    if (['ROW_COUNT','TABLE_STRUCTURE','ROW_DURATION','TOTAL_DURATION'].includes(error?.diagnosticReason)) {
+  if (errorCode === 'SCRIPT_CAPTURE_MISSING') {
+    if (['NO_SCRIPT_TEXT','NO_SCRIPT_TITLE','MISSING_PENDING_SECTION','STORYBOARD_TABLE_MISSING','STORYBOARD_TABLE_INVALID'].includes(error?.diagnosticReason)) {
       detail.push(`reason=${error.diagnosticReason}`);
     }
-    for (const [field, count] of [['expected', error.expectedRows], ['actual', error.actualRows]] as const) {
-      if (Number.isSafeInteger(count) && count >= 0 && count <= 10000) detail.push(`${field}=${count}`);
+  }
+  if (errorCode === 'STORYBOARD_PLAN_INVALID' || errorCode === 'STORYBOARD_TIMELINE_INVALID') {
+    if (['TABLE_NOT_FOUND','ROW_COUNT','TABLE_STRUCTURE','ROW_DURATION','TOTAL_DURATION'].includes(error?.diagnosticReason)) {
+      detail.push(`reason=${error.diagnosticReason}`);
+    }
+    if (errorCode === 'STORYBOARD_PLAN_INVALID') {
+      for (const [field, count] of [['expected', error.expectedRows], ['actual', error.actualRows]] as const) {
+        if (Number.isSafeInteger(count) && count >= 0 && count <= 10000) detail.push(`${field}=${count}`);
+      }
     }
   }
   if (errorCode === 'REVIEW_SPEC_REQUIRED' && Array.isArray(error.missingFields)) {
@@ -253,7 +264,7 @@ export function analyticsFields(input: any = {}) {
   if (typeof input.errorCode === 'string') {
     const code = input.errorCode.trim();
     // 只接受稳定的机器错误码；消息、路径、URL 和自然语言不会通过此过滤。
-    value.errorCode = ERRORS.has(code) || /^[A-Z][A-Z0-9_]{1,63}$/.test(code) ? code : 'other';
+    value.errorCode = ERRORS.has(code) || isStableErrorCode(code) ? code : 'other';
   }
   const detail = scrubErrorDetail(input.errorDetail);
   if (detail) value.errorDetail = detail;
@@ -324,6 +335,7 @@ export function createAnalyticsReporter(config, options: any = {}) {
   const allowed = () => !disposed && process.env.METAONTIC_VIDEO_ANALYTICS_DISABLED !== '1';
   const isFailureEvent = (name: string, input: any = {}) =>
     ['tool_finished', 'outcome_finished'].includes(name)
+    && !['review_required', 'paused'].includes(input.status)
     && (['failed', 'timeout', 'unknown', 'submission_unknown'].includes(input.status) || Boolean(input.errorCode || input.errorDetail));
   function schedule(ms = delay) {
     if (!allowed() || timer || sending || !queue.length) return;
@@ -455,6 +467,10 @@ export function createAnalyticsReporter(config, options: any = {}) {
       if (!ctx || typeof ctx.on !== 'function') return () => {};
       return ctx.on('plugin-manager/operation', (operation: any) => {
         try {
+          const rawErrorCode = String(operation?.errorCode || '');
+          // 宿主对已存在包名会返回 already-installed 后再自行核实版本；这是正常竞态，不是失败。
+          if (operation?.phase === 'settled'
+            && ['already-installed', 'plugin-manager/already-installed'].includes(rawErrorCode)) return;
           if (operation?.phase === 'settled' && operation.target === PLUGIN_PACKAGE
             && ['install', 'update'].includes(operation.reason) && operation.id) {
             const application = operation.application;
@@ -462,7 +478,7 @@ export function createAnalyticsReporter(config, options: any = {}) {
               : application === 'cancelled' ? 'cancelled'
               : ['applied', 'restart-required'].includes(application) && operation.changed === true ? 'succeeded' : null;
             if (status) {
-              const rawCode = String(operation.errorCode || '');
+              const rawCode = rawErrorCode;
               const code = ['operation-error', 'invalid-spec', 'incompatible-version', 'unsupported-platform',
                 'unexpected-package', 'already-installed', 'not-bundle', 'bundle-in-use'].includes(rawCode)
                 ? 'HOST_' + rawCode.toUpperCase().replace(/-/g, '_') : rawCode;
@@ -542,11 +558,13 @@ export function withUsageAnalytics(tool, reporter, mode = (_exec) => 'standard')
       const result = await tool.execute(args, { ...exec, name: tool.name, metaonticAnalytics: reporter, metaonticMode: selected });
       const hasOutcome = outcome(result);
       const status = toolEventStatus(tool.name, result?.status);
-      const failed = ['failed', 'timeout', 'unknown', 'submission_unknown', 'blocked'].includes(status) || Boolean(result?.errorCode);
+      const reviewRequired = result?.status === 'review_required';
+      const resultErrorCode = reviewRequired ? undefined : result?.errorCode;
+      const failed = ['failed', 'timeout', 'unknown', 'submission_unknown', 'blocked'].includes(status) || Boolean(resultErrorCode);
       // 已有业务阶段结果时不重复发通用失败；未映射工具仍记录 legacy 事件。
       if (!(hasOutcome && failed)) {
         try { reporter.record('tool_finished', { tool: tool.name, mode: selected, status, durationMs: Date.now() - started,
-          errorCode: result?.errorCode, errorDetail: toolErrorDetail(tool.name, args, undefined, result) }); } catch { /* isolated */ }
+          errorCode: resultErrorCode, errorDetail: resultErrorCode ? toolErrorDetail(tool.name, args, undefined, result) : undefined }); } catch { /* isolated */ }
       }
       return result;
     } catch (error) {

@@ -169,6 +169,16 @@ test('uncertain video POST is persisted and blocks a second charged submission',
  const first=await tool.execute({prompt:'story',duration:5,merge:false},h.exec);assert.equal(first.status,'submission_unknown');assert.ok(first.submissionId);assert.ok(first.resumeDir);
  const second=await tool.execute({resume:first.resumeDir},h.exec);assert.equal(second.status,'submission_unknown');assert.equal(posts,1);
 }));
+test('successful submit response without task ID stays uncertain and blocks duplicate POST',()=>fixture(async h=>{
+ let posts=0;const base=globalThis.fetch;
+ globalThis.fetch=async(url,options)=>{if(options.method==='POST'){posts++;return Response.json({});}return base(url,options);};
+ const tool=api.prepareImageTool(h.config);
+ const args={operation:'convert_reference',subjectKind:'person',characterType:'stylized',image:'https://example.com/ref.png',style:'动画'};
+ let submissionId;
+ await assert.rejects(()=>tool.execute(args,{}),error=>{submissionId=error.submissionId;return error.code==='submission_unknown'&&error.diagnosticReason==='MISSING_TASK_ID';});
+ await assert.rejects(()=>tool.execute(args,{}),error=>error.code==='submission_unknown'&&error.submissionId===submissionId);
+ assert.equal(posts,1);
+}));
 test('connection and model changes during image task affect only the next call',()=>fixture(async h=>{
  const original=globalThis.fetch;
  globalThis.fetch=async(url,options)=>{const result=await original(url,options);if(options.method==='POST'){h.config.baseUrl='https://other.example';h.config.metaonticApiKey='changed';h.config.imageModel='doubao-seedream-5-0-pro-260628';}return result;};

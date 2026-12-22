@@ -11,6 +11,7 @@ function harness() {
     isOmniExtendModel: model => model === '2.5',
     probeMedia: async () => ({ durationSeconds: 15, fps: 24 }),
     uniqueSuffix: x => x, resolveBinary: () => 'ffmpeg', cleanupSegmentTemps: async () => {}, tail: String,
+    diagnosticError: error => ({ errorCode: error?.code || 'INTERNAL_ERROR', errorCategory: 'other' }),
     runProcess: async (_bin, args) => { commands.push(args); return { code: 0 }; },
   });
   const cleanup = ctx.cleanupSegmentTemps;

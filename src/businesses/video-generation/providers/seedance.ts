@@ -19,10 +19,10 @@ import { appendRequestLog } from '../../../shared/utils/logging.js';
 /** 中转站要能直接拉取参考视频，本地路径与内网地址没有意义。 */
 export function normalizeReferenceUrl(value) {
   const url = String(value ?? '').trim();
-  if (!url) throw new Error('参考视频 URL 不能为空。');
+  if (!url) throw Object.assign(new Error('参考视频 URL 不能为空。'), { code: 'TOOL_INPUT_INVALID' });
   if (/^asset:\/\/[A-Za-z0-9_-]+$/.test(url)) return url;
   if (!/^https?:\/\//i.test(url)) {
-    throw new Error('参考视频必须是 https:// 或 http:// 开头的公网 URL（不能用本地文件路径）。');
+    throw Object.assign(new Error('参考视频必须是 https:// 或 http:// 开头的公网 URL（不能用本地文件路径）。'), { code: 'TOOL_INPUT_INVALID' });
   }
   return url;
 }
@@ -148,7 +148,7 @@ async function runTaskOnce(config, body, signal, progress: { taskId?: string; on
     const created = progress.taskId ? null : await guardedSubmit(config, resolveSubmitPath(config), body, signal, progress.scope);
     const taskId = progress.taskId || extractTaskId(created);
     await appendRequestLog({ event: 'task_created', taskId, model: body?.model, duration: body?.duration });
-    if (!taskId) throw new Error('创建任务失败：响应中缺少任务 ID。');
+    if (!taskId) throw Object.assign(new Error('创建任务失败：响应中缺少任务 ID。'), { code: 'provider_bad_response', requestPhase: 'submit' });
     const stats = { tool: progress.exec?.name, mode: progress.exec?.metaonticMode };
     if (created) reportUsage(progress.exec, 'video_task_created', stats, taskId);
     const began = Date.now();
@@ -198,7 +198,7 @@ export async function runTask(liveConfig, body, signal, progress: {
   if (state.phase === 'review') {
     if (!progress.referenceImagesReviewed) { const result = failed(new Error('等待图片核对')); setReferenceReview(result, state); return result; }
     // 必须在独立一次调用中核对，首次调用提前传 true 不能跳过预览。
-    if (!state.convertedBody) throw new Error('缺少转换结果，不能重试视频。');
+    if (!state.convertedBody) throw Object.assign(new Error('缺少转换结果，不能重试视频。'), { code: 'RESUME_STATE_UNCONFIRMED', diagnosticField: 'resume' });
     state.phase = 'retry'; state.retryUsed = true;
     await save();
   }
