@@ -60,6 +60,13 @@ test('真实制作计划按模型单段上限拆段', () => {
   assert.equal(single.ratio, '16:9');
 });
 
+test('制作计划对非法时长、画幅和清晰度给出稳定错误码', () => {
+  assert.throws(() => api.buildProjectPlanning(baseConfig, { duration: 3, ratio: '16:9', resolution: '480p' }), { code: 'INVALID_DURATION', diagnosticField: 'duration' });
+  assert.throws(() => api.buildProjectPlanning(baseConfig, { duration: 301, ratio: '16:9', resolution: '480p' }), { code: 'INVALID_DURATION', diagnosticField: 'duration' });
+  assert.throws(() => api.buildProjectPlanning(baseConfig, { duration: 15, ratio: '1:1', resolution: '480p' }), { code: 'INVALID_RATIO', diagnosticField: 'ratio' });
+  assert.throws(() => api.buildProjectPlanning(baseConfig, { duration: 15, ratio: '16:9', resolution: '1080p' }), { code: 'INVALID_RESOLUTION', diagnosticField: 'resolution' });
+});
+
 test('计划变更会清掉旧审核和分镜，规格相同则保留', () => {
   const previous = api.buildProjectPlanning(baseConfig, { duration: 15, ratio: '16:9', resolution: '480p' });
   const project = { planning: previous, approved: { scriptHash: 'old' }, storyboard: { path: 'old.svg' } };

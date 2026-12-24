@@ -19,7 +19,7 @@ function stable(value): any {
   return value;
 }
 export async function lockProject(id, fn) {
-  if (locks.has(id)) throw new Error('此项目有操作正在等待，请先完成当前操作。');
+  if (locks.has(id)) throw Object.assign(new Error('此项目有操作正在等待，请先完成当前操作。'), { code: 'PROJECT_LOCKED', diagnosticField: 'projectId' });
   locks.add(id);
   try { return await fn(); } finally { locks.delete(id); }
 }
@@ -100,31 +100,31 @@ export async function assertProjectApproved(config, exec, args) {
   if (resumeDirOf(args?.resume)) {
     const saved = await readPauseFile(resumeDirOf(args.resume));
     if (args.cumulativePreview === true) {
-      if (Object.keys(args).some(k => !['resume', 'cumulativePreview'].includes(k))) throw new Error('累计预览只传resume和cumulativePreview，不改变生成参数。');
+      if (Object.keys(args).some(k => !['resume', 'cumulativePreview'].includes(k))) throw Object.assign(new Error('累计预览只传resume和cumulativePreview，不改变生成参数。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'resume' });
       return;
     }
     // 原任务查询与交付恢复不产生新费用，兼容旧断点。
     if (saved.pendingTask || saved.deliveryPending) return;
     if (!saved.options?.projectId) {
       const changed = Object.keys(args).some(k => !['resume', 'cumulativePreview', 'merge', 'outputDir', 'referenceImagesReviewed'].includes(k));
-      if (changed) throw new Error('旧进度只可沿原参数续做；变更方案请新建项目并审核。');
+      if (changed) throw Object.assign(new Error('旧进度只可沿原参数续做；变更方案请新建项目并审核。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'resume' });
       return;
     }
     candidate = { ...saved.options, prompt: saved.prompt, ...args };
   }
   const data = await readProject(candidate.projectId, exec);
-  if (!resumeDirOf(args?.resume) && args.duration == null) throw new Error('生成前必须传入用户已确认的视频时长duration，不得使用默认15秒。');
-  if (data.approved?.resumeDir && resumeDirOf(args.resume) !== data.approved.resumeDir) throw new Error('此次审核绑定了原续做目录，请使用原resume。');
+  if (!resumeDirOf(args?.resume) && args.duration == null) throw Object.assign(new Error('生成前必须传入用户已确认的视频时长duration，不得使用默认15秒。'), { code: 'INVALID_DURATION', diagnosticField: 'duration' });
+  if (data.approved?.resumeDir && resumeDirOf(args.resume) !== data.approved.resumeDir) throw Object.assign(new Error('此次审核绑定了原续做目录，请使用原resume。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'resume' });
   if (data.filmSource) {
     if(exec.name!=='video_generate')throw Error('COMPILED_TOOL_MISMATCH:专业编译方案必须使用video_generate。');
     const source = await readCompiledSource(data.filmSource.path);
     assertCompiledProduction(data,source,args.resume?{...data.approved?.specification,...candidate}:candidate,resolveModel(config));
   }
-  if (!data.approved) throw Object.assign(new Error('本项目脚本尚未审核通过，请先展示脚本和分镜，再调用 video_project(action:review)。'), {code:'PROJECT_APPROVAL_REQUIRED'});
-  if (await scriptDigest(data.approved.scriptPath) !== data.approved.scriptHash) throw Object.assign(new Error('脚本已修改，请重新审核当前版本。'), {code:'SCRIPT_MISMATCH'});
+  if (!data.approved) throw Object.assign(new Error('本项目脚本尚未审核通过，请先展示脚本和分镜，再调用 video_project(action:review)。'), {code:'PROJECT_APPROVAL_REQUIRED', diagnosticField:'projectId'});
+  if (await scriptDigest(data.approved.scriptPath) !== data.approved.scriptHash) throw Object.assign(new Error('脚本已修改，请重新审核当前版本。'), {code:'SCRIPT_MISMATCH', diagnosticField:'scriptPath'});
   // 续做时沿用完整审核参数，只覆盖用户本次明确传入的字段。
   const parameters = args.resume ? { ...data.approved.specification, ...args } : candidate;
-  if (!matchesProductionApproval(config,data.approved,exec.name,parameters)) throw Object.assign(new Error('制作参数或接入配置已变化，请重新审核脚本和本次完整 specification。'), {code:'PRODUCTION_SPEC_MISMATCH'});
+  if (!matchesProductionApproval(config,data.approved,exec.name,parameters)) throw Object.assign(new Error('制作参数或接入配置已变化，请重新审核脚本和本次完整 specification。'), {code:'PRODUCTION_SPEC_MISMATCH', diagnosticField:'specification'});
   if (!args.resume && exec.name === 'video_generate' && !data.filmSource && data.planning) {
     const actual = buildProjectPlanning(config, {
       duration: parameters.duration,
@@ -133,10 +133,10 @@ export async function assertProjectApproved(config, exec, args) {
       segmentSeconds: parameters.segmentSeconds,
     });
     if (!sameProductionPlan(actual.steps, data.planning.steps)) {
-      throw new Error('实际生成计划与项目脚本计划不一致，请回到video_project重新prepare、展示新分镜并审核。');
+      throw Object.assign(new Error('实际生成计划与项目脚本计划不一致，请回到video_project重新prepare、展示新分镜并审核。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'planning' });
     }
   }
-  if (data.choice === 'generate_first' && !hasProjectImages(parameters)) throw new Error('请先生成或提供角色图、展示审核后再制作。');
+  if (data.choice === 'generate_first' && !hasProjectImages(parameters)) throw Object.assign(new Error('请先生成或提供角色图、展示审核后再制作。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'referenceImages' });
 }
 export async function projectCharacterGate(_config, exec, args) {
   if (!args?.projectId || args.resume) return null;

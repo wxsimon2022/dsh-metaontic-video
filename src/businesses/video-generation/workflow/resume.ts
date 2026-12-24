@@ -148,7 +148,7 @@ async function writePauseFile(dir, data) {
  */
 export function resumePlanFrom(data, { askedTotal, segmentSeconds }) {
   if(data.options?.productionStrategy==='independent_shots' && askedTotal!=null && askedTotal!==sumStepSeconds(data.plan || []))throw Error('INDEPENDENT_PLAN_CHANGE_REQUIRES_NEW_REVIEW');
-  if(Number.isFinite(askedTotal) && askedTotal>MAX_TOTAL_SECONDS)throw Object.assign(new Error(`视频总时长最长${MAX_TOTAL_SECONDS}秒，请缩短时长后重新确认；不会自动截短。`),{code:'INVALID_DURATION'});
+  if(Number.isFinite(askedTotal) && askedTotal>MAX_TOTAL_SECONDS)throw Object.assign(new Error(`视频总时长最长${MAX_TOTAL_SECONDS}秒，请缩短时长后重新确认；不会自动截短。`),{code:'INVALID_DURATION', diagnosticField:'duration'});
   const done = Number(data.done) || 0;
   const cursor = Number(data.cursor) || 0;
   const fullPlan = (data.plan || []).map((step) => ({ ...step }));

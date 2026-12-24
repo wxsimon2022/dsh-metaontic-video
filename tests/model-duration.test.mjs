@@ -34,12 +34,16 @@ test('segment prompts reject missing or incomplete multi-segment input before su
   assert.equal(context.resolveSegmentPrompts([' first ', ' next '], 2).join('|'), 'first|next');
 });
 
+test('invalid resolution uses a stable validation error', () => {
+  assert.throws(() => context.resolveResolution({}, {resolution:'1080p'}), {code:'INVALID_RESOLUTION', diagnosticField:'resolution'});
+});
+
 test('official image limits and mutually exclusive input roles', () => {
-  assert.throws(() => context.validateImageRoles({lastFrameUrl:'last'}, 'seedance-2-0'));
-  assert.throws(() => context.validateImageRoles({firstFrameUrl:'first', referenceImages:['ref']}, 'seedance-2-0'));
+  assert.throws(() => context.validateImageRoles({lastFrameUrl:'last'}, 'seedance-2-0'), {code:'TOOL_INPUT_INVALID', diagnosticField:'lastFrameUrl'});
+  assert.throws(() => context.validateImageRoles({firstFrameUrl:'first', referenceImages:['ref']}, 'seedance-2-0'), {code:'TOOL_INPUT_INVALID', diagnosticField:'referenceImages'});
   const refs = Array.from({length:10}, (_,i)=>`image-${i}`);
-  assert.throws(() => context.validateImageRoles({referenceImages:refs}, 'seedance-2-0'));
+  assert.throws(() => context.validateImageRoles({referenceImages:refs}, 'seedance-2-0'), {code:'TOOL_INPUT_INVALID', diagnosticField:'referenceImages'});
   assert.equal(context.validateImageRoles({referenceImages:refs}, 'seedance-2-5').refs.length, 10);
   assert.equal(context.validateImageRoles({referenceImages:refs.slice(0, 9)}, 'seedance-2-0').limit, 9);
-  assert.throws(() => context.validateImageRoles({referenceImages:['']}, 'seedance-2-0'));
+  assert.throws(() => context.validateImageRoles({referenceImages:['']}, 'seedance-2-0'), {code:'TOOL_INPUT_INVALID', diagnosticField:'referenceImages'});
 });

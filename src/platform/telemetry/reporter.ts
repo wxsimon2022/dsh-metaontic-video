@@ -95,6 +95,9 @@ export async function claimDeviceRegistration(id: string) {
     return true;
   } catch { return false; } // 无法确认是否登记过时宁可少报，不解锁重试。
 }
+const SAFE_DETAIL_KEYS = new Set(['expected','actual','revision','stage','field','action','phase','line','column','position','index','count','limit','status','reason','exit','operation','type','input_fields']);
+const SAFE_DETAIL_VALUE = /^[A-Za-z0-9_.-]+$/;
+const SAFE_INPUT_FIELD = /^(?:specification\.)?[A-Za-z][A-Za-z0-9_]{0,63}(?:\.[A-Za-z][A-Za-z0-9_]{0,63}){0,2}$/;
 /** 摘要仅用于定位失败类型；不采集堆栈、换行内容、引号内数据或常见个人/本机标识。 */
 function scrubErrorDetail(raw: unknown) {
   if (typeof raw !== 'string') return undefined;
@@ -102,24 +105,41 @@ function scrubErrorDetail(raw: unknown) {
   const code = /^[A-Za-z][A-Za-z0-9_]{0,63}(?=$|[:：\s])/.exec(firstLine)?.[0];
   if (!code || !isStableErrorCode(code)) return undefined;
   const tail = firstLine.slice(code.length).replace(/^[:：\s]+/, '').trim();
-  // 只保留机器字段和值（例如 expected=1 actual=undefined）；任意自然语言一律丢弃。
-  const safeTail = /^(?:(?:expected|actual|revision|stage|field|action|phase|line|column|position|index|count|limit|status|reason|exit)=[A-Za-z0-9_.-]+[\s,;:]*)+$/i.test(tail)
-    || /^[A-Z][A-Z0-9_.-]{1,80}$/.test(tail);
-  return `${code}${safeTail && tail ? `: ${tail}` : ''}`.slice(0, 300);
+  if (!tail) return code;
+  // 只保留机器字段和值（例如 expected=1 actual=undefined input_fields=a,b）；任意自然语言一律丢弃。
+  const normalized = tail.replace(new RegExp(`,(?=(?:${[...SAFE_DETAIL_KEYS].join('|')})=)`, 'gi'), ' ');
+  const tokens = normalized.split(/[\s;]+/).filter(Boolean);
+  const kept: string[] = [];
+  let safe = tokens.length > 0;
+  for (const token of tokens) {
+    const pair = /^([a-z_]+)=(.+)$/.exec(token);
+    if (!pair) { safe = false; break; }
+    const [, key, value] = pair;
+    if (key === 'input_fields') {
+      const fields = value.split(',');
+      if (fields.length > 8 || !fields.every(field => field.length <= 80 && SAFE_INPUT_FIELD.test(field))) { safe = false; break; }
+      kept.push(`${key}=${fields.join(',')}`);
+    } else if (SAFE_DETAIL_KEYS.has(key) && SAFE_DETAIL_VALUE.test(value)) {
+      kept.push(`${key}=${value}`);
+    } else { safe = false; break; }
+  }
+  if (safe) return `${code}: ${kept.join(' ')}`.slice(0, 300);
+  const safeTail = /^[A-Z][A-Z0-9_.-]{1,80}$/.test(tail);
+  return `${code}${safeTail ? `: ${tail}` : ''}`.slice(0, 300);
 }
 
 const PROJECT_FAILURE_ACTIONS = new Set(['prepare', 'storyboard', 'review', 'review_segment', 'status']);
 const ARTIFACT_FAILURE_REASONS = ['COSTUME_CHARACTER_MISMATCH', 'AUDIO_LOCKED_MODE_CONFLICT'] as const;
-const DIAGNOSTIC_FIELDS = new Set(['story_assessment','criteria','review_id','review_stage','review_status','issue_id','description','evidence','location','responsible_agent','recheck_criteria','operation','sourceTaskId','subjectKind','quality','style','characterType','seed','genre','format','purpose','style_profile','subjectType','duration','scriptPath', 'planning', 'script', 'captureScript', 'materialPart', 'projectId', 'unsupported_parameter', 'textApiKey', 'imageApiKey', 'metaonticApiKey', 'volcengineApiKey',
+const DIAGNOSTIC_FIELDS = new Set(['story_assessment','criteria','review_id','review_stage','review_status','issue_id','description','evidence','location','responsible_agent','recheck_criteria','operation','sourceTaskId','subjectKind','quality','style','characterType','seed','genre','format','purpose','style_profile','subjectType','duration','scriptPath', 'planning', 'script', 'captureScript', 'materialPart', 'projectId', 'unsupported_parameter', 'textApiKey', 'imageApiKey', 'metaonticApiKey', 'volcengineApiKey', 'image', 'toolName', 'useCompiledPlan', 'specification',
   'content', 'structure', 'must_preserve', 'assumptions', 'characters', 'chapters', 'scenes', 'dialogue', 'locations', 'scene_states', 'props',
   'shots', 'prompts', 'issues', 'review_scope', 'unverified_items', 'character_ids', 'prop_ids', 'costume_ids', 'dialogue_refs', 'chapter_id',
   'scene_id', 'location_id', 'scene_state_id', 'narrative_purpose', 'duration_ms', 'beats', 'performance', 'sound_design', 'shot_id',
-  'generation_mode', 'prompt', 'segmentPrompts', 'ratio', 'resolution', 'productionStrategy', 'shotDurations', 'mode', 'transitionDescription',
+  'generation_mode', 'prompt', 'segmentPrompts', 'ratio', 'resolution', 'productionStrategy', 'shotDurations', 'mode', 'transitionDescription', 'segments',
   'taskId', 'submissionId', 'confirmedNotCreated', 'lockedDialogue', 'textModel', 'imageModel', 'model', 'groupRatio',
   'resume', 'totalSeconds', 'plan', 'idea', 'productInfo', 'referenceImages', 'characterReferenceImages', 'choice', 'review',
-  'extraParams', 'connectionMode']);
+  'extraParams', 'connectionMode', 'firstFrameUrl', 'lastFrameUrl', 'shotFrames', 'videoUrl', 'segmentSeconds', 'approvalSummary', 'cumulativePreview', 'seamTrimSeconds']);
 // For generic schema failures, report only recognized argument names, never values.
-const INPUT_DIAGNOSTIC_FIELDS = new Set(['action','projectId','resume','useCompiledPlan','materialPart','captureScript','duration','ratio','resolution','segmentSeconds','subjectType','resetCharacterChoice','toolName','scriptPath','specification','operation','taskId','submissionId','confirmedNotCreated','prompt','approvalSummary','image','referenceImages','characterReferenceImages','sourceTaskId','quality','style','characterType','seed','mode','firstFrameUrl','lastFrameUrl','shotFrames','shotDurations','segmentPrompts','productionStrategy','videoUrl','retry','limit','offset']);
+const INPUT_DIAGNOSTIC_FIELDS = new Set(['action','projectId','resume','useCompiledPlan','materialPart','captureScript','duration','ratio','resolution','segmentSeconds','subjectType','resetCharacterChoice','toolName','scriptPath','specification','operation','taskId','submissionId','confirmedNotCreated','prompt','approvalSummary','image','referenceImages','characterReferenceImages','sourceTaskId','quality','style','characterType','seed','mode','firstFrameUrl','lastFrameUrl','shotFrames','shotDurations','segmentPrompts','productionStrategy','videoUrl','retry','limit','offset','segments','cumulativePreview','seamTrimSeconds']);
 const isDiagnosticField = (value:unknown):value is string => typeof value==='string'&&value.length<=120
   &&value.split('.').length<=4&&value.split('.').every(field=>DIAGNOSTIC_FIELDS.has(field));
 
@@ -143,7 +163,7 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
     if (isDiagnosticField(field)) detail.push(`field=${field}`);
   }
   if (errorCode === 'TOOL_INPUT_INVALID' && !error?.diagnosticField && !error?.missingField
-      && ['video_project','video_generate','video_status','film_project'].includes(tool)
+      && ['video_project','video_generate','video_status','film_project','media_submission'].includes(tool)
       && args && typeof args === 'object') {
     const fields = Object.keys(args).filter(field => INPUT_DIAGNOSTIC_FIELDS.has(field) && !['action','specification'].includes(field));
     const specificationFields = args.specification && typeof args.specification === 'object'
@@ -152,13 +172,14 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
     const names = [...new Set([...fields, ...specificationFields])].slice(0, 8);
     if (names.length) detail.push(`input_fields=${names.join(',')}`);
   }
+  if (tool === 'media_submission' && ['get','reconcile'].includes(args?.action)) detail.push(`action=${args.action}`);
   if (tool === 'video_prepare_image') {
     const operations = ['create_image','edit_image','create_character','convert_reference','list_history'];
     if (operations.includes(args?.operation)) detail.push(`operation=${args.operation}`);
-    if (errorCode === 'TOOL_INPUT_INVALID') {
+    if (errorCode === 'TOOL_INPUT_INVALID' && !error?.diagnosticField && !error?.missingField) {
       const inputFields = ['operation','taskId','prompt','approvalSummary','image','sourceTaskId','subjectKind','ratio','quality','style','characterType','seed']
         .filter(field => args?.[field] !== undefined);
-      if (inputFields.length) detail.push(`input_fields=${inputFields.slice(0,8).join('.')}`);
+      if (inputFields.length) detail.push(`input_fields=${inputFields.slice(0,8).join(',')}`);
     }
   }
   if (errorCode === 'REVIEW_REQUEST_UNCERTAIN' && tool === 'film_project') {
@@ -175,7 +196,7 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
   const safePhase = error?.requestPhase;
   if (errorCode !== 'provider_auth' && errorCode !== 'provider_failed' && ['submit','query','retrieve'].includes(safePhase)) detail.push(`phase=${safePhase}`);
   const safeErrorType = ['TypeError','RangeError','SyntaxError','AbortError','ReferenceError','URIError','EvalError'].includes(error?.name) ? error.name : undefined;
-  if (tool === 'video_generate' && errorCode === 'INTERNAL_ERROR' && !detail.length && !safeErrorType) {
+  if (tool === 'video_generate' && errorCode === 'INTERNAL_ERROR' && !detail.length) {
     detail.push(error ? 'reason=OTHER_EXCEPTION' : 'reason=FAILED_RESULT');
   }
   if (safeErrorType) detail.push(`type=${safeErrorType}`);

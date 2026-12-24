@@ -47,6 +47,14 @@ async function fixture(run) {
  const h={dir,config,calls,tools,ctx,flags,body,get asks(){return asks;},get images(){return imageCount;},get videos(){return videoCount;},exec:{agent:{session:{id:'image-history-test-session'}}},read:async d=>JSON.parse(await readFile(path.join(d,'paused-plan.json'),'utf8'))};
  try {await run(h);} finally {globalThis.fetch=oldFetch;if(oldHome===undefined)delete process.env.DSH_HOME;else process.env.DSH_HOME=oldHome;}
 }
+test('image input validation returns stable TOOL_INPUT_INVALID before any request',()=>fixture(async h=>{
+ const tool=api.prepareImageTool(h.config);
+ await assert.rejects(tool.execute({operation:'edit_image',prompt:'修改',image:'/missing/private.png',ratio:'1:1'},h.exec),
+  error=>error.code==='TOOL_INPUT_INVALID'&&error.diagnosticField==='image');
+ await assert.rejects(tool.execute({operation:'convert_reference',subjectKind:'person',characterType:'stylized',style:'动画',image:''},h.exec),
+  error=>error.code==='TOOL_INPUT_INVALID'&&error.diagnosticField==='image');
+ assert.equal(h.calls.length,0);
+}));
 for(const mode of ['metaontic']) test(`${mode}: convert, pause for review, then one durable video retry`,()=>fixture(async h=>{
  h.config.connectionMode=mode;
  const state={}; const saved=[];

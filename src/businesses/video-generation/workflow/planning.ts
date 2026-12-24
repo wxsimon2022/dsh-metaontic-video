@@ -31,7 +31,7 @@ function maxTargetSeconds(singleMax, segmentSeconds) {
 }
 
 function durationLimitError() {
-  return Object.assign(new Error(`视频总时长最长${MAX_TOTAL_SECONDS}秒，请缩短时长后重新确认；不会自动截短。`), { code: 'INVALID_DURATION' });
+  return Object.assign(new Error(`视频总时长最长${MAX_TOTAL_SECONDS}秒，请缩短时长后重新确认；不会自动截短。`), { code: 'INVALID_DURATION', diagnosticField: 'duration' });
 }
 
 /**
@@ -82,7 +82,7 @@ export function resolveSegmentPrompts(prompts, planLength) {
   if (prompts === undefined && planLength === 1) return null;
   if (!Array.isArray(prompts) || prompts.length !== planLength
     || prompts.some((value) => typeof value !== 'string' || !value.trim())) {
-    throw new Error(`请按完整生成计划提供 segmentPrompts：${planLength} 条非空的逐段提示词，每条仅含本段动作与对白。先补齐提示词再提交，不要重新生成已完成分段。`);
+    throw Object.assign(new Error(`请按完整生成计划提供 segmentPrompts：${planLength} 条非空的逐段提示词，每条仅含本段动作与对白。先补齐提示词再提交，不要重新生成已完成分段。`), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'segmentPrompts' });
   }
   return prompts.map((value) => value.trim());
 }
@@ -137,16 +137,16 @@ export function sumStepSeconds(steps) {
 export function validateExtensionDuration(config, args) {
   const value = args?.duration;
   if (value !== undefined && (!Number.isInteger(value) || value < MIN_SECONDS || value > modelMaxSeconds(config))) {
-    throw new Error(`续拍duration是每段新增秒数，须为${MIN_SECONDS}–${modelMaxSeconds(config)}秒整数；更长时请用segments安排多段并重新审核，不会自动缩短。`);
+    throw Object.assign(new Error(`续拍duration是每段新增秒数，须为${MIN_SECONDS}–${modelMaxSeconds(config)}秒整数；更长时请用segments安排多段并重新审核，不会自动缩短。`), { code: 'INVALID_DURATION', diagnosticField: 'duration' });
   }
   if (args?.segments !== undefined && (!Number.isInteger(args.segments) || args.segments < 1 || args.segments > MAX_SEGMENTS)) {
-    throw new Error(`续拍segments须为1–${MAX_SEGMENTS}整数，请先确认完整分段计划。`);
+    throw Object.assign(new Error(`续拍segments须为1–${MAX_SEGMENTS}整数，请先确认完整分段计划。`), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'segments' });
   }
   const count = args?.segments ?? 1;
   const seconds = value ?? modelMaxSeconds(config);
   const inputSeconds = Number(args?.inputVideoSeconds);
   const plannedTotal = (Number.isFinite(inputSeconds) && inputSeconds > 0 ? inputSeconds : 0) + count * seconds;
   if (plannedTotal > MAX_TOTAL_SECONDS) {
-    throw Object.assign(new Error(`视频总时长最长${MAX_TOTAL_SECONDS}秒（含输入视频与本次续拍）；请减少续拍段数或缩短每段时长，不会自动截短。`), { code: 'INVALID_DURATION' });
+    throw Object.assign(new Error(`视频总时长最长${MAX_TOTAL_SECONDS}秒（含输入视频与本次续拍）；请减少续拍段数或缩短每段时长，不会自动截短。`), { code: 'INVALID_DURATION', diagnosticField: 'duration' });
   }
 }

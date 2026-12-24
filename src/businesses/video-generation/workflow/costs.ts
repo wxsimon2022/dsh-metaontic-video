@@ -46,7 +46,7 @@ export function estimateSteps(config, steps, selectedResolution = undefined) {
     segments: steps.map((step, index) => {
       const usesReference = step.kind === 'extend' || step.usesVideoInput === true;
       const inputSeconds = usesReference ? Number(step.inputSeconds ?? steps[index - 1]?.seconds) : 0;
-      if (!Number.isFinite(inputSeconds) || inputSeconds < 0 || (usesReference && inputSeconds === 0)) throw new Error('续拍估价缺少实际输入视频时长，不能按纯生成费用估算。');
+      if (!Number.isFinite(inputSeconds) || inputSeconds < 0 || (usesReference && inputSeconds === 0)) throw Object.assign(new Error('续拍估价缺少实际输入视频时长，不能按纯生成费用估算。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'duration' });
       const tokens = Math.round(tokensPerSecond * (inputSeconds + step.seconds));
       return {
         index: index + 1,

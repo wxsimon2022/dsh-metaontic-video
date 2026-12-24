@@ -11,7 +11,7 @@ async function segmentSnapshot(dir) {
   const saved = await readPauseFile(dir);
   const done = Number(saved.done) || 0;
   const last = saved.steps?.at(-1);
-  if (!done || !last?.taskId) throw new Error('这份进度没有可审核的已完成分段，请先查询原任务。');
+  if (!done || !last?.taskId) throw Object.assign(new Error('这份进度没有可审核的已完成分段，请先查询原任务。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'resume' });
   return { saved, key: `${done}:${last.taskId}`, done, last,
     file: path.join(dir, `${String(last.index).padStart(2, '0')}-${last.kind}.mp4`) };
 }
@@ -74,7 +74,7 @@ export async function assertSegmentReviewed(exec, args) {
   const appending = Number(args.duration) > Number(saved.cursor) || args.segments != null;
   if (done >= saved.plan.length && !appending) return;
   const snap = await segmentSnapshot(dir);
-  if (!await accepted(dir, snap.key, exec)) throw new Error('上一段视频尚未通过结果审核，未提交下一段。请先在正文展示本段视频的可点击链接，再调用video_project(action:review_segment,resume:原resumeDir)弹出结果确认窗；不能用文字问句或制作费用审批替代。');
+  if (!await accepted(dir, snap.key, exec)) throw Object.assign(new Error('上一段视频尚未通过结果审核，未提交下一段。请先在正文展示本段视频的可点击链接，再调用video_project(action:review_segment,resume:原resumeDir)弹出结果确认窗；不能用文字问句或制作费用审批替代。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'resume' });
 }
 export function createSegmentReview(ctx, { waitMs = 540_000 } = {}) {
   const shown = new WeakMap<object, Set<string>>();
@@ -91,7 +91,7 @@ export function createSegmentReview(ctx, { waitMs = 540_000 } = {}) {
   }
   async function review(args, exec) {
     const dir = resumeDirOf(args?.resume);
-    if (!dir) throw new Error('分段审核需要原resumeDir，不重新生成。');
+    if (!dir) throw Object.assign(new Error('分段审核需要原resumeDir，不重新生成。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'resume' });
     return lockProject(`segment:${dir}`, async () => {
       const snap = await segmentSnapshot(dir);
       const owner = sessionOwner(exec);
@@ -123,7 +123,7 @@ export function createSegmentReview(ctx, { waitMs = 540_000 } = {}) {
       const approved = !exec.signal?.aborted && !answer?.custom && answer?.selected?.length === 1 && answer.selected[0] === '效果可以，继续下一段';
       const feedback=!exec.signal?.aborted && typeof answer?.custom==='string' ? answer.custom.trim() : '';
       if (feedback) {
-        if ((await segmentSnapshot(dir)).key!==snap.key) throw Error('分段进度已改变，请重新核对当前片段。');
+        if ((await segmentSnapshot(dir)).key!==snap.key) throw Object.assign(new Error('分段进度已改变，请重新核对当前片段。'), { code: 'RESUME_STATE_UNCONFIRMED', diagnosticField: 'resume' });
         const file=feedbackFile(dir,owner,snap.key);
         const text=appendFeedback(previous,feedback);
         const tmp=`${file}.${randomUUID()}.tmp`;
@@ -135,7 +135,7 @@ export function createSegmentReview(ctx, { waitMs = 540_000 } = {}) {
           reason:'已保存本段修改意见。请按原话讨论修订方案，保留原视频，不自动重做或继续；修订后须重新审核并确认费用。'};
       }
       if (!approved) return { status: 'paused', resumeDir: dir, ...(previous?{revisionFeedback:previous}:{}), reason: '未通过本段结果审核，不提交下一段，不自动重做已完成视频。' };
-      if ((await segmentSnapshot(dir)).key !== snap.key) throw new Error('等待审核期间分段进度已改变，请展示最新一段并重新确认。');
+      if ((await segmentSnapshot(dir)).key !== snap.key) throw Object.assign(new Error('等待审核期间分段进度已改变，请展示最新一段并重新确认。'), { code: 'RESUME_STATE_UNCONFIRMED', diagnosticField: 'resume' });
       const temp = `${reviewFile(dir)}.${randomUUID()}.tmp`;
       try { await writeFile(temp, JSON.stringify({ version: 1, owner, key: snap.key, approved: true, reviewedAt: new Date().toISOString() }), { mode: 0o600, flag: 'wx' }); await rename(temp, reviewFile(dir)); }
       finally { await rm(temp, { force: true }).catch(() => {}); }

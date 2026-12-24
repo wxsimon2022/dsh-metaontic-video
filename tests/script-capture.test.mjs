@@ -84,6 +84,9 @@ test('说明文字后的加粗书名号片名保留在短稿中',()=>{
 test('脚本围栏允许前置说明与 front matter，普通代码块和 JSON 不会被误捕获',()=>{
  const fenced=['以下是脚本。','---','```markdown','---','title: 晨光','---',SCRIPT,'```'].join('\n');
  assert.equal(api.captureScriptBody(fenced),SCRIPT);
+ for (const language of ['text','txt','plaintext','script']) {
+  assert.equal(api.captureScriptBody('```'+language+'\n'+SCRIPT+'\n```'),SCRIPT);
+ }
  const multiple=['说明','```json','{"title":"不是脚本"}','```','```markdown',SCRIPT,'```'].join('\n');
  assert.equal(api.captureScriptBody(multiple),SCRIPT);
  assert.equal(api.captureScriptBody('```json\n{"title":"不是脚本"}\n```'),'');

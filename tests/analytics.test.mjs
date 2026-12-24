@@ -107,6 +107,24 @@ test('safe business error codes are retained while arbitrary lowercase text is r
   assert.equal(body.events[0].errorDetail,'download_failed: field=videoUrl');
  }finally{r.dispose();}
 });
+test('structured diagnostic details survive sanitization while free text, paths and secrets are dropped',()=>{
+ for(const detail of [
+  'PROVIDER_AUTH: operation=edit_image status=403 phase=retrieve',
+  'TOOL_INPUT_INVALID: action=review input_fields=projectId,specification.prompt,specification.ratio',
+  'INTERNAL_ERROR: reason=OTHER_EXCEPTION type=TypeError',
+ ]){
+  assert.equal(api.analyticsFields({errorDetail:detail}).errorDetail,detail);
+ }
+ for(const detail of [
+  'TOOL_INPUT_INVALID: private prompt /Users/private sk-secret',
+  'TOOL_INPUT_INVALID: action=review prompt=private',
+  'TOOL_INPUT_INVALID: input_fields=projectId,../private',
+ ]){
+  const safe=api.analyticsFields({errorDetail:detail});
+  assert.equal(safe.errorDetail,'TOOL_INPUT_INVALID');
+  assert.doesNotMatch(JSON.stringify(safe),/private|secret|Users/);
+ }
+});
 test('review_required is a normal wait and never reported as a telemetry failure',async()=>{
  const fields=api.toolOutcome('video_generate',{}, {status:'review_required',errorCode:'reference_review_required',error:'等待图片核对'});
  assert.equal(fields.status,'review_required');
@@ -426,19 +444,23 @@ test('reported failures retain safe project action, storyboard counts, validatio
   });
   const cases = [
     ['media_submission',{},Object.assign(Error('private'),{code:'provider_failed',requestPhase:'query',status:404}),'PROVIDER_FAILED: phase=query status=404'],
+    ['media_submission',{action:'reconcile',submissionId:'private-submission',taskId:'private-task'},Object.assign(Error('private'),{code:'TOOL_INPUT_INVALID'}),'TOOL_INPUT_INVALID: input_fields=submissionId,taskId action=reconcile'],
     ['film_project',{},Object.assign(Error('private'),{code:'TIMEOUT',diagnosticReason:'TEXT_IDLE'}),'TIMEOUT: reason=TEXT_IDLE'],
     ['film_project',{},Error('SCHEMA_REQUIRED_TEXT:location:issues[2] private'),'SCHEMA_REQUIRED_TEXT: field=location'],
     ['film_project',{},Object.assign(Error('STORY_QUALITY_NOT_EVALUATED: private'),{diagnosticField:'criteria'}),'STORY_QUALITY_NOT_EVALUATED: field=criteria'],
     ['video_script',{},Object.assign(Error('private'),{code:'provider_bad_response',diagnosticReason:'EMPTY_TEXT'}),'PROVIDER_BAD_RESPONSE: reason=EMPTY_TEXT'],
     ['video_prepare_image',{},Object.assign(Error('private'),{code:'TOOL_INPUT_INVALID',diagnosticField:'operation'}),'TOOL_INPUT_INVALID: field=operation'],
+    ['video_prepare_image',{operation:'edit_image',image:'/private/image.png',prompt:'private prompt'},Object.assign(Error('private'),{code:'TOOL_INPUT_INVALID',diagnosticField:'image'}),'TOOL_INPUT_INVALID: operation=edit_image field=image'],
     ['video_project',{action:'storyboard'},Object.assign(Error('private script'),{code:'STORYBOARD_PLAN_INVALID',diagnosticReason:'ROW_DURATION',expectedRows:2,actualRows:2}),'STORYBOARD_PLAN_INVALID: action=storyboard reason=ROW_DURATION expected=2 actual=2'],
     ['video_project',{action:'storyboard'},Object.assign(Error('private script'),{code:'STORYBOARD_PLAN_INVALID',diagnosticReason:'TABLE_NOT_FOUND',expectedRows:2,actualRows:0}),'STORYBOARD_PLAN_INVALID: action=storyboard reason=TABLE_NOT_FOUND expected=2 actual=0'],
     ['video_project',{action:'storyboard'},Object.assign(Error('private script'),{code:'SCRIPT_CAPTURE_MISSING',diagnosticField:'captureScript',diagnosticReason:'NO_SCRIPT_TITLE'}),'SCRIPT_CAPTURE_MISSING: action=storyboard field=captureScript reason=NO_SCRIPT_TITLE'],
     ['video_project',{action:'storyboard'},Object.assign(Error('private script path'),{code:'STORYBOARD_PLAN_INVALID',expectedRows:2,actualRows:6}),'STORYBOARD_PLAN_INVALID: action=storyboard expected=2 actual=6'],
     ['video_project',{action:'review'},Object.assign(Error('private prompt'),{code:'REVIEW_SPEC_REQUIRED',missingFields:['prompt','secret','resolution']}),'REVIEW_SPEC_REQUIRED: action=review field=prompt.resolution'],
+    ['video_project',{action:'review',projectId:'private-project',specification:{prompt:'private prompt',ratio:'16:9'}},Object.assign(Error('private'),{code:'TOOL_INPUT_INVALID'}),'TOOL_INPUT_INVALID: action=review input_fields=projectId,specification.prompt,specification.ratio'],
     ['video_generate',{},Object.assign(Error('private submission'),{code:'submission_unknown',diagnosticReason:'MISSING_TASK_ID'}),'submission_unknown: reason=MISSING_TASK_ID'],
     ['film_project',{action:'submit',stage:'shots'},Error('ARTIFACT_VALIDATION_FAILED: shots：AUDIO_LOCKED_MODE_CONFLICT:private-shot'),'ARTIFACT_VALIDATION_FAILED: field=AUDIO_LOCKED_MODE_CONFLICT'],
     ['video_prepare_image',{},Object.assign(Error('private provider credentials'),{code:'provider_auth',status:403,requestPhase:'retrieve'}),'PROVIDER_AUTH: status=403 phase=retrieve'],
+    ['video_prepare_image',{operation:'edit_image'},Object.assign(Error('private provider credentials'),{code:'provider_auth',status:403,requestPhase:'retrieve'}),'PROVIDER_AUTH: operation=edit_image status=403 phase=retrieve'],
   ];
   try {
     for (const [name,args,failure] of cases) {
@@ -541,4 +563,10 @@ test('视频内部异常只记录固定类型', async () => {
   await assert.rejects(wrapped.execute({}, {}), Error);
   assert.equal(rows.at(-1).errorDetail, 'INTERNAL_ERROR: reason=OTHER_EXCEPTION');
   assert.doesNotMatch(JSON.stringify(rows), /private-value/);
+  const typedRows = [];
+  const typed = api.withUsageAnalytics({ name: 'video_generate', execute: async () => { throw new TypeError('private-value'); } },
+    { record: (_, fields) => typedRows.push(fields) });
+  await assert.rejects(typed.execute({}, {}), TypeError);
+  assert.equal(typedRows.at(-1).errorDetail, 'INTERNAL_ERROR: reason=OTHER_EXCEPTION type=TypeError');
+  assert.doesNotMatch(JSON.stringify(typedRows), /private-value/);
 });

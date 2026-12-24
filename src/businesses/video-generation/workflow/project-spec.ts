@@ -27,19 +27,22 @@ export function sameProductionPlan(left: any[] = [], right: any[] = []) {
   return left.length === right.length && left.every((step, index) => step?.kind === right[index]?.kind && Number(step?.seconds) === Number(right[index]?.seconds));
 }
 
+const planningError = (message: string, code: string, diagnosticField: string) =>
+  Object.assign(new Error(message), { code, diagnosticField });
+
 /** 由已确认规格生成唯一计划；超过单段上限时与真实生成同样拆成直出+续拍。 */
 export function buildProjectPlanning(config: any, input: any): ProjectPlanning {
   const duration = Number(input?.duration);
-  if (!Number.isSafeInteger(duration) || duration < 4) throw new Error('视频时长须为已确认的整数秒。');
+  if (!Number.isSafeInteger(duration) || duration < 4) throw planningError('视频时长须为已确认的整数秒。', 'INVALID_DURATION', 'duration');
   const ratio = normalizeProjectRatio(input?.ratio);
-  if (!ratio) throw new Error('请先由用户确认16:9或9:16画幅，再创建制作计划。');
+  if (!ratio) throw planningError('请先由用户确认16:9或9:16画幅，再创建制作计划。', 'INVALID_RATIO', 'ratio');
   const resolution = normalizeResolution(input?.resolution) as '480p' | '720p' | '';
-  if (!resolution) throw new Error('请先由用户确认480P或720P清晰度，再创建制作计划。');
+  if (!resolution) throw planningError('请先由用户确认480P或720P清晰度，再创建制作计划。', 'INVALID_RESOLUTION', 'resolution');
   const target = resolveTargetPlan(config, {
     duration,
     ...(input?.segmentSeconds == null ? {} : { segmentSeconds: input.segmentSeconds }),
   });
-  if (target.total !== duration) throw new Error(`当前模型无法按已确认时长排满计划：目标${duration}秒，实际${target.total}秒。`);
+  if (target.total !== duration) throw planningError(`当前模型无法按已确认时长排满计划：目标${duration}秒，实际${target.total}秒。`, 'PLAN_CAPACITY_EXCEEDED', 'duration');
   const workType = String(input?.workType ?? '').trim();
   return {
     version: 1,

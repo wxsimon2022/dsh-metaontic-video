@@ -181,18 +181,18 @@ export function extendTool(liveConfig, deps, ctx) {
       const resume = resumeDir ? await readPauseFile(resumeDir) : null;
       assertResumeConnection(resume, config, args);
       if (resume?.toolName && resume.toolName !== TOOL_NAME)
-        throw new Error(`这份进度请使用 ${resume.toolName} 继续。`);
+        throw Object.assign(new Error(`这份进度请使用 ${resume.toolName} 继续。`), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'resume' });
       args = { ...(resume?.options || {}), ...args };
       args.mode = args.mode || 'continuous';
       args.resolution = resolveResolution(config, args);
       if (args.transitionDescription !== undefined && typeof args.transitionDescription !== 'string') {
-        throw new Error('过渡描述必须是文字。');
+        throw Object.assign(new Error('过渡描述必须是文字。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'transitionDescription' });
       }
       const prompt = String(args?.prompt ?? '').trim() || String(resume?.prompt ?? '').trim();
       if (!prompt) {
-        throw new Error(resumeDir
+        throw Object.assign(new Error(resumeDir
           ? '这次是接着上一次暂停的延长继续，但暂停记录里没有提示词：请把 prompt 补上。'
-          : '提示词 prompt 不能为空。');
+          : '提示词 prompt 不能为空。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'prompt' });
       }
       const lastOptions = resume ? (resume.options || {}) : {};
       const direction = (args?.direction ?? lastOptions.direction) === 'forward' ? 'forward' : 'backward';
@@ -211,12 +211,16 @@ export function extendTool(liveConfig, deps, ctx) {
           if (failure?.code === 'ABORTED')
             throw failure;
           // 查不到源视频 ≠ 源任务没生成：给一个明确的说法，别抛原始 401。
-          throw new Error(`读取参考视频任务 ${sourceId} 失败：${failure?.message || failure}。`
-            + '这不代表该任务没有生成——稍后重试，或直接把成片的公网链接用 videoUrl 传进来。');
+          throw Object.assign(new Error(`读取参考视频任务 ${sourceId} 失败：${failure?.message || failure}。`
+            + '这不代表该任务没有生成——稍后重试，或直接把成片的公网链接用 videoUrl 传进来。'), {
+            code: failure?.code || 'provider_failed',
+            requestPhase: failure?.requestPhase || 'query',
+            ...(Number.isInteger(failure?.status) ? { status: failure.status } : {}),
+          });
         }
         referenceUrl = extractVideoUrl(source) || '';
         if (!referenceUrl) {
-          throw new Error(`任务 ${args.taskId} 没有可用的视频链接（状态：${extractStatus(source) || '未知'}）。`);
+          throw Object.assign(new Error(`任务 ${args.taskId} 没有可用的视频链接（状态：${extractStatus(source) || '未知'}）。`), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'videoUrl' });
         }
       }
       // 接着做时，参考视频是上次最后一段的链接（暂停记录里有）

@@ -19,10 +19,10 @@ import { appendRequestLog } from '../../../shared/utils/logging.js';
 /** 中转站要能直接拉取参考视频，本地路径与内网地址没有意义。 */
 export function normalizeReferenceUrl(value) {
   const url = String(value ?? '').trim();
-  if (!url) throw Object.assign(new Error('参考视频 URL 不能为空。'), { code: 'TOOL_INPUT_INVALID' });
+  if (!url) throw Object.assign(new Error('参考视频 URL 不能为空。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'videoUrl' });
   if (/^asset:\/\/[A-Za-z0-9_-]+$/.test(url)) return url;
   if (!/^https?:\/\//i.test(url)) {
-    throw Object.assign(new Error('参考视频必须是 https:// 或 http:// 开头的公网 URL（不能用本地文件路径）。'), { code: 'TOOL_INPUT_INVALID' });
+    throw Object.assign(new Error('参考视频必须是 https:// 或 http:// 开头的公网 URL（不能用本地文件路径）。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'videoUrl' });
   }
   return url;
 }

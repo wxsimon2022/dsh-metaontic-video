@@ -81,11 +81,11 @@ export function taskTool(liveConfig) {
 
       const ids = [args?.taskId, args?.pendingTaskId].filter(value => value !== undefined);
       if (!ids.length || ids.some(id => typeof id !== 'string' || !id.trim())) {
-        throw Object.assign(new Error('taskId 不能为空。请复制生成结果的 pendingTaskId 或对应分段的 taskId，缺少原任务编号时不要重新提交生成。'), {code:'TASK_ID_REQUIRED'});
+        throw Object.assign(new Error('taskId 不能为空。请复制生成结果的 pendingTaskId 或对应分段的 taskId，缺少原任务编号时不要重新提交生成。'), {code:'TASK_ID_REQUIRED', diagnosticField:'taskId'});
       }
       const taskId = ids[0].trim();
       if (ids.some(id => id.trim() !== taskId)) {
-        throw Object.assign(new Error('taskId 与 pendingTaskId 不一致，请核对原任务并只传要查询的编号。'), {code:'TASK_ID_MISMATCH'});
+        throw Object.assign(new Error('taskId 与 pendingTaskId 不一致，请核对原任务并只传要查询的编号。'), {code:'TASK_ID_MISMATCH', diagnosticField:'taskId'});
       }
 
       // 查询失败（401、限流、网络抖动）只说明「这次没查到」，不代表任务没生成：

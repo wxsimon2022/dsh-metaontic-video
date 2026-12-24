@@ -193,7 +193,7 @@ export async function prepareSeamTrims(config, files, outPath, { signal }: RunOp
   const trims = String(requested || '').trim()
     ? String(requested).split(',').map((value) => Number(value.trim())) : [];
   if (trims.some((value) => !Number.isFinite(value) || value < 0 || value > 3)) {
-    throw new Error('seamTrimSeconds 必须为逗号分隔的 0–3 秒数值，例如 0.5,0；分别对应第 2、3 段开头。');
+    throw Object.assign(new Error('seamTrimSeconds 必须为逗号分隔的 0–3 秒数值，例如 0.5,0；分别对应第 2、3 段开头。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'seamTrimSeconds' });
   }
   const prepared = [...files];
   const temps = [];
@@ -210,7 +210,7 @@ export async function prepareSeamTrims(config, files, outPath, { signal }: RunOp
       const seconds = official ? (index > 0 ? 1 / fps : 0) : secondsRequested;
       const tailSeconds = official && index < files.length - 1 ? 6 / fps : 0;
       const keptSeconds = duration - seconds - tailSeconds;
-      if (!(keptSeconds > 0.5)) throw new Error(`第 ${index + 1} 段裁剪后不足 0.5 秒，已停止合并。`);
+      if (!(keptSeconds > 0.5)) throw Object.assign(new Error(`第 ${index + 1} 段裁剪后不足 0.5 秒，已停止合并。`), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'seamTrimSeconds' });
       const temp = `${outPath}.${uniqueSuffix(`cut${index + 1}`)}.mp4`;
       temps.push(temp);
       // 输出端 seek 重编码，避免关键帧 seek 保留重复画面；音视频一起裁剪并从零计时。
@@ -219,7 +219,7 @@ export async function prepareSeamTrims(config, files, outPath, { signal }: RunOp
         '-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'libx264', '-preset', 'veryfast',
         '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', temp,
       ], { signal });
-      if (result.code !== 0) throw new Error(`第 ${index + 1} 段接缝裁剪失败：${tail(result.stderr)}`);
+      if (result.code !== 0) throw Object.assign(new Error(`第 ${index + 1} 段接缝裁剪失败：${tail(result.stderr)}`), { code: 'ffmpeg_failed' });
       prepared[index] = temp;
       cuts.push({ index: index + 1, seconds, tailSeconds });
     }

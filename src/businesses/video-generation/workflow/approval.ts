@@ -340,5 +340,5 @@ export async function preflightGate(ctx, config, exec) {
       },
     };
   }
-  throw new Error('请在设置页选择有效接入方式并保存。');
+  throw Object.assign(new Error('请在设置页选择有效接入方式并保存。'), { code: 'CONFIG_MISSING', missingField: 'connectionMode' });
 }

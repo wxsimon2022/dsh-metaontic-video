@@ -7,7 +7,7 @@ import { inspectStoryboardTable } from './storyboard-shots.js';
 const IMAGE_OR_LINK = /^!?\[[^\]]*\]\([^)]*\)$/;
 const ONLY_TARGET = /^<[^>]+>$/;
 const RULE = /^([-*_]\s*){3,}$/;
-const FENCE_LANGUAGES = new Set(['', 'md', 'markdown']);
+const FENCE_LANGUAGES = new Set(['', 'md', 'markdown', 'text', 'txt', 'plaintext', 'script']);
 
 function stripFrontMatter(text: string) {
   if (!text.startsWith('---\n')) return text;

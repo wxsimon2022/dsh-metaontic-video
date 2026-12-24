@@ -160,7 +160,10 @@ export function normalizeResolution(value) {
 
 export function resolveResolution(_config, args: any = {}) {
   const resolution = normalizeResolution(args?.resolution ?? FIXED_RESOLUTION);
-  if (!resolution) throw new Error('视频清晰度仅支持 480P 或 720P。');
+  if (!resolution) throw Object.assign(new Error('视频清晰度仅支持 480P 或 720P。'), {
+    code: 'INVALID_RESOLUTION',
+    diagnosticField: 'resolution',
+  });
   return resolution;
 }
 

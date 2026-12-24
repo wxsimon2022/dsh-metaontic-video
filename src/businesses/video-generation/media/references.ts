@@ -237,28 +237,42 @@ function brief(value, limit = 80) {
   return text.length > limit ? `${text.slice(0, limit)}…（共 ${text.length} 字符）` : text;
 }
 
+function inputImageError(message: string, diagnosticField = 'image') {
+  return Object.assign(new Error(message), { code: 'TOOL_INPUT_INVALID', diagnosticField });
+}
+
+function imageInputField(label: string) {
+  if (label === '首帧图') return 'firstFrameUrl';
+  if (label === '尾帧图') return 'lastFrameUrl';
+  if (label === '最初角色参考图') return 'characterReferenceImages';
+  if (/^参考图(?:\s|$)/.test(label)) return 'referenceImages';
+  return 'image';
+}
+
 /**
  * 纯 base64（不带 `data:` 前缀）也认：
  * - 解开能认出图片头 → 补 `data:` 前缀内联；
  * - 明显是一大坨 base64 但解出来不是图片 → 直接报错，别退回「当路径」让人一头雾水；
  * - 短的、或不像 base64 的 → 返回 null，交给路径那条分支。
  */
-function inlineBase64Image(raw, label) {
+function inlineBase64Image(raw, label, diagnosticField = 'image') {
   const compact = String(raw ?? '').replace(/\s+/g, '');
   if (compact.length < 64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(compact)) return null;
   const buffer = Buffer.from(compact, 'base64');
   if (buffer.length > MAX_IMAGE_BYTES) {
-    throw new Error(
+    throw inputImageError(
       `${label} 解出来有 ${(buffer.length / 1048576).toFixed(1)} MB，`
       + `请压到 ${MAX_IMAGE_BYTES / 1048576} MB 以内再传。`,
+      diagnosticField,
     );
   }
   const mime = sniffImageMime(buffer);
   if (mime) return { url: `data:${mime};base64,${compact}`, source: 'inline', bytes: buffer.length };
   // 长到不可能是文件名的长度，还解不出图片头：按「base64 传错了」报，不退回路径
   if (compact.length >= 256) {
-    throw new Error(
+    throw inputImageError(
       `${label} 看着是 base64，但解出来的内容不是图片（只认 jpg/png/webp/bmp/gif/tiff 的文件头）。`,
+      diagnosticField,
     );
   }
   return null;
@@ -276,11 +290,12 @@ function inlineBase64Image(raw, label) {
  * 本机图片在确定画幅（ratio 不是 adaptive）时会先适配画幅再内联；URL / base64 已经是字节流，原样交给上游。
  */
 export async function resolveImageInput(value, label, fit = null, { allowRecentUpload = true } = {}) {
+  const diagnosticField = imageInputField(label);
   const raw = String(value ?? '').trim().replace(/^@/, '');
-  if (!raw) throw new Error(`${label} 不能为空。`);
+  if (!raw) throw inputImageError(`${label} 不能为空。`, diagnosticField);
   if (/^https?:\/\//i.test(raw)) return { url: raw, source: 'url' };
   if (/^data:image\//i.test(raw)) return { url: raw, source: 'inline' };
-  const inlined = inlineBase64Image(raw, label);
+  const inlined = inlineBase64Image(raw, label, diagnosticField);
   if (inlined) return inlined;
 
   let abs;
@@ -291,15 +306,16 @@ export async function resolveImageInput(value, label, fit = null, { allowRecentU
   const aliasName = aliasParts ? aliasParts[1] : '';
   const uploadIndex = aliasParts && aliasParts[2] ? Math.max(1, Number(aliasParts[2])) : 1;
   if (UPLOAD_ALIAS_PATTERN.test(aliasName)) {
-    if (!allowRecentUpload) throw new Error(`请指定${label}的文件路径或原图链接。`);
+    if (!allowRecentUpload) throw inputImageError(`请指定${label}的文件路径或原图链接。`, diagnosticField);
     const index = uploadIndex;
     const uploads = await findRecentUploadedImages();
     const picked = uploads[index - 1];
     if (!picked) {
-      throw new Error(
+      throw inputImageError(
         `${label} 写的是「最近上传的图片」${index > 1 ? `（第 ${index} 新）` : ''}，但 Harness 附件库里`
         + `最近 ${UPLOAD_WINDOW_MS / 3600000} 小时只有 ${uploads.length} 张图片，取不到。`
         + '请直接把图片路径或公网 URL 发过来。',
+        diagnosticField,
       );
     }
     abs = picked.abs;
@@ -313,15 +329,16 @@ export async function resolveImageInput(value, label, fit = null, { allowRecentU
     abs = path.resolve(raw.startsWith('~/') || raw === '~' ? path.join(os.homedir(), raw.slice(1)) : raw);
     const ext = path.extname(abs).toLowerCase();
     if (!IMAGE_EXT_TO_MIME[ext]) {
-      throw new Error(
+      throw inputImageError(
         `${label} 既不是 http(s) 链接、base64，也不是支持的图片文件：${brief(raw)}。`
         + `本机图片请用 ${Object.keys(IMAGE_EXT_TO_MIME).join(' / ')} 之一，`
         + '用户刚在对话里上传的图直接写 latest。',
+        diagnosticField,
       );
     }
     info = await stat(abs).catch(() => null);
     if (!info?.isFile()) {
-      throw new Error(`${label} 找不到文件：${abs}（用户刚在对话里上传的图可以直接写 latest）`);
+      throw inputImageError(`${label} 找不到文件：${abs}（用户刚在对话里上传的图可以直接写 latest）`, diagnosticField);
     }
   }
 
@@ -332,18 +349,19 @@ export async function resolveImageInput(value, label, fit = null, { allowRecentU
   let size = info.size;
   if (submitPath !== abs) {
     const fittedInfo = await stat(submitPath).catch(() => null);
-    if (!fittedInfo?.isFile()) throw new Error(`${label} 读不出来：${abs}`);
+    if (!fittedInfo?.isFile()) throw inputImageError(`${label} 读不出来：${abs}`, diagnosticField);
     size = fittedInfo.size;
   }
   if (size > MAX_IMAGE_BYTES) {
-    throw new Error(
+    throw inputImageError(
       `${label} 太大（${(size / 1048576).toFixed(1)} MB），请压到 `
       + `${MAX_IMAGE_BYTES / 1048576} MB 以内再传：${abs}`,
+      diagnosticField,
     );
   }
   const buffer = await readFile(submitPath);
   const mime = sniffImageMime(buffer);
-  if (!mime) throw new Error(`${label} 不是有效的图片文件（读到的内容不是 jpg/png/webp/bmp/gif/tiff）：${abs}`);
+  if (!mime) throw inputImageError(`${label} 不是有效的图片文件（读到的内容不是 jpg/png/webp/bmp/gif/tiff）：${abs}`, diagnosticField);
   const resolved: Record<string, unknown> = {
     url: `data:${mime};base64,${buffer.toString('base64')}`,
     source: upload ? 'upload' : 'file',
@@ -367,12 +385,12 @@ export async function resolveImageInput(value, label, fit = null, { allowRecentU
 export function validateImageRoles(args, model) {
   const refs = Array.isArray(args.referenceImages) ? args.referenceImages
     : (args.referenceImages ? [args.referenceImages] : []);
-  if (args.lastFrameUrl && !args.firstFrameUrl) throw new Error('尾帧必须与首帧一起传入。');
+  if (args.lastFrameUrl && !args.firstFrameUrl) throw inputImageError('尾帧必须与首帧一起传入。', 'lastFrameUrl');
   if (refs.length && (args.firstFrameUrl || args.lastFrameUrl)) {
-    throw new Error('首尾帧与参考图模式互斥，请选择一种；如需组合，用参考图模式并在提示词指定首尾画面。');
+    throw inputImageError('首尾帧与参考图模式互斥，请选择一种；如需组合，用参考图模式并在提示词指定首尾画面。', 'referenceImages');
   }
   const limit = videoCapabilities(model).reference_image_limit ?? (isOmniExtendModel(model) ? 30 : 9);
-  if (refs.length > limit) throw new Error(`当前模型最多支持 ${limit} 张参考图。`);
-  if (refs.some((value) => typeof value !== 'string' || !value.trim())) throw new Error('每张参考图必须是非空字符串。');
+  if (refs.length > limit) throw inputImageError(`当前模型最多支持 ${limit} 张参考图。`, 'referenceImages');
+  if (refs.some((value) => typeof value !== 'string' || !value.trim())) throw inputImageError('每张参考图必须是非空字符串。', 'referenceImages');
   return { refs, limit };
 }
