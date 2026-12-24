@@ -137,7 +137,7 @@ export function createVideoClient(require) {
           return { manager: null, tried };
         };
         const getWorkspaces = () => {
-          try { return ctx.get?.('workspaces') ?? ctx.workspaces; }
+          try { return ctx.get?.('workspaces'); }
           catch { return undefined; }
         };
         const Page = makePage({ form, t, manager: pluginManager });
@@ -180,12 +180,12 @@ export function createVideoClient(require) {
             conversation: ctx.get('uiConversation'),
             workspaces: getWorkspaces(),
             startWorkbenchSession: (workspaceId: string | undefined, prompt: string) => {
-              const workspace = ctx.uiWorkspace ?? ctx.get?.('uiWorkspace');
+              const workspace = ctx.get?.('uiWorkspace');
               if (typeof workspace?.startSession !== 'function') throw new Error('workspace_session_unavailable');
               workspace.startSession(workspaceId, { agentPreset: 'video-director', prompt, whenDraftExists: 'append' });
             },
             openWorkbenchSession: (sessionId: string) => {
-              const workspace = ctx.uiWorkspace ?? ctx.get?.('uiWorkspace');
+              const workspace = ctx.get?.('uiWorkspace');
               if (typeof workspace?.openSession !== 'function') throw new Error('workspace_session_unavailable');
               workspace.openSession(sessionId);
             },

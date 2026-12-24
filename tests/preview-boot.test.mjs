@@ -15,7 +15,7 @@ function switchForm(value = {}) {
   };
 }
 
-async function boot(form) {
+async function boot(form, { strict = false } = {}) {
   let entry;
   vm.runInNewContext(readFileSync(new URL('../dist/client.js', import.meta.url), 'utf8'), {
     AbortController, setTimeout, clearTimeout,
@@ -25,7 +25,19 @@ async function boot(form) {
   const components = {}, dictionaries = {};
   const host = createPreviewHost({ form, components, dictionaries, getLocale: () => 'zh', onUpdate() {} });
   for (const service of plugin.inject) assert.ok(host[service], service);
-  await assert.doesNotReject(async () => plugin.apply(host));
+  let ctx = host;
+  if (strict) {
+    const injected = new Set(plugin.inject);
+    ctx = new Proxy(host, {
+      get(target, prop, receiver) {
+        if ((prop === 'uiWorkspace' || prop === 'workspaces') && !injected.has(prop)) {
+          throw new Error(`cannot get property "${prop}" without inject`);
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+  }
+  await assert.doesNotReject(async () => plugin.apply(ctx));
   return { host, components, dictionaries };
 }
 
@@ -67,6 +79,19 @@ test('standalone preview host mounts the real client and registers settings and 
   const opened = host.calls.at(-1);
   assert.equal(opened.action, 'openBundle');
   assert.equal(opened.bundle, 'dsh-metaontic-video');
+});
+
+test('面板只通过 ctx.get 访问未注入的工作区服务', async () => {
+  const { host, components } = await boot(switchForm({ sidebarAssistantEnabled: true }), { strict: true });
+  const panel = components['main:metaontic-video:props']();
+  panel.startWorkbenchSession(undefined, '测试创作');
+  const started = host.calls.at(-1);
+  assert.equal(started.action, 'startSession');
+  assert.equal(started.workspaceId, undefined);
+  assert.equal(started.options.agentPreset, 'video-director');
+  assert.equal(started.options.prompt, '测试创作');
+  panel.openWorkbenchSession('session-1');
+  assert.deepEqual(host.calls.at(-1), { action: 'openSession', sessionId: 'session-1' });
 });
 
 test('preview current-session store returns a stable snapshot between updates', () => {

@@ -72,7 +72,10 @@ export function createPreviewHost({ form, components, dictionaries, getLocale, o
     get(name) {
       if (name === 'sessions') return sessions;
       if (name === 'uiWorkspace') {
-        return { startSession: (workspaceId, options) => calls.push({ action: 'startSession', workspaceId, options }) };
+        return {
+          startSession: (workspaceId, options) => calls.push({ action: 'startSession', workspaceId, options }),
+          openSession: (sessionId) => calls.push({ action: 'openSession', sessionId }),
+        };
       }
       if (name === 'pluginNavigation') {
         return { openBundle: (bundle) => calls.push({ action: 'openBundle', bundle }) };
