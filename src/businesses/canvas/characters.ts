@@ -107,3 +107,41 @@ export function removeCharacter(entry:CharacterEntry,storage=localStorage) {
     throw Error('档案已发生变化，请重新打开角色库。');
   storage.removeItem(key);
 }
+
+// Only library jobs carry a pending record here. Normal canvas saves still strip all transient state.
+export function beginLibraryImage(data:CanvasNodeData, id:string, config:ImageConfig, storage=localStorage) {
+  if (!id || !data.character?.profile.name.trim() || data.pending) throw Error('请先核对当前角色任务。');
+  const prior = data.character.saved;
+  const key = prior?.id || canvasId();
+  if (prior && JSON.parse(storage.getItem(prefix+key) || 'null')?.revision !== prior.revision)
+    throw Error('档案已更新，请重新打开角色。');
+  const snapshot = copyCharacter(data);
+  const revision = canvasId();
+  snapshot.character.saved = {id:key,revision};
+  snapshot.pending = {id,config};
+  const entry = {id:key,revision,updated:Date.now(),data:snapshot};
+  storage.setItem(prefix+key,JSON.stringify(entry));
+  return entry;
+}
+
+export function finishLibraryImage(entry:CharacterEntry, run:import('./types.js').CanvasRun, storage=localStorage) {
+  const pending = entry.data.pending;
+  if (!pending || pending.id !== run.id) return;
+  const latest = JSON.parse(storage.getItem(prefix+entry.id) || 'null');
+  if (latest?.revision !== entry.revision || latest.data.pending?.id !== run.id) return;
+  const data = latest.data as CanvasNodeData;
+  if (run.state==='complete' && run.image) {
+    data.results = [{id:run.id, image:run.image,config:pending.config,taskId:run.taskId,completedAt:run.completedAt,billing:'channel'},
+      ...(data.results || []).filter(item=>item.id!==run.id)];
+    data.displayVersion = run.id;
+    delete data.pending;
+  } else {
+    if (JSON.stringify(data.pending.run)===JSON.stringify(run)) return;
+    data.pending.run = run;
+  }
+  latest.revision = canvasId();
+  data.character.saved = {id:entry.id,revision:latest.revision};
+  latest.updated = Date.now();
+  storage.setItem(prefix+entry.id,JSON.stringify(latest));
+  return latest as CharacterEntry;
+}

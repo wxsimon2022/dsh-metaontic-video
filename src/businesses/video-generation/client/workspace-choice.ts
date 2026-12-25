@@ -5,7 +5,7 @@ export function readWorkspaceChoice(): string | null {
   try { return window.localStorage.getItem(workspaceKey); } catch { return null; }
 }
 
-function subscribeChoice(listener: () => void) {
+export function subscribeChoice(listener: () => void) {
   choiceListeners.add(listener);
   window.addEventListener?.('storage', listener);
   return () => {

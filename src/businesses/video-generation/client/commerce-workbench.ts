@@ -1,3 +1,4 @@
+import { useStudioValue, replaceTemplate } from './studio-state.js';
 /** 商品带货工作台的本地商品档案与首页视图。媒体文件仍由 DSH 素材接口管理。 */
 export const COMMERCE_STORAGE_KEY = 'metaontic-video.commerce-products.v1';
 
@@ -43,7 +44,6 @@ export function createCommerceWorkbench({ React, h, t, templateCovers, localMedi
     const cover = (key: string) => templateCovers?.[key] || '';
     return h('div', { className:'mov-commerce', 'data-commerce-home':'' }, [
       h('nav', { key:'nav', className:'mov-commerce-tabs', 'aria-label':t('commerceNavigation') }, [['home',t('panelHome')],['products',t('commerceProductsTitle')],['projects',t('commerceProjectsTitle')],['works',t('commerceWorksTitle')]].map(([id,label]) => h('button', { key:id, type:'button', 'aria-current':id==='home'?'page':undefined, onClick:() => onView(id) }, label))),
-      h('header', { key:'head', className:'mov-commerce-head' }, [h('div', { className:'mov-panel-eyebrow' }, t('commerceBreadcrumb')), h('h2', null, t('commerceHeadline')), h('p', null, t('commerceSubhead'))]),
       h('section', { key:'create', className:'mov-commerce-compose' }, [
         h('h3', null, t('commerceCreateTitle')),
         h('label', { className:'mov-commerce-drop',
@@ -59,32 +59,70 @@ export function createCommerceWorkbench({ React, h, t, templateCovers, localMedi
         h('textarea', { className:'mov-commerce-input', value:description, maxLength:4000, placeholder:t('commerceIdeaPlaceholder'), onChange:event => setDescription(event.target.value) }),
         h('div', { className:'mov-commerce-actions' }, [h('span', { className:'mov-commerce-picked', role:'status' }, uploading ? t('assetUploading') : error), h('button', { type:'button', className:'mov-commerce-primary', disabled:busy || uploading || (!description.trim() && !selectedProduct && !assets.length), onClick:start }, t(busy ? 'panelStarting' : 'panelBeginCreation'))]),
       ]),
-      h('section', { key:'directions', className:'mov-commerce-section' }, [h('div', { className:'mov-commerce-section-head' }, h('h3', null, t('commerceDirectionsTitle'))), h('div', { className:'mov-commerce-directions' }, choices.map(([id,label,key]) => h('button', { key:id, type:'button', className:'mov-commerce-direction', onClick:() => setDescription(current => current.includes(t('commerceDirectionPrompt_' + id)) ? current : [current.trimEnd(), t('commerceDirectionPrompt_' + id)].filter(Boolean).join('\n')) }, [cover(key) ? h('img', { src:cover(key), alt:'', loading:'lazy' }) : null, h('strong', null, t(label))])))]),
+      h('section', { key:'directions', className:'mov-commerce-section' }, [h('div', { className:'mov-commerce-section-head' }, h('h3', null, t('commerceDirectionsTitle'))), h('div', { className:'mov-commerce-directions' }, choices.map(([id,label,key]) => h('button', { key:id, type:'button', className:'mov-commerce-direction', onClick:() => setDescription(current => replaceTemplate(current,choices.map(([key])=>t('commerceDirectionPrompt_'+key)),t('commerceDirectionPrompt_'+id))) }, [cover(key) ? h('img', { src:cover(key), alt:'', loading:'lazy' }) : null, h('strong', null, t(label))])))]),
       h('section', { key:'recent', className:'mov-commerce-section' }, [h('div', { className:'mov-commerce-section-head' }, [h('h3', null, t('commerceRecentTitle')), h('button', { type:'button', className:'mov-commerce-link', onClick:() => onView('projects') }, t('panelAllProjects'))]), projects.length ? h('div', { className:'mov-commerce-recent' }, projects.slice(0,3).map(project => h('button', { key:project.id, type:'button', className:'mov-commerce-project', onClick:() => onProject(project.id) }, [project.cover ? h('img', { src:project.cover, alt:'' }) : h('span', { className:'mov-commerce-thumb', 'aria-hidden':true }), h('span', { className:'mov-commerce-project-copy' }, [h('strong', null, project.title || t('panelUntitled')), h('span', null, t('commerceProjectLabel'))])])) ) : h('p', { className:'mov-commerce-empty', role:'status' }, t('commerceNoProjects'))]),
       h('section', { key:'products', className:'mov-commerce-section' }, [h('div', { className:'mov-commerce-section-head' }, [h('h3', null, t('commerceProductsTitle')), h('button', { type:'button', className:'mov-commerce-link', onClick:() => onView('products') }, t('commerceViewProducts'))]), products.length ? h('div', { className:'mov-commerce-grid' }, products.slice(0,3).map(product => h('button', { key:product.id, type:'button', className:'mov-commerce-project', onClick:() => setSelectedProduct(product.id) }, [product.assets?.[0]?.preview ? h('img', { src:product.assets[0].preview, alt:'' }) : h('span', { className:'mov-commerce-thumb' }), h('span', { className:'mov-commerce-project-copy' }, [h('strong', null, product.name), h('span', null, product.category || t('commerceCategoryOther'))])])) ) : h('p', { className:'mov-commerce-empty' }, t('commerceNoProducts'))]),
     ]);
   }
 
-  function CommercePage({ view, setView, products, saveProduct, removeProduct, projects, works, selectProject, createFromProduct, uploadAsset, getPreview }: any) {
-    const [editing, setEditing] = React.useState(null as any); const [name, setName] = React.useState(''); const [category, setCategory] = React.useState(''); const [description, setDescription] = React.useState(''); const [busy, setBusy] = React.useState(false); const [error, setError] = React.useState(''); const picker = React.useRef(null);
+  function CommercePage({ area, view, setView, products, saveProduct, removeProduct, projects, works, selectProject, createFromProduct, uploadAsset, getPreview }: any) {
+    const [draft,setDraft,failed] = useStudioValue(React,area+'productDraft',{});
+    const [busy,setBusy] = React.useState(false);
+    const [error,setError] = React.useState('');
+    const picker = React.useRef(null);
+    const editing = draft.editing;
+    const {name='',category='',description=''} = editing || {};
+    const update = patch => setDraft(old=>({...old,editing:{...old.editing,...patch}}));
+    const setName = name=>update({name});
+    const setCategory = category=>update({category});
+    const setDescription = description=>update({description});
     const preview = (asset:any) => localMediaUrl(asset?.localPath) || getPreview?.(asset) || '';
-    const openNew = () => { setEditing({ id:'', assets:[] }); setName(''); setCategory(''); setDescription(''); setError(''); };
-    const edit = product => { setEditing(product); setName(product.name || ''); setCategory(product.category || ''); setDescription(product.description || ''); setError(''); };
-    const commit = () => { if (!name.trim()) { setError(t('commerceNameRequired')); return; } const result = saveProduct({ ...(editing || {}), name:name.trim(), category:category.trim(), description:description.trim() }); if (!result) { setError(t('commerceStorageError')); return; } setEditing(null); };
+    const change = (product?:any) => {
+      if (busy || (editing && !window.confirm(t('studioDraft')))) return;
+      setDraft(product ? {editing:product} : {}); setError('');
+    };
+    const openNew = () => change({id:'',assets:[]});
+    const edit = product => change(product);
+    const commit = () => {
+      if (busy || !editing) return;
+      if (!name.trim()) { setError(t('commerceNameRequired')); return; }
+      if (!saveProduct({...editing,name:name.trim(),category:category.trim(),description:description.trim()})) {
+        setError(t('commerceStorageError')); return;
+      }
+      setDraft({});
+    };
+    const attach = async event => {
+      const files=Array.from(event.target.files || []);
+      event.target.value='';
+      if (!files.length || busy) return;
+      if (files.length+(editing.assets?.length || 0)>20) return setError(t('studioUploadLimit'));
+      setBusy(true); setError('');
+      try {
+        const uploaded=await uploadAsset(files);
+        setDraft(old=>old.editing && old.editing.id===editing.id ?
+          {editing:{...old.editing,assets:[...(old.editing.assets||[]),...uploaded]}} : old);
+      } catch { setError(t('commerceUploadUnavailable')); }
+      finally { setBusy(false); }
+    };
     const list = view === 'products' ? products : view === 'projects' ? projects : works;
     const emptyText = view === 'products' ? t('commerceNoProducts') : view === 'projects' ? t('commerceNoProjects') : t('commerceNoWorks');
     const title = view === 'products' ? t('commerceProductsTitle') : view === 'projects' ? t('commerceProjectsTitle') : t('commerceWorksTitle');
     return h('div', { className:'mov-commerce' }, [h('nav', { className:'mov-commerce-tabs', 'aria-label':t('commerceNavigation') }, [['home',t('panelHome')],['products',t('commerceProductsTitle')],['projects',t('commerceProjectsTitle')],['works',t('commerceWorksTitle')]].map(([id,label]) => h('button', { key:id, type:'button', 'aria-current':view===id?'page':undefined, onClick:() => setView(id) }, label))),
-      h('div', { className:'mov-commerce-section-head' }, [h('h2', null, title), view === 'products' ? h('button', { type:'button', className:'mov-ws-primary', onClick:openNew }, t('commerceAddProduct')) : null]),
+      h('div', { className:'mov-commerce-section-head' }, [h('h2', null, title), view === 'products' ? h('button', { type:'button', className:'mov-ws-primary', disabled:busy,onClick:openNew }, t('commerceAddProduct')) : null]),
       view === 'products' && editing ? h('form', { className:'mov-commerce-form', onSubmit:event => { event.preventDefault(); commit(); } }, [
         h('header', { className:'mov-commerce-form-head' }, h('strong', null, t(editing.id ? 'commerceEditProduct' : 'commerceAddProduct'))),
         h('label', { className:'mov-commerce-form-field' }, [h('span', null, t('commerceProductName')), h('input', { className:'mov-ws-input', value:name, maxLength:120, required:true, placeholder:t('commerceProductName'), onChange:event => setName(event.target.value) })]),
         h('label', { className:'mov-commerce-form-field' }, [h('span', null, t('commerceCategory')), h('input', { className:'mov-ws-input', value:category, maxLength:80, placeholder:t('commerceCategory'), onChange:event => setCategory(event.target.value) })]),
         h('label', { className:'mov-commerce-form-field' }, [h('span', null, t('commerceProductDescription')), h('textarea', { className:'mov-ws-textarea', value:description, maxLength:2000, placeholder:t('commerceProductDescription'), onChange:event => setDescription(event.target.value) })]),
-        h('div', null, [h('button', { type:'button', className:'mov-wb-button mov-ws-secondary', disabled:busy, onClick:() => picker.current?.click() }, t(busy ? 'assetUploading' : 'commerceAddAssets')), h('input', { ref:picker, hidden:true, type:'file', disabled:busy, multiple:true, accept:'.png,.jpg,.jpeg,.webp,.gif,.mp4,.mov,.webm', onChange:async event => { const files=Array.from(event.target.files||[]); event.target.value=''; setBusy(true); setError(''); try { const uploaded=await uploadAsset(files); setEditing(old=>({...old,assets:[...(old?.assets||[]),...uploaded]})); } catch { setError(t('commerceUploadUnavailable')); } finally { setBusy(false); } } })]),
-        h('footer', { className:'mov-commerce-form-footer' }, [error ? h('p', { className:'mov-commerce-form-error', role:'alert' }, error) : h('span'), h('div', { className:'mov-commerce-form-buttons' }, [h('button', { type:'button', className:'mov-wb-button mov-ws-secondary', onClick:() => setEditing(null) }, t('commerceCancel')), h('button', { type:'submit', className:'mov-wb-button mov-ws-primary' }, t('commerceSaveProduct'))])]),
+        h('div', null, [h('button', { type:'button', className:'mov-wb-button mov-ws-secondary', disabled:busy, onClick:() => picker.current?.click() }, t(busy ? 'assetUploading' : 'commerceAddAssets')), h('input', { ref:picker, hidden:true, type:'file', disabled:busy, multiple:true, accept:'.png,.jpg,.jpeg,.webp,.gif,.mp4,.mov,.webm', onChange:attach })]),
+        ...(editing.assets || []).map((asset,i)=>h('button',{key:i,type:'button',disabled:busy,className:'mov-wb-button',
+          onClick:()=>update({assets:editing.assets.filter((_,j)=>j!==i)})},asset.name+' ×')),
+        failed && h('p',{role:'alert'},t('stFailed')),
+        h('footer', { className:'mov-commerce-form-footer' }, [error ? h('p', { className:'mov-commerce-form-error', role:'alert' }, error) : h('span'), h('div', { className:'mov-commerce-form-buttons' }, [h('button', { type:'button', className:'mov-wb-button mov-ws-secondary', disabled:busy, onClick:() => change() }, t('commerceCancel')), h('button', { type:'submit', disabled:busy, className:'mov-wb-button mov-ws-primary' }, t('commerceSaveProduct'))])]),
       ]) : null,
-      list.length ? h('div', { className:'mov-commerce-grid' }, list.map(item => view === 'products' ? h('article', { key:item.id, className:'mov-commerce-product' }, [h('div', { className:'mov-commerce-product-media' }, item.assets?.[0] && preview(item.assets[0]) ? h('img', { src:preview(item.assets[0]), alt:item.name }) : h('span', { className:'mov-wb-muted' }, t('commerceNoImage'))), h('div', { className:'mov-commerce-product-copy' }, [h('strong', null, item.name), h('small', null, item.category || t('commerceCategoryOther')), item.description ? h('p', null, item.description) : null, h('div', { className:'mov-commerce-product-actions' }, [h('button', { type:'button', onClick:() => createFromProduct(item) }, t('commerceCreateVideo')), h('button', { type:'button', onClick:() => edit(item) }, t('commerceEditProduct')), h('button', { type:'button', onClick:() => removeProduct(item.id) }, t('commerceArchiveProduct'))])])]) : h('button', { key:item.id, type:'button', className:'mov-commerce-project', onClick:() => selectProject(item.id) }, [item.cover ? h('img', { src:item.cover, alt:'' }) : h('span', { className:'mov-commerce-thumb' }), h('span', { className:'mov-commerce-project-copy' }, [h('strong', null, item.title || t('panelUntitled')), h('span', null, item.status || t('commerceProjectLabel'))])])) ) : h('p', { className:'mov-commerce-empty', role:'status' }, emptyText),
+      list.length ? h('div', { className:'mov-commerce-grid' }, list.map(item => view === 'products' ? h('article', { key:item.id, className:'mov-commerce-product' }, [h('div', { className:'mov-commerce-product-media' }, item.assets?.[0] && preview(item.assets[0]) ? h('img', { src:preview(item.assets[0]), alt:item.name }) : h('span', { className:'mov-wb-muted' }, t('commerceNoImage'))), h('div', { className:'mov-commerce-product-copy' }, [h('strong', null, item.name), h('small', null, item.category || t('commerceCategoryOther')), item.description ? h('p', null, item.description) : null, h('div', { className:'mov-commerce-product-actions' }, [h('button', { type:'button', onClick:() => createFromProduct(item) }, t('commerceCreateVideo')), h('button', { type:'button', disabled:busy,onClick:() => edit(item) }, t('commerceEditProduct')), h('button', { type:'button', disabled:busy || editing?.id===item.id,onClick:() => removeProduct(item.id) }, t('commerceArchiveProduct'))])])]) : view==='works' && item.video ? h('article',{key:item.id}, h('video',{src:localMediaUrl(item.video),controls:true,preload:'metadata',style:{width:'100%'}}),
+        h('button',{type:'button',className:'mov-wb-button',onClick:()=>selectProject(item.id)},item.title || t('panelUntitled'))) :
+        h('button', { key:item.id, type:'button', className:'mov-commerce-project', onClick:() => selectProject(item.id) }, [item.cover ? h('img', { src:item.cover, alt:'' }) : h('span', { className:'mov-commerce-thumb' }), h('span', { className:'mov-commerce-project-copy' }, [h('strong', null, item.title || t('panelUntitled')), h('span', null, item.status || t('commerceProjectLabel'))])])) ) : h('p', { className:'mov-commerce-empty', role:'status' }, emptyText),
     ]);
   }
   return { css, CommerceHome, CommercePage };

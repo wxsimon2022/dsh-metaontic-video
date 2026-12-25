@@ -463,3 +463,14 @@
   .mov-canvas .mov-edge-inspector { font-size:12px; }
   .mov-canvas .mov-edge-inspector button:not(.mov-canvas-preview) { padding-inline:4px; }
 }
+
+.mov-canvas > header .mov-next-step {margin-left:auto;max-width:44%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--canvas-brand);background:color-mix(in srgb,var(--canvas-brand) 9%,var(--canvas-input));border-color:transparent}
+.mov-canvas .mov-start{width:min(660px,92%);padding:clamp(18px,3vw,34px);box-shadow:0 18px 60px rgb(25 37 86/.10);background:linear-gradient(145deg,color-mix(in srgb,var(--canvas-brand) 7%,var(--canvas-node)),var(--canvas-node) 54%)}
+.mov-canvas .mov-start-kicker{letter-spacing:.16em;font-size:11px;color:var(--canvas-brand);font-weight:650}
+.mov-canvas .mov-start h2{font-size:clamp(23px,3vw,30px);margin-top:10px}
+.mov-start-choices{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr));margin:18px 0 24px}
+.mov-canvas .mov-start-choices button{display:grid;gap:5px;text-align:left;padding:14px;border-radius:12px}
+.mov-canvas .mov-start-choices strong{font-size:14px}
+.mov-canvas .mov-start-choices button:hover{color:var(--canvas-brand);border-color:var(--canvas-brand)}
+.mov-canvas .mov-start textarea{min-height:114px;font-size:14px;border-radius:12px}
+@media(max-width:680px){.mov-canvas>header span{display:none}.mov-canvas>header{gap:5px}.mov-canvas>header input{min-width:0;flex:1}.mov-canvas>header button{font-size:11px;padding-inline:5px}}

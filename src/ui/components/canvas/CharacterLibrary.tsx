@@ -42,8 +42,8 @@ export function CharacterLibrary({add,close}:{add:(data:CanvasNodeData)=>void;cl
             catch (e) {report(e.message);}
           }}>确认从库中删除</button>
         </>:<>
-          <button onClick={()=>add(entry.data)}>加入画布</button>
-          <button onClick={()=>setDeleting(entry.id)}>删除</button>
+          <button onClick={()=>add({...entry.data,pending:undefined})}>加入画布</button>
+          <button disabled={Boolean(entry.data.pending && entry.data.pending.run?.state!=='failed')} onClick={()=>setDeleting(entry.id)}>删除</button>
         </>}</footer>
       </article>;
     })}</div>
