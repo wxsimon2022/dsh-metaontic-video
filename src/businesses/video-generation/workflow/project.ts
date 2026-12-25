@@ -1,3 +1,5 @@
+import { inspectFootage, footageSummary } from '../director/footage.js';
+import { resolveBinary, runProcess } from '../media/ffmpeg.js';
 import path from 'node:path';
 import { dshHome } from '../../../shared/paths/index.js';
 import { DATA_DIR } from '../../../shared/constants/plugin.js';
@@ -166,6 +168,17 @@ export function withProjectApproval(tool, config) {
     try {
       const result = await tool.execute(args, exec);
       await record(result).catch(() => {});
+      // Inspect only this invocation's local delivery. A decoder failure must never retry a paid job.
+      if (checked?.approved && !args?.cumulativePreview && !result?.pendingTaskId && !exec?.signal?.aborted) {
+        try {
+          const last=result.segments?.filter(segment=>segment.status==='succeeded').at(-1);
+          const file=result.merged ? result.videoPath : last?.localPath || result.previewPath || result.videoPath;
+          if (!file || (result.status!=='succeeded' && !result.paused)) return result;
+          const label=last?.localPath===file?'第'+last.index+'段（段内时间）':'本次交付文件';
+          const report=await inspectFootage(file,resolveBinary(config,'ffmpegBinary','ffmpeg'),runProcess,exec?.signal);
+          result.note=[result.note,footageSummary(report,label)].filter(Boolean).join('\n');
+        } catch { /* Preserve delivery and billing state. */ }
+      }
       return result;
     } catch (error) {
       await record({ status:'failed', errorCode:error?.code }).catch(() => {});

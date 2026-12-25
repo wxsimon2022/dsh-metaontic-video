@@ -35,7 +35,10 @@ function connectionGuidance(config) {
 export function buildPromptGuidance(config, scope: 'creation' | 'production' = 'production') {
   const singleMax = resolveSingleMax(config);
   const segmentSeconds = resolveSegmentSeconds(config);
+  const director='创作时先识别题材、受众和情绪落点。分镜自检以可见证据为准，覆盖分仅作提示，低于80优先重构问题镜头，80–89局部修，90以上仍须人工复核。最多两轮内部自检，不为追分追加付费调用或篡改原话、事实、已批准材料。检查建议不混入剧本正文、审批字段或模型提示词。';
   const guidance = [
+    director,
+    '生成后优先交付视频并遵守分段确认顺序。本地抽检只标可疑黑场、静止和回看区间，不等于审美判定。用户要求局部重拍时先核对原片段及具体问题，调用video_project(action:plan_retake,projectId,segmentIndex,feedback)取只读草案。用独立新项目补拍并重新审批，禁止修改原任务或直接恢复旧断点重做。',
     WORKFLOW_DECISION_GUIDANCE,
     USER_PRESENTATION_GUIDANCE,
     '【阶段适用范围】专业film_project当前阶段以next/route返回的角色职责为准。以下全链路方法按阶段应用：Creative不写正式剧本，Screenwriter不提前写最终分镜与模型提示词。关于示意图、制作脚本、两项费用预算、角色图和video_project审核的要求，仅用于普通制作或专业项目编译进入实际制作时，不得提前施加到创意/编剧批准。不要把所有环节压缩成一次填表输出。',
@@ -146,7 +149,7 @@ export function buildPromptGuidance(config, scope: 'creation' | 'production' = '
       + '不要主动帮用户切到该方式，也不要在新会话里主动推荐或引导配置未提供的方式。'
       + '使用记录卡片暂时隐藏，也不要引导用户去看。',
   ];
-  if (scope === 'creation') return [WORKFLOW_DECISION_GUIDANCE, USER_PRESENTATION_GUIDANCE, CREATIVE_GUIDANCE,
+  if (scope === 'creation') return [director,WORKFLOW_DECISION_GUIDANCE, USER_PRESENTATION_GUIDANCE, CREATIVE_GUIDANCE,
     '【专业创作阶段】只执行nextTask/route返回的角色任务与submission_contract；此时不加载制作示意图、参考图转换、计费明细、视频续拍与交付规则。创意和剧本先保存，完整展示当前版本approval_material后再approve。用户提出修改先改稿，不补弹旧版审批；仅要求继续审批时补齐当前有效版本。已批准内容和用户逐字台词继续保留，创作批准不代表付费授权。',
     CREATION_SCOPE_GUIDANCE,
     CURRENT_RULES_GUIDANCE,

@@ -1,3 +1,4 @@
+import { dictionReview } from '../director/diction.js';
 import { AUDIO_MARKER } from '../../../agents/audio/audio-timeline.js';
 import { resolveAudioStrategy } from '../../../agents/audio/audio-strategy-resolver.js';
 import { estimateDialogueMs, exceedsDialogueBudget } from '../../../agents/optimization/dialogue-budget.js';
@@ -117,6 +118,10 @@ export function compileSeedancePrompt(spec: VideoPromptSpecification) {
   const dialogue = [...creativeIntent.matchAll(/\{([^{}\r\n]+)\}|(?:^|[\n；])(?!字幕[：:]|标题[：:]|画面[：:]|文字[：:])[^：:\r\n]{1,32}[：:]“([^”\r\n]+)”/gm)]
     .map(match => match[1] || match[2]);
   const spoken = dialogue.join('');
+  if (generateAudio && spoken) {
+    const reading=dictionReview(spoken,seconds);
+    if (reading) report('WARNING','SEEDANCE_DICTION',reading.summary);
+  }
   if (dialogue.length && !generateAudio)
     report('WARNING', 'SEEDANCE_MUTED_DIALOGUE', '本段含已标注台词但音频关闭，模型不会输出对白音轨。');
   if (generateAudio && exceedsDialogueBudget(estimateDialogueMs(spoken), seconds * 1000))
@@ -125,6 +130,10 @@ export function compileSeedancePrompt(spec: VideoPromptSpecification) {
   // 2.0 receives the same authored events in order. Do not rewrite any line carrying locked text.
   let shotNumber = 0;
   const authored = markers.length ? creativeIntent.split(/\r?\n/).filter(line => !markers.some(([, marker]) => marker === line)).join('\n') : creativeIntent;
+  // Review motion per shot, never strip or rewrite the approved material or dialogue.
+  const motions=timeline.map(t=>t.body.match(/(?:【(?:镜头运动|运镜)】|运镜[：:])\s*(缓慢推进|推进|推近|跟拍|横移|环绕|拉远)/)?.[1]);
+  if (motions.some((m,i)=>m && i>=2 && m===motions[i-1] && m===motions[i-2]))
+    report('WARNING','REPEATED_CAMERA_MOVE','连续三镜使用相同运动，请核对运动动机；保留有意重复。');
   const plot = capability.seedance_family === '2.0' && timeline.length && !issues.some(issue => issue.code === 'SEEDANCE_TIMELINE')
     ? authored.replace(/^(【执行内容】)?\[\d+[–-]\d+ms\](?=\s|$)/gm, (_match, prefix) => `${prefix || ''}镜头${++shotNumber}：`)
     : authored;

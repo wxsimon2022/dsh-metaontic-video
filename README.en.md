@@ -8,7 +8,7 @@ MetaOnticVideo is an AI video and image creation plugin for DeepSeek Harness (DS
 
 ## What it does
 
-- **Video creation**: move from idea, script, and storyboard to text-to-video, image-to-video, segmented continuation, and local merging.
+- **Video creation**: move from idea, script, and storyboard to text-to-video, image-to-video, segmented continuation, and local merging. Get genre-specific direction, review storyboard coverage, flag black or frozen frames locally, and plan individual retakes.
 - **Image creation**: generate from a description or edit one source image in 7 aspect ratios, starting with an approximately 1K preview and optional approximately 2K output.
 
 Scripts, images, and videos use the text, image, and video models configured in plugin settings. Regular chat still uses the Harness session model. Text script calls are billed by actual provider usage without a separate approval prompt; video production still requires review and cost confirmation.
