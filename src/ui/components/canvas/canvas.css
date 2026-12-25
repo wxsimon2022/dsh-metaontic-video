@@ -331,3 +331,12 @@
   .mov-canvas .mov-template-list button { grid-template-columns:1fr; padding:10px; }
   .mov-template-list svg { display:none; }
 }
+.mov-templates nav { padding-bottom:12px; border-bottom:1px solid var(--canvas-border); margin-bottom:14px; }
+.mov-my-templates form { display:flex; gap:8px; flex-wrap:wrap; }
+.mov-my-templates form input { flex:1; min-width:110px; }
+.mov-my-templates select { color:inherit; min-height:32px; max-width:100%; background:var(--canvas-input); border:1px solid var(--canvas-border); border-radius:8px; padding:5px; }
+.mov-my-templates fieldset > select { width:100%; font-weight:600; }
+.mov-my-templates .mov-template-row,.mov-my-templates details { margin:12px 0; }
+.mov-my-templates .mov-template-row img { width:58px; height:46px; object-fit:contain; }
+.mov-my-templates pre { max-height:210px; padding:12px; overflow:auto; overflow-wrap:anywhere; white-space:pre-wrap; background:var(--canvas-preview); }
+.mov-my-templates summary { color:var(--canvas-brand); }

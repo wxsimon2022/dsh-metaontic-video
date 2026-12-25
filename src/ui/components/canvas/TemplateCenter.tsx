@@ -1,3 +1,5 @@
+import { MyTemplates } from './MyTemplates.js';
+import type { CustomInput } from '../../../businesses/canvas/custom-templates.js';
 import { useEffect, useRef, useState } from 'react';
 import { templates, templateSummary, type TemplateInput } from '../../../businesses/canvas/templates.js';
 import type { CanvasProject } from '../../../businesses/canvas/canvas-store.js';
@@ -12,11 +14,12 @@ const icons={
 
 export function TemplateCenter({project,workspace,upload,apply,close}:{
   project:CanvasProject;workspace:string; upload:(file:File)=>Promise<ImageRef>;
-  apply:(input:TemplateInput,review:boolean)=>void;close:()=>void;
+  apply:(input:TemplateInput | CustomInput,review:boolean)=>void;close:()=>void;
 }) {
   const dialog=useRef<HTMLDialogElement>(null);
   const pending=useRef(false);
   const fileInput=useRef<HTMLInputElement>(null);
+  const [mine,setMine]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [id,select]=useState<TemplateInput['id']>('image');
@@ -49,8 +52,13 @@ export function TemplateCenter({project,workspace,upload,apply,close}:{
     finally {pending.current=false;setBusy(false);}
   }
   return <dialog ref={dialog} className="mov-canvas-media-dialog mov-templates" aria-label="模板中心"
-    onCancel={e=>{e.preventDefault();if (!pending.current) close();}} onKeyDown={e=>e.stopPropagation()} onPaste={e=>e.stopPropagation()}>
+    onCancel={e=>{e.preventDefault();if (!pending.current && !busy) close();}} onKeyDown={e=>e.stopPropagation()} onPaste={e=>e.stopPropagation()}>
     <header><h2>模板中心</h2><button disabled={busy} onClick={close}>关闭</button></header>
+    <nav className="mov-template-row">
+      <button disabled={busy} aria-pressed={!mine} onClick={()=>setMine(false)}>内置模板</button>
+      <button disabled={busy} aria-pressed={mine} onClick={()=>setMine(true)}>我的模板</button>
+    </nav>
+    {mine?<MyTemplates project={project} workspace={workspace} images={images} upload={upload} apply={apply} busy={busy} lock={setBusy}/>:<>
     <fieldset disabled={busy}>
       <div className="mov-template-list">{templates.map(t=><button key={t.id} aria-pressed={id===t.id}
         onClick={()=>{if (id!==t.id) {setAsset(undefined);setFile(undefined);}select(t.id);setError('');}}>
@@ -88,5 +96,6 @@ export function TemplateCenter({project,workspace,upload,apply,close}:{
       <button disabled={!ready || busy} onClick={()=>insert(false)}>仅添加到画布</button>
       <button className="mov-canvas-primary" disabled={!ready || busy || !!project.execution} onClick={()=>insert(true)}>添加并查看计划</button>
     </footer>
+    </>}
   </dialog>;
 }
