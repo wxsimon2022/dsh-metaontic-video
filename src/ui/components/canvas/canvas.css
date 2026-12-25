@@ -275,3 +275,26 @@
 .mov-batch article { padding:12px 0; border-bottom:1px solid var(--canvas-border); overflow-wrap:anywhere; }
 .mov-batch blockquote { margin:6px 0; padding:8px; white-space:pre-wrap; background:var(--canvas-preview); }
 .mov-batch footer { position:sticky; bottom:0; background:var(--canvas-node); padding-bottom:8px; }
+
+.mov-guide { position:absolute; z-index:4; background:#0ab9af; pointer-events:none; }
+.mov-selection,.mov-selection form { display:flex; align-items:center; gap:5px; }
+.mov-selection {
+  padding:6px 9px; flex-wrap:wrap; max-width:min(80vw,520px); border-radius:12px; font-size:12px;
+  color:var(--canvas-text); background:var(--canvas-node); border:1px solid var(--canvas-border); box-shadow:0 6px 24px #0002;
+}
+.mov-selection input { width:90px; }
+.mov-selection select { max-width:180px; }
+.mov-selection input,.mov-selection select { padding:6px; background:var(--canvas-input); color:inherit; border:1px solid var(--canvas-border); border-radius:7px; }
+.mov-canvas-card[data-grouped=true] { box-shadow:inset 3px 0 var(--canvas-brand); }
+.mov-group-name { color:var(--canvas-brand); font-weight:600; overflow-wrap:anywhere; }
+.mov-gallery[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto; gap:10px; }
+.mov-gallery header { display:flex; gap:14px; align-items:center; }
+.mov-gallery header span { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mov-gallery-stage { overflow:auto; background:#101115; border-radius:10px; overscroll-behavior:contain; }
+.mov-gallery-stage video,.mov-gallery-stage .mov-canvas-media,.mov-gallery[data-expanded=true] .mov-canvas-media img {
+  width:100%; height:100%; max-height:none; object-fit:contain; min-height:0;
+}
+.mov-gallery-stage .mov-canvas-media { grid-template:minmax(0,1fr) / minmax(0,1fr); color:#fff; }
+.mov-gallery-stage img { cursor:zoom-in; }
+.mov-canvas .mov-gallery footer { justify-content:center; }
+.mov-selection-dock { position:absolute; z-index:5; bottom:68px; left:50%; transform:translateX(-50%); width:max-content; }
