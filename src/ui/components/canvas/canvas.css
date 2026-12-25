@@ -474,3 +474,37 @@
 .mov-canvas .mov-start-choices button:hover{color:var(--canvas-brand);border-color:var(--canvas-brand)}
 .mov-canvas .mov-start textarea{min-height:114px;font-size:14px;border-radius:12px}
 @media(max-width:680px){.mov-canvas>header span{display:none}.mov-canvas>header{gap:5px}.mov-canvas>header input{min-width:0;flex:1}.mov-canvas>header button{font-size:11px;padding-inline:5px}}
+
+.mov-canvas > aside {overflow-y:auto;min-height:0;scrollbar-width:thin}
+.mov-directory { color:var(--canvas-text); background:var(--canvas-node); border:1px solid var(--canvas-border);
+  border-radius:18px; padding:16px; width:min(500px,94vw); max-height:86vh; box-shadow:0 16px 60px #0002; }
+.mov-directory[open] {display:flex;flex-direction:column;gap:12px}
+.mov-directory::backdrop {background:var(--canvas-overlay)}
+.mov-directory footer,.mov-directory section span:first-child {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mov-directory footer strong {font-size:16px}
+.mov-directory nav {display:flex;gap:4px;flex-wrap:wrap}
+.mov-canvas .mov-directory nav button {font-size:12px;padding:5px 8px;border-color:transparent}
+.mov-directory nav button[aria-pressed=true] {color:var(--canvas-brand);--canvas-button-fill:color-mix(in srgb,var(--canvas-brand) 12%,transparent)}
+.mov-directory section {display:grid;grid-auto-rows:max-content;gap:6px;overflow:auto;min-height:0;scroll-padding:4px}
+.mov-canvas .mov-directory section button {display:grid;grid-template-columns:minmax(0,1fr);gap:6px;padding:12px;text-align:left;white-space:normal}
+.mov-directory section span:nth-child(2) {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mov-directory small {color:var(--canvas-muted);overflow-wrap:anywhere}
+.mov-directory small:is([data-state=失败],[data-state=待核对]) {color:var(--wb-danger,#c53742)}
+.mov-directory small[data-state=进行中] {color:var(--canvas-brand)}
+.mov-directory small[data-state=已完成] {color:#15976d}
+.mov-canvas .mov-directory :is(button,input):focus-visible {outline:2px solid var(--canvas-brand);outline-offset:-2px}
+
+.mov-canvas .mov-canvas-card[data-link-hint] {
+  outline:3px solid var(--node-accent);outline-offset:4px;
+  box-shadow:0 0 0 10px color-mix(in srgb,var(--node-accent) 12%,transparent);
+}
+.mov-canvas-card[data-link-hint]::after {
+  content:attr(data-link-hint);position:absolute;pointer-events:none;z-index:2;
+  top:8px;left:50%;transform:translateX(-50%);padding:6px 12px;white-space:nowrap;
+  border-radius:16px;background:var(--canvas-node);border:2px solid var(--node-accent);
+  color:var(--canvas-text);font-size:14px;font-weight:600;
+}
+.mov-task-row {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
+.mov-canvas .mov-task-row button:first-child {display:grid;min-width:0;gap:4px;text-align:left;padding:10px}
+.mov-task-row:is([data-state=unknown],[data-state=failed]) strong {color:var(--wb-danger,#c53742)}
+.mov-task-row:is([data-state=unknown],[data-state=failed]) small {white-space:normal;overflow-wrap:anywhere}

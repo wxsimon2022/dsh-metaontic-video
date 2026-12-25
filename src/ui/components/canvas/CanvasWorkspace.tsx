@@ -1,3 +1,5 @@
+import { NodeNavigator, PortChooser } from './NodeNavigator.js';
+import { creationSteps, taskQueue } from '../../../businesses/canvas/navigation.js';
 import { edgeAppearance, edgeFocus, edgeTheme } from './edge-state.js';
 import { edgeTypes } from './FlowEdge.js';
 import { CastPicker } from './CastPicker.js';
@@ -14,7 +16,7 @@ import { canvasId } from '../../../businesses/canvas/canvas-id.js';
 import { ExecutionDialog } from './ExecutionDialog.js';
 import { recordAttempt } from '../../../businesses/canvas/execution.js';
 import { BatchDialog } from './BatchDialog.js';
-import { activities, batchJobs, openPosition, type Job, type Offer } from '../../../businesses/canvas/workbench.js';
+import { batchJobs, openPosition, type Job, type Offer } from '../../../businesses/canvas/workbench.js';
 import { useCanvasVideo } from './useCanvasVideo.js';
 import { VideoApproval, VideoGenerationNode } from './nodes/VideoGenerationNode.js';
 import { framesAsReferences, duplicateSelection, selectedVideo, videoEdges, taskLocked, videoDefaults } from '../../../businesses/canvas/video-flow.js';
@@ -27,7 +29,7 @@ import { imageRequest, saveCanvas, type CanvasNode, type CanvasProject } from '.
 import { displayedVersion, type CanvasNodeData, type CanvasRun, type ImageConfig, type ImageRef } from '../../../businesses/canvas/types.js';
 import { connectionError, outputImage, removeImageLinks, replaceImageReference } from '../../../businesses/canvas/image-connections.js';
 import { restoreGraph, type GraphEdit } from '../../../businesses/canvas/graph-history.js';
-import { alignDrag, groupSelection, type Guides } from '../../../businesses/canvas/interactions.js';
+import { connectionHints, quickLinks, alignDrag, groupSelection, type Guides } from '../../../businesses/canvas/interactions.js';
 import { AlignmentLines, SelectionTools } from './SelectionTools.js';
 import { MediaDialog, type PreviewItem } from './MediaPreview.js';
 import { CanvasHeader } from './CanvasHeader.js';
@@ -48,6 +50,7 @@ interface CanvasActions {
   derive:(id:string,merge:boolean)=>void;
   video: ReturnType<typeof useCanvasVideo>;
   project:CanvasProject;
+  hints:Map<string,string>;
   updateShot:(id:string,fields:Record<string,unknown>)=>void;
   moveShot:(id:string,delta:number)=>void;
   unlink:(id:string)=>void;
@@ -86,7 +89,7 @@ function CanvasCard({ id, type, data }: NodeProps<CanvasNode>) {
   const extending=type==='video-extend';
   const merging=type==='video-merge';
   const board = type === 'storyboard';
-  return <article className="mov-canvas-card" data-kind={type} data-grouped={Boolean(data.group)}>
+  return <article className="mov-canvas-card" data-kind={type} data-link-hint={actions.hints.get(id)} data-grouped={Boolean(data.group)}>
     {data.group && <small className="mov-group-name">{data.group.name}</small>}
     {data.character && <Handle type="source" id="cast" position={Position.Right} style={{background:'#c05c82'}} title="拖到粉色端口添加角色"/>}
     {(board || data.config || type==='video-generation') && <Handle type="target" id="cast" position={Position.Left}
@@ -164,15 +167,17 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
   const [batch,setBatch]=useState<Job[]>();
   const [tasks,setTasks]=useState(false);
   const [search,setSearch]=useState('');
-  const activity=useMemo(()=>activities(project),[project]);
+  const [hints,setHints]=useState(()=>new Map<string,string>());
+  const [checking,setChecking]=useState<string>();
+  const activity=useMemo(()=>taskQueue(project),[project.nodes]);
   const completed=activity.filter(item=>item.state==='complete').length;
   const active=activity.filter(item=>item.state==='running').length;
   const attention=activity.find(item=>item.state==='failed'||item.state==='unknown');
-  const steps=project.nodes.filter(n=>n.data.config || n.data.video || n.type==='video-merge');
-  const missing=steps.find(n=>!n.data.results?.length && !n.data.clips?.length && !n.data.exports?.length);
-  const incomplete=steps.filter(n=>!n.data.results?.length && !n.data.clips?.length && !n.data.exports?.length).length;
+  const [browsing,browse]=useState(false);
+  const [choices,setChoices]=useState<ReturnType<typeof quickLinks>>([]);
+  const {steps,missing,incomplete}=useMemo(()=>creationSteps(project),[project.nodes,project.edges]);
   const progress=attention?'核对异常任务':active?'查看生成进度':project.execution?'查看工作流':
-    !steps.length?'添加分镜':missing ? (steps.length-incomplete)+' / '+steps.length+' · '+(missing.type==='video-merge'?'合并成片':missing.data.video?'检查视频':'检查分镜图'):'预览成果';
+    !steps.length?'添加分镜':missing ? (steps.length-incomplete)+' / '+steps.length+' · '+(missing.type==='video-merge'?'合并成片':missing.data.video?'检查视频':'检查图片'):'预览成果';
   const selectedCount=project.nodes.filter(n=>n.selected && (n.data.config || n.data.video)).length;
   const [focus, setFocus] = useState('');
   const [error, setError] = useState('');
@@ -398,6 +403,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
     const project = current.current;
     const error = connectionError(project, link, models);
     if (error) { setError(error); return; }
+    setError('');
     if (link.targetHandle==='cast') {
       edit(old=>({...old,edges:[...old.edges,{...link,id:canvasId()}]}));
       return;
@@ -575,9 +581,11 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
 
   async function resume(id: string) {
     const pending = current.current.nodes.find(node => node.id === id)?.data.pending;
-    if (!pending) return;
+    if (!pending || updating.current.has(pending.id)) return;
+    updating.current.add(pending.id);
     try { applyRun(id, await request('resume', {id:pending.id})); }
     catch (err) { setError(err.message); }
+    finally { updating.current.delete(pending.id); }
   }
 
   function adjacent(source: CanvasNode) {
@@ -628,7 +636,13 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
   }
   function locate(id:string) {
     setTasks(false);
-    void flow.fitView({nodes:[{id}],maxZoom:1,padding:.22,duration:220});
+    browse(false);
+    change(old=>({...old,nodes:old.nodes.map(n=>({...n,selected:n.id===id})),
+      edges:old.edges.map(e=>e.selected?{...e,selected:false}:e)}),false);
+    requestAnimationFrame(()=>{
+      surface.current?.focus({preventScroll:true});
+      void flow.fitView({nodes:[{id}],maxZoom:1,padding:.22,duration:reduced?0:220});
+    });
   }
   function applyTemplate(input:TemplateInput | CustomInput,review:boolean) {
     const before=current.current;
@@ -661,7 +675,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
           if (source) newImage(adjacent(source),id);
         },
         models,modelMessage,reloadModels:() => setModelRevision(value => value+1),focus,patch,
-        library:setLibrary,connect,
+        library:setLibrary,connect,hints,
         convertFrames:id=>{edit(old=>framesAsReferences(old,id));setError('');},
         animate:id=>{
           const source=current.current.nodes.find(n=>n.id===id);
@@ -677,7 +691,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
           const source = current.current.nodes.find(node => node.id === id);
           if (source) newImage(adjacent(source),id);
         },
-      }), [project,video,models,model,modelMessage,focus,confirmation?.node,linked,workspace,request]);
+      }), [project,hints,video,models,model,modelMessage,focus,confirmation?.node,linked,workspace,request]);
 
   const focusKey=edgeFocus(project.nodes);
   const styledEdges=useMemo<CanvasProject['edges']>(()=>
@@ -692,6 +706,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
     if (library!==undefined || batch || runner || planning || templatesOpen || video.offer) return;
     if (event.nativeEvent.isComposing || (event.target as HTMLElement).closest('input,textarea,select,button,video,dialog,[contenteditable]')) return;
     if (!picker && !confirmation && !preview && !menu && !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat) {
+      if (event.key==='/') {event.preventDefault();browse(true);return;}
       const kind=({i:'image',v:'video',t:'prompt'} as const)[event.key.toLowerCase()];
       if (kind) { event.preventDefault(); quick(kind); return; }
     }
@@ -704,7 +719,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
       const node = current.current.nodes.find(item => item.selected);
       if (node) { event.preventDefault(); edit(duplicateSelection); fitAfterEdit(); }
     }
-    if (event.key === 'Escape') { setMenu(undefined); setPreview(undefined); setPicker(undefined); if (!busy) cancelImage(); }
+    if (event.key === 'Escape') { setHints(new Map()); setTasks(false); setMenu(undefined); setPreview(undefined); setPicker(undefined); if (!busy) cancelImage(); }
   }} onPaste={event => {
     if ((event.target as HTMLElement).closest('input,textarea,[contenteditable]')) return;
     const files = Array.from<File>(event.clipboardData.files).filter(file => file.type.startsWith('image/'));
@@ -718,7 +733,16 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
       const result=[...steps].reverse().flatMap(mediaFor)[0];
       if (result) setPreview(result); else setTasks(true);
     }} backLabel={backLabel} projectCanvas={Boolean(projectId)} name={project.name} rename={name => change(old => ({...old,name}))} back={back} />
-    <CanvasSidebar motion={motion} reduced={reduced} toggle={toggleMotion} add={element => { const rect=element.getBoundingClientRect(); showMenu(rect.right+6,rect.top,center()); }} upload={() => openFiles()} />
+    {browsing && <NodeNavigator project={project} locate={locate} close={()=>browse(false)}/>}
+    {choices.length>0 && <PortChooser choices={choices} close={()=>setChoices([])} choose={link=>{
+      setChoices([]);
+      const graph=current.current;
+      const source=graph.nodes.find(n=>n.id===link.source);
+      if (!source || !quickLinks(graph,source,models,link.target).some(item=>item.link.targetHandle===link.targetHandle))
+        return setError('连接条件已变化，请重新连线。');
+      connect(link);
+    }}/>}
+    <CanvasSidebar browse={()=>browse(true)} motion={motion} reduced={reduced} toggle={toggleMotion} add={element => { const rect=element.getBoundingClientRect(); showMenu(rect.right+6,rect.top,center()); }} upload={() => openFiles()} />
     <div className="mov-canvas-surface" data-motion={motion && !reduced} ref={surface} tabIndex={0}
       onMouseDownCapture={e=>{bypass.current=e.altKey;}}
       onMouseMoveCapture={e=>{bypass.current=e.altKey;}} onDragOver={event => event.preventDefault()}
@@ -733,20 +757,39 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
           selectionOnDrag={selecting} selectionKeyCode="Shift" multiSelectionKeyCode={['Meta','Control','Shift']}
           isValidConnection={link => !connectionError(current.current, link, models)}
           onConnect={connect}
+          onConnectStart={(_,start)=>{
+            const graph=current.current;
+            const source=graph.nodes.find(n=>n.id===start.nodeId);
+            if (start.handleType==='source' && source) setHints(connectionHints(graph,source,models));
+          }}
           onConnectEnd={(event,state) => {
+            setHints(new Map());
             if (state.isValid || state.fromHandle?.type !== 'source' || !state.fromNode) return;
             const source = state.fromNode.id;
-            if (state.fromNode.type==='character') {
-              setError('请连接图片、视频或分镜左侧的粉色端口，也可直接在目标卡片中选择角色。');
+            const point = 'changedTouches' in event ? event.changedTouches[0] : event;
+            const hit=point && document.elementFromPoint(point.clientX,point.clientY);
+            const target=hit?.closest('.react-flow__node');
+            if (target && surface.current?.contains(target)) {
+              const id=target.getAttribute('data-id');
+              const graph=current.current;
+              const from=graph.nodes.find(n=>n.id===source);
+              if (!id || !from || id===source) return;
+              // Respect an explicitly targeted handle. Only infer ports for a card-body drop.
+              if (hit?.closest('.react-flow__handle')) {
+                setError(connectionError(graph,{source,target:id,targetHandle:state.toHandle?.id},models) || '请选择可用的输入端口。');
+                return;
+              }
+              const options=quickLinks(graph,from,models,id);
+              if (options.length===1) { connect(options[0].link); return; }
+              if (options.length>1) { setChoices(options); return; }
+              setError(connectionError(graph,{source,target:id},models) || '没有可用的输入，请检查已有连线。');
               return;
             }
-            const target = (event.target as Element)?.closest?.('.react-flow__node');
-            if (target) {
-              setError(connectionError(current.current,{source,target:target.getAttribute('data-id') || ''},models) || '请连接目标节点左侧的对应端口。');
+            if (state.fromNode.type==='character') {
+              setError('拖到图片、视频或分镜卡片上，即可添加出镜角色。');
               return;
             }
             if (state.toNode) { setError('请选择对应的输入端口。'); return; }
-            const point = 'changedTouches' in event ? event.changedTouches[0] : event;
             if (point && surface.current?.contains(event.target as Node)) {
               const position = {x:point.clientX,y:point.clientY};
               showMenu(position.x,position.y,flow.screenToFlowPosition(position),{source});
@@ -832,7 +875,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
         <button className="mov-canvas-primary" disabled={busy || !!video.preparing || !!confirmation || !!video.offer}
           onClick={()=>{setReviewSelection(false);setRunner(true);}}>{project.execution?'查看工作流':'运行工作流'}</button>
         <button onClick={()=>choose('')}>素材库</button>
-        <button aria-pressed={tasks} onClick={()=>setTasks(!tasks)}>任务 · {active} 进行中</button>
+        <button aria-pressed={tasks} onClick={()=>setTasks(!tasks)}>任务 · {attention ? activity.filter(item=>item.state==='failed'||item.state==='unknown').length+' 需处理' : active+' 进行中'}</button>
         <details className="mov-more-tools" onBlur={e=>{if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open=false;}}
           onKeyDown={e=>{if (e.key==='Escape') e.currentTarget.open=false;}}>
           <summary>更多工具</summary>
@@ -855,9 +898,24 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
         <footer><strong>任务中心</strong><button onClick={()=>setTasks(false)}>关闭</button></footer>
         <p role="status">{completed} / {activity.length} 个节点完成 · 每个节点显示最近任务</p>
         {activity.length>0 && <progress max={activity.length} value={completed}/>}
-        {activity.map(item=><button key={item.id} onClick={()=>locate(item.id)} title="定位节点">
-          <strong>{item.label} · {{running:'进行中',complete:'已完成',failed:'失败',unknown:'待核对'}[item.state]}</strong>
-          <small>{item.detail}</small></button>)}
+        {!activity.length && <p>还没有生成任务。先选择图片或视频节点，确认参数后生成。</p>}
+        {activity.map(item=><div className="mov-task-row" key={item.id} data-state={item.state}>
+          <button onClick={()=>locate(item.id)} title="定位节点">
+            <strong>{item.label} · {{running:'进行中',complete:'已完成',failed:'失败',unknown:'待核对'}[item.state]}</strong>
+            <small title={item.detail}>{item.detail}</small>
+          </button>
+          {item.state==='unknown' && <button disabled={!!checking} onClick={async()=>{
+            const node=current.current.nodes.find(n=>n.id===item.id);
+            const pending=node?.data.videoPending || node?.data.pending;
+            if (pending?.run?.state!=='unknown') return;
+            setChecking(item.id);
+            try {
+              if (node.data.videoPending) await video.query(item.id,true);
+              else await resume(item.id);
+            } finally { setChecking(undefined); }
+          }}>{checking===item.id?'查询中…':'查原任务'}</button>}
+          {item.state==='failed' && <button onClick={()=>locate(item.id)}>去检查</button>}
+        </div>)}
       </section>}
       {inspected && <section className="mov-edge-inspector" aria-label="选中连线">
         <strong style={{borderColor:edgeTheme(inspected.targetHandle).color}}>{edgeTheme(inspected.targetHandle).label}</strong>
