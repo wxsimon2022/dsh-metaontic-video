@@ -1,10 +1,11 @@
+import { placeNameCue } from '../director/diction.js';
 /** prompts/generation：从宿主入口拆出的独立职责模块。 */
 import { FORWARD_TRANSITION, CLOSEUP_TRANSITION, CONTINUOUS_TRANSITION } from '../config.js';
 import { isOmniExtendModel } from '../providers/connection.js';
 
 /** 只约束声音执行，不自动改写已审核台词或给无对白镜头添加人声。 */
-const SPEECH_EXECUTION = '【对白执行】仅在本段已指定对白时发声，按指定语言、说话人和先后顺序清晰自然地说出本段台词；一人说完另一人再接，不抢话、不串台。'
-  + '台词以{}、音效以<>、音乐以()区分；如有发音文本映射，{}内为实际朗读文本，展示原文只用于已要求的字幕，不把映射说明读出来。'
+const SPEECH_EXECUTION = '【对白执行】仅在本段已指定对白时发声，按指定语言、说话人和先后顺序清晰自然地说出本段台词；按语义短停，声母清楚、韵母完整、句尾收音清晰。换人留半拍，不抢话、不串台，环境声不盖人声。'
+  + '台词以{}、音效以<>、音乐以()区分；如有发音文本映射，{}内为实际朗读文本，展示原文只用于已要求的字幕，不朗读说话人、拼音或校对说明，有发音映射时不额外朗读展示原文，保留指定重复。'
   + '每句完整说完，保留句内停顿、人物反应及结尾留白，不为赶时长加速、吞字或截断，不复述上一段。无对白时不新增人声；未要求字幕时不生成字幕。';
 
 /**
@@ -69,8 +70,8 @@ export function buildSegmentExecutionPrompt({ prompt, kind, index, count }) {
 
 export function buildGenerationPrompt({ prompt, seconds, model = '', generateAudio = true, hasImageReference = false, imageRoles = [] as readonly string[] }) {
   const timing = isOmniExtendModel(model)
-    ? '按本段事件顺序推进；如有时间区间，以本段0秒为起点，区间连续，不遗漏停顿与反应时间。'
-    : '按本段事件顺序自然推进，以镜头序号或先后阶段组织内容，不依赖精确时间戳，不为追逐秒点压缩动作或对白。';
+    ? '按本段事件顺序推进；区间从本段0秒连续计算，保留停顿和反应。'
+    : '按镜头顺序推进，不依赖精确时间戳，不为追逐秒点压缩动作或对白，保留反应时间。';
   return [
     `生成 ${seconds} 秒视频。`,
     String(prompt).trim(),
@@ -80,7 +81,7 @@ export function buildGenerationPrompt({ prompt, seconds, model = '', generateAud
     ...(imageRoles.includes('reference_image') ? ['普通参考图仅约束分配给它的主体、场景或风格；从本段指定状态开始。'] : []),
     ...(hasImageReference || imageRoles.length ? ['以对应参考画面为视觉锚点，保持已确定的主体外观。'] : []),
     speechExecution(String(prompt), generateAudio),
-    '人物、服装、场景及光线按已审核内容延续或变化；未明确要求时不新增字幕、水印、片头片尾或配乐。',
+    '按已审变化衔接人物、服装、光源和空间方位。动作与机位按指定状态收尾；未明确要求时不新增字幕、水印、片头片尾或配乐。',
   ].join('\n');
 }
 
@@ -91,7 +92,8 @@ function speechExecution(prompt: string, generateAudio: boolean) {
   const noSpeech = /无对白|无台词|无人声|空镜|仅环境声|\bno (?:dialogue|speech|voices?)\b/i.test(prompt);
   if (noSpeech && !explicitSpeech) return '仅执行已审核的声音安排；无对白时不新增人声，环境声与配乐按原方案。';
   // 未标注的自然语言对白仍保留完整契约，不把没识别到格式当成没有对白。
-  return SPEECH_EXECUTION;
+  const cue=placeNameCue(prompt);
+  return cue ? SPEECH_EXECUTION+'\n'+cue : SPEECH_EXECUTION;
 }
 
 /** 把用户给的剧情描述接成完整句子时补个句号，避免两句粘在一起。 */
