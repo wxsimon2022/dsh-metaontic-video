@@ -1,3 +1,5 @@
+import { artifactLink } from '../../media/assets/link.js';
+export { artifactLink };
 import { videoResultState } from '../workflow/result-state.js';
 import { resolve } from 'node:path';
 /** tools/results：从宿主入口拆出的独立职责模块。 */
@@ -11,20 +13,6 @@ function previewInstruction(value) {
     + '不要调用 present：交付卡片只登记最终成片，中途登记分段会把成片挤到后面。'
     + '不能只说“生成成功”或只列任务ID。正文展示后立即单独调用 video_project(action:review_segment,resume:本次resumeDir)，弹出“分段结果确认”窗口；不能只用文字询问后结束回合。未通过不能提交下一段。'
     + '用户首次授权制作不等于已看过本段，不得自动resume或调用其他生成工具绕过预览；链接不可用时给出可点击视频路径或播放链接，仍须等待明确确认。';
-}
-
-export function artifactLink(label, localPath, videoUrl) {
-  // Prefer the provider's real HTTPS media URL for inline/browser playback. A local
-  // filesystem path remains available separately as the durable download artifact.
-  const remote = (() => {
-    try {
-      const url = new URL(String(videoUrl || ''));
-      return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : '';
-    } catch { return ''; }
-  })();
-  const target = remote || (localPath ? resolve(localPath) : '');
-  if (!target) return '';
-  return `[${label}](<${String(target).replace(/</g, '%3C').replace(/>/g, '%3E')}>)`;
 }
 
 function localArtifactLink(label, localPath) {

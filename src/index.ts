@@ -1,4 +1,4 @@
-import { registerCanvasImages } from './businesses/canvas/image-generation.js';
+import { imageBusiness } from './businesses/image-generation/index.js';
 import { registerUpdateRegistry } from './platform/installation/update-registry.js';
 import { registerWorkbenchReader } from './app/workbench/project-reader.js';
 import { filmDirectorBusiness } from './businesses/film-production/index.js';
@@ -10,9 +10,8 @@ import { videoBusiness } from './businesses/video-generation/index.js';
 export { Config } from './app/config/config-composer.js';
 export const inject = ['tools'];
 const mount = createPluginRuntime({
-  agents, businesses: [videoBusiness, filmDirectorBusiness, { id:'image', apply() {} }],
-  setup: ({ ctx, config, defer }) => {
-    defer(registerCanvasImages(ctx, config));
+  agents, businesses: [videoBusiness, filmDirectorBusiness, imageBusiness],
+  setup: ({ ctx, config }) => {
     return ctx.inject(['connection'], host => {
       const disposeUpdates = registerUpdateRegistry(host);
       const disposeWorkbench = registerWorkbenchReader(host, config);

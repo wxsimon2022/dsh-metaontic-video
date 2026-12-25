@@ -22,7 +22,11 @@ const mocks = {
   'planning.js': {sumStepSeconds:null, resolveSegmentSeconds:null, modelMaxSeconds:null},
   'ffmpeg.js': {ffmpegInstallOptions:null},
   'resume.js': {resumeDirOf:null, readPauseFile:null, resumePlanFrom:null, assertResumeConnection:null},
+  'storage.js': {AssetError:Error, resolveAssetWorkspace:null, findLibraryUpload:null, saveLibraryUpload:null, listLibraryUploads:null},
+  'connection-check.js': {checkConnections:null},
+  'value.js': {ref:(config,key,fallback)=>config[key] ?? fallback},
   'config.js': {
+    DEFAULT_OUTPUT_DIR:'test', GATED_TOOLS:['video_prepare_image','video_generate'],
     MIN_SECONDS:4, MAX_SEGMENTS:10, resolveResolution:null,
     ref: (config, key, fallback) => config[key] ?? fallback,
     FAILED_STATES: new Set(['failed']), SUCCESS_STATES: new Set(['success']),
@@ -35,7 +39,7 @@ const mocks = {
     resolveBaseUrl: () => 'https://mock.invalid', resolveApiKey: () => 'mock',
   },
   'connection-defaults.js': { IMAGE_MODEL: 'test', SEEDREAM_MODELS: ['test', 'new'] },
-  'plugin.js': { DATA_DIR: 'mock' },
+  'plugin.js': { DATA_DIR: 'mock', SEEDREAM_MODELS:['test'] },
   'index.js': { dshHome: () => root },
   'references.js': { dshHome: () => root, resolveImageInput: async url => ({url}) },
   'results.js': { artifactLink: () => '' },
@@ -60,9 +64,9 @@ const mocks = {
 globalThis.__mediaMocks = mocks;
 const hooks = registerHooks({
   resolve(specifier, context, next) {
-    if (!specifier.startsWith('.') || !context.parentURL?.includes('/video-generation/')) return next(specifier, context);
+    if (!specifier.startsWith('.') || !context.parentURL?.includes('/src/businesses/')) return next(specifier, context);
     const name = specifier.split('/').at(-1);
-    if (!Object.hasOwn(mocks, name)) return next(specifier.replace(/\.js$/, '.ts'), context);
+    if (specifier.includes('/integrations/') || !Object.hasOwn(mocks, name)) return next(specifier.replace(/\.js$/, '.ts'), context);
     const source = 'export const {' + Object.keys(mocks[name]).join(',') + '} = globalThis.__mediaMocks[' + JSON.stringify(name) + ']';
     return { shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(source) };
   },
@@ -207,4 +211,95 @@ test('HD preflight requires billing confirmation and rejects mixed queries witho
   assert.equal((await gate('ask', {...args,taskId:'other'})).kind, 'deny');
   assert.equal((await gate('ask', {...args,sourceTaskId:'unknown'})).kind, 'deny');
   assert.equal(requests.length, before);
+});
+
+function mockHost(failGate = false) {
+  const routes = new Set();
+  const registered = new Map();
+  const hooks = new Set();
+  const disposers = [];
+  const defer = fn => { if (typeof fn === 'function') disposers.push(fn); };
+  const ctx = {
+    get: () => ({config:{policy:'ask'}}),
+    workingDirectory: { ensure: async () => root },
+    webServer: { register({path}) {
+      assert.ok(!routes.has(path));
+      routes.add(path);
+      return () => routes.delete(path);
+    } },
+    inject: (_, fn) => fn(ctx),
+    on(event, fn) {
+      assert.equal(event, 'tools/pre-execute');
+      if (failGate) throw Error('unavailable');
+      hooks.add(fn);
+      return () => hooks.delete(fn);
+    },
+  };
+  const tools = {
+    register(owner, tool) {
+      assert.ok(!registered.has(tool.name));
+      registered.set(tool.name, {owner, tool});
+      defer(() => registered.delete(tool.name));
+    },
+    owner: name => registered.get(name)?.owner,
+    allowed: (owner, exec) => exec.access?.includes(owner),
+    denialReason: () => 'wrong agent',
+  };
+  return {
+    runtime: {ctx, tools, config:{}, defer}, hooks, routes, registered,
+    dispose: () => { while (disposers.length) disposers.pop()(); },
+  };
+}
+
+test('independent image registration shares one guard and releases all host resources', async t => {
+  const { imageBusiness } = await import('../src/businesses/image-generation/index.ts');
+  const { mediaRuntime } = await import('../src/businesses/media/runtime.ts');
+  const host = mockHost();
+  t.after(host.dispose);
+  imageBusiness.apply(host.runtime);
+  const service = mediaRuntime(host.runtime);
+  const name = 'video_prepare_image';
+  assert.equal(host.registered.get(name).owner, 'image');
+  assert.equal(host.routes.size, 3);
+  assert.equal(service.deps.workdir, host.runtime.ctx.workingDirectory);
+  const [preflight] = host.hooks;
+  const next = async () => ({kind:'allow'});
+  const exec = {name, access:['image'], arguments:{operation:'create_image',ratio:'1:1',prompt:'demo'}};
+  assert.equal((await preflight(exec, next)).kind, 'ask');
+  assert.equal((await preflight({...exec,access:[]}, next)).kind, 'deny');
+  service.setVideoGuard(async (call, owner, dispatch) => call.blocked
+    ? {kind:'deny',reason:'review'} : owner === 'image' ? dispatch() : {kind:'ask',reason:'video'});
+  service.register('video', {name:'video_generate',execute:async()=>({}),output:{}});
+  assert.equal(host.hooks.size, 1);
+  assert.equal((await preflight({...exec,blocked:true}, next)).reason, 'review');
+  assert.equal((await preflight(exec, next)).kind, 'ask');
+  assert.equal((await preflight({name:'video_generate',access:['video']}, next)).reason, 'video');
+  const {tool} = host.registered.get(name);
+  assert.deepEqual(await tool.execute({operation:'list_history'}, {agent:{session:{id:'clean'}}}), {versions:[]});
+  host.dispose();
+  assert.equal(service.deps.workdir, undefined);
+  assert.equal(host.routes.size + host.registered.size + host.hooks.size, 0);
+  await assert.rejects(tool.execute(exec.arguments, exec), /确认服务未就绪/);
+});
+
+test('failed approval installation blocks paid tools even when another host is ready', async t => {
+  const { imageBusiness } = await import('../src/businesses/image-generation/index.ts');
+  const good = mockHost();
+  const bad = mockHost(true);
+  t.after(good.dispose);
+  t.after(bad.dispose);
+  imageBusiness.apply(good.runtime);
+  imageBusiness.apply(bad.runtime);
+  const before = requests.length;
+  const {tool} = bad.registered.get('video_prepare_image');
+  await assert.rejects(tool.execute({operation:'create_image',ratio:'1:1',prompt:'demo'}, {}), /确认服务未就绪/);
+  assert.equal(requests.length, before);
+});
+
+test('legacy imports and new media services resolve to identical functions', async () => {
+  const legacy = await import('../src/businesses/video-generation/providers/submissions.ts');
+  const shared = await import('../src/businesses/media/providers/submissions.ts');
+  assert.equal(legacy.guardedSubmit, shared.guardedSubmit);
+  const current = await import('../src/businesses/image-generation/tools/prepare-image.ts');
+  assert.equal(prepareImageTool, current.prepareImageTool);
 });
