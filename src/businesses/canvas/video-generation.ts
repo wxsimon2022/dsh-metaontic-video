@@ -174,9 +174,9 @@ export function createCanvasVideoService(ctx,liveConfig) {
         const input=await request.json();
         const {id,action}=input;
         if (action==='models') return reply({models:models()});
-        if (action==='prepare' || action==='submit') {
+        if (action==='prepare') {
           if (ctx.get?.('approval')?.config?.policy==='never') return reject('当前权限策略无法确认视频费用。',403);
-          if (action==='prepare') return await prepare(input.config);
+          return await prepare(input.config);
         }
         if (!validId(id)) return reject('无效的视频记录。');
         if (action==='export' || action==='export-status') return await exportVideo(action,id,input.clips);
@@ -189,10 +189,11 @@ export function createCanvasVideoService(ctx,liveConfig) {
           const offer=offers.get(id);
           if (accepting.has(id)) return reply({message:'正在核对原任务。'},409);
           if (!offer || offer.expires<=Date.now()) {
-            if ((await stat(file(id)).catch(()=>null))?.isFile()) return reply({message:'已提交，请核对原任务。'},409);
+            if (await stat(file(id)).catch(error=>{if (error.code!=='ENOENT') throw error;return null;})) return reply({message:'已提交，请核对原任务。'},409);
             return reject('确认已失效，请重新预估费用。',409);
           }
           offers.delete(id);
+          if (ctx.get?.('approval')?.config?.policy==='never') return reject('当前权限策略无法确认视频费用。',403);
           const {config,body}=offer;
           if (submissionIdentity(config)!==submissionIdentity(snapshotConfig(liveConfig))) return reject('连接设置已变化，请重新确认费用。',409);
           accepting.add(id);

@@ -207,3 +207,12 @@ test('quick links exclude occupied inputs and expose compatible targets only',()
   assert.deepEqual(links().filter(l=>l.target==='v').map(l=>l.targetHandle),['last']);
   assert.equal(quickLinks(project,target,[]).length,0);
 });
+
+test('canvas IDs remain valid on webviews without randomUUID',async()=>{
+  const {canvasId}=await import(base+'canvas-id.ts');
+  const source={getRandomValues:crypto.getRandomValues.bind(crypto)};
+  const ids=new Set(Array.from({length:1000},()=>canvasId(source)));
+  assert.equal(ids.size,1000);
+  for (const id of ids) assert.match(id,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(canvasId({randomUUID:()=>'native'}),'native');
+});

@@ -1,3 +1,4 @@
+import { canvasId } from '../../../businesses/canvas/canvas-id.js';
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { videoRequest, type CanvasProject } from '../../../businesses/canvas/canvas-store.js';
 import { videoConfig, applyVideoRun, taskLocked } from '../../../businesses/canvas/video-flow.js';
@@ -34,7 +35,7 @@ export function useCanvasVideo(current:MutableRefObject<CanvasProject>,
     } finally { busy.current.delete(pending.id); }
   }
   async function exportClips(node:string, clips?:string[],workflow=false):Promise<boolean> {
-    const id=clips ? crypto.randomUUID() : find(node)?.exportRun?.id;
+    const id=clips ? canvasId() : find(node)?.exportRun?.id;
     if (!id || busy.current.has(id)) return false;
     if (clips) {
       const data=find(node);

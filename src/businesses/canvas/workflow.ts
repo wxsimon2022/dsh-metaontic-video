@@ -1,3 +1,4 @@
+import { canvasId } from './canvas-id.js';
 import type { CanvasNode, CanvasProject } from './canvas-store.js';
 import type { Edge, XYPosition } from '@xyflow/react';
 import { displayedVersion } from './types.js';
@@ -96,7 +97,7 @@ export function starter(project:CanvasProject, model:string, point:XYPosition):C
   const nodes:CanvasNode[] = [];
   const edges:Edge[] = [];
   const add = (type:CanvasNode['type'], data:CanvasNode['data'], dx:number, dy:number) => {
-    const id = crypto.randomUUID();
+    const id = canvasId();
     nodes.push({id,type,data,position:{x:point.x+dx,y:point.y+dy},dragHandle:'.mov-canvas-card > header'});
     return id;
   };
@@ -104,8 +105,8 @@ export function starter(project:CanvasProject, model:string, point:XYPosition):C
   const board = add('storyboard',{},940,320);
   ['远景，薄雾中的田野与村庄。','中景，村民走在田埂上。','特写，叶片上的露珠映出晨光。'].forEach((prompt,index) => {
     const id = add('image-generation',{config:{prompt,model,ratio:'16:9',quality:'preview'}},470,index*610);
-    edges.push({id:crypto.randomUUID(),source,target:id,sourceHandle:'text',targetHandle:'prompt'},
-      {id:crypto.randomUUID(),source:id,target:board,sourceHandle:'image',targetHandle:'shot'});
+    edges.push({id:canvasId(),source,target:id,sourceHandle:'text',targetHandle:'prompt'},
+      {id:canvasId(),source:id,target:board,sourceHandle:'image',targetHandle:'shot'});
   });
   return {...project,nodes:[...project.nodes,...nodes],edges:[...project.edges,...edges]};
 }
