@@ -1,3 +1,4 @@
+import { canvasSpec } from '../../../businesses/image-spec.js';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Background, ReactFlow, Handle, Position, applyEdgeChanges, applyNodeChanges, useReactFlow, useStore, type NodeProps, type XYPosition, type Connection } from '@xyflow/react';
 import { imageRequest, saveCanvas, type CanvasNode, type CanvasProject } from '../../../businesses/canvas/canvas-store.js';
@@ -202,7 +203,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
   }
 
   function newImage(position:XYPosition, source?:string) {
-    if (!source) { create('image-generation',position,{config:{prompt:'',model}}); return; }
+    if (!source) { create('image-generation',position,{config:{prompt:'',ratio:'1:1',quality:'preview',model}}); return; }
     const project = current.current;
     const node = project.nodes.find(item => item.id === source);
     const version = node && displayedVersion(node.data);
@@ -210,7 +211,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
     const inherited = version?.config.model || node?.data.config?.model;
     const compatible = models.includes(inherited) ? inherited : model;
     if (!reference || !compatible) { setError('需要可引用的图片和支持参考图的图片模型。'); return; }
-    create('image-generation',position,{config:{prompt:'',model:compatible,reference}},source);
+    create('image-generation',position,{config:{prompt:'',ratio:'1:1',quality:'preview',model:compatible,reference}},source);
   }
 
   function connect(link:Connection) {
@@ -469,7 +470,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
       event.target.value='';
     }} />
     {confirmation && <div className="mov-canvas-overlay"><section role="dialog" aria-modal="true" aria-label="确认图片生成费用">
-      <h2>确认图片生成费用</h2><p>{imageModelLabel(confirmation.config.model)} · 2048 × 2048 · 1 张</p>
+      <h2>确认图片生成费用</h2><p>{imageModelLabel(confirmation.config.model)} · {confirmation.config.ratio ?? '1:1'} · {confirmation.config.quality === 'preview' ? '1K 预览' : '2K 高清'} · {canvasSpec(confirmation.config)?.size.replace('x', ' × ')} · 1 张</p>
       <p>本次图片生成单独按渠道实际用量计费。</p><blockquote>{confirmation.config.prompt}</blockquote>
       {confirmation.config.reference && <p>参考图 · {confirmation.config.reference.name}</p>}
       <footer><button autoFocus disabled={busy} onClick={() => setConfirmation(undefined)}>取消</button>

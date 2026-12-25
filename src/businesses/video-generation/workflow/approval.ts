@@ -1,3 +1,5 @@
+import { resolveHighPreview } from '../tools/video-prepare-image.js';
+import { IMAGE_RATIOS as ratios } from '../../image-spec.js';
 import { compileSeedancePrompt, reviewedSegmentAudio, seedanceRatioNotice } from '../providers/seedance-prompt.js';
 import { estimateSegmentCosts } from '../tools/video-estimate.js';
 import { characterChoiceGate } from './character-choice.js';
@@ -69,7 +71,7 @@ export function approvalPolicy(ctx, exec) {
   }
 }
 
-const IMAGE_RATIOS = new Set(['1:1', '4:3', '3:2', '16:9', '3:4', '2:3', '9:16']);
+const IMAGE_RATIOS = new Set<string>(ratios);
 
 /**
  * 装 ffmpeg 前的确认：安装命令要在本机跑，必须让用户先看清楚是什么、再决定装不装。
@@ -159,6 +161,13 @@ export async function preflightGate(ctx, config, exec) {
       return { kind: 'allow' }; // 只查询和取件，不创建新的付费任务。
     }
     const operation = exec.arguments?.operation;
+    if (operation === 'generate_high') {
+      if (approvalPolicy(ctx, exec) === 'never') return { kind: 'deny', reason: '当前权限模式无法进行图片调用确认。' };
+      try {
+        const preview = await resolveHighPreview(exec, exec.arguments);
+        return { kind: 'ask', reason: `按预览 ${preview.taskId} 的原始参数重新生成 1 张约2K高清图（${preview.ratio}，${preview.model}），单独计费，画面可能变化。\n${imageApprovalSummary(preview.prompt)}` };
+      } catch (error) { return { kind: 'deny', reason: error.message }; }
+    }
     if (operation === 'list_history') {
       const hasOtherInput = ['taskId', 'sourceTaskId', 'image', 'prompt', 'approvalSummary', 'ratio', 'quality', 'style', 'seed']
         .some(key => exec.arguments[key] !== undefined);

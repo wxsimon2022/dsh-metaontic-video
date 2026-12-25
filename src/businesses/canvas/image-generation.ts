@@ -1,3 +1,4 @@
+import { canvasSpec } from '../image-spec.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
 import path from 'node:path';
@@ -169,6 +170,7 @@ function createCanvasImageService(ctx, liveConfig) {
           if (!SEEDREAM_MODELS.includes(config?.model) || typeof config.prompt !== 'string' || !config.prompt.trim() || config.prompt.length > 5000) {
             return reply({ message:'请选择已配置的图片模型，并填写 1–5000 字图片描述。' }, 400);
           }
+          if (!canvasSpec(config)) return reply({message:'图片比例或分辨率无效。'}, 400);
           const snapshot = connection();
           const verified = await availableModels(snapshot);
           if (deniedModels.get(submissionIdentity(snapshot))?.has(config.model) ||
@@ -203,7 +205,7 @@ function createCanvasImageService(ctx, liveConfig) {
           offers.delete(input.id);
           const { config, connection: snapshot, image } = offer;
           await mkdir(root, { recursive:true, mode:0o700 });
-          const body = { model:config.model, prompt:config.prompt, size:'2048x2048', n:1,
+          const body = { model:config.model, prompt:config.prompt, size:canvasSpec(config)!.size, n:1,
             response_format:'url', watermark:false, ...(image ? { image:[image] } : {}) };
           const requestPath = /\/v1$/i.test(resolveBaseUrl(snapshot)) ? '/tasks/doubao' : '/v1/tasks/doubao';
           const run: Record = { id:input.id, state:'running', connection:submissionIdentity(snapshot),
