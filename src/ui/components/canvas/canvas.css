@@ -340,3 +340,14 @@
 .mov-my-templates .mov-template-row img { width:58px; height:46px; object-fit:contain; }
 .mov-my-templates pre { max-height:210px; padding:12px; overflow:auto; overflow-wrap:anywhere; white-space:pre-wrap; background:var(--canvas-preview); }
 .mov-my-templates summary { color:var(--canvas-brand); }
+.mov-canvas .mov-planner { width:min(650px,96vw); max-height:90vh; padding:20px; overflow:auto; --canvas-control-radius:8px; }
+.mov-planner header { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+.mov-planner h2 { margin:0; font-size:18px; }
+.mov-planner fieldset { border:0; min-width:0; padding:0; }
+.mov-planner select { color:inherit; background:var(--canvas-input); padding:6px; border:1px solid var(--canvas-border); border-radius:7px; margin-left:5px; }
+.mov-planner textarea { display:block; width:100%; min-height:84px; margin:6px 0 12px; resize:vertical; line-height:1.55; }
+.mov-planner fieldset textarea { min-height:132px; }
+.mov-planner article { border:1px solid var(--canvas-border); border-radius:10px; padding:12px; margin-bottom:12px; }
+.mov-planner small { color:var(--canvas-muted); overflow-wrap:anywhere; }
+.mov-planner footer { position:sticky; bottom:0; background:var(--canvas-node); padding:14px 0 6px; }
+.mov-planner [role=alert] { color:var(--wb-danger,#c34141); }
