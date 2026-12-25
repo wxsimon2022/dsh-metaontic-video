@@ -1,3 +1,5 @@
+import { insertTemplate, type TemplateInput } from '../../../businesses/canvas/templates.js';
+import { TemplateCenter } from './TemplateCenter.js';
 import { canvasId } from '../../../businesses/canvas/canvas-id.js';
 import { ExecutionDialog } from './ExecutionDialog.js';
 import { recordAttempt } from '../../../businesses/canvas/execution.js';
@@ -127,6 +129,8 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
   const input = useRef<HTMLInputElement>(null);
   const uploadPosition = useRef<XYPosition | undefined>(undefined);
   const [menu, setMenu] = useState<{ x:number; y:number; point:XYPosition; source?:string; node?:string }>();
+  const [templatesOpen,setTemplatesOpen]=useState(false);
+  const [reviewSelection,setReviewSelection]=useState(false);
   const [runner,setRunner]=useState(false);
   const [batch,setBatch]=useState<Job[]>();
   const [tasks,setTasks]=useState(false);
@@ -388,22 +392,26 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
       url:new URL('api/file?path=' + encodeURIComponent(item.localPath), document.baseURI).href };
   }
 
+  async function uploadAsset(file:File):Promise<ImageRef> {
+    if (!workspace) throw new Error('请先打开已登记工作区中的会话，再导入图片。');
+    if (file.size > 20 * 1024 * 1024 || !/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
+      throw new Error('请选择 20 MB 以内的 PNG、JPEG、WebP 或 GIF 图片。');
+    }
+    const response = await fetch('/metaontic-video/assets?' + new URLSearchParams({project:workspace,name:file.name}), {
+      method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:file,
+    });
+    const data = await response.json();
+    if (!response.ok || data.asset?.kind !== 'image') throw new Error('图片导入失败，请检查工作区和文件格式。');
+    return assetRef(data.asset);
+  }
+
   async function upload(files: File[], position?:XYPosition, nodeId?:string) {
     if (!files.length) return;
     setError('');
     try {
-      if (!workspace) throw new Error('请先打开已登记工作区中的会话，再导入图片。');
       const start = position || center();
       for (const [index, file] of files.slice(0,20).entries()) {
-        if (file.size > 20 * 1024 * 1024 || !/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
-          throw new Error('请选择 20 MB 以内的 PNG、JPEG、WebP 或 GIF 图片。');
-        }
-        const response = await fetch('/metaontic-video/assets?' + new URLSearchParams({project:workspace,name:file.name}), {
-          method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:file,
-        });
-        const data = await response.json();
-        if (!response.ok || data.asset?.kind !== 'image') throw new Error('图片导入失败，请检查工作区和文件格式。');
-        const image = assetRef(data.asset);
+        const image=await uploadAsset(file);
         if (nodeId) setReference(nodeId, image);
         else create('image-asset', {x:start.x+index*28,y:start.y+index*28}, {asset:image});
       }
@@ -526,6 +534,18 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
     setTasks(false);
     void flow.fitView({nodes:[{id}],maxZoom:1,padding:.22,duration:220});
   }
+  function applyTemplate(input:TemplateInput,review:boolean) {
+    const before=current.current;
+    if (review && before.execution) throw Error('请先结束已有工作流计划。');
+    const next=insertTemplate(before,input,models.includes(model)?model:models[0] || '',video.models[0] || '');
+    if (!change(()=>next)) throw Error('画布保存失败，请检查宿主存储空间。');
+    remember(before,next);
+    setTemplatesOpen(false);
+    setError('');
+    const added=next.nodes.slice(before.nodes.length).map(n=>({id:n.id}));
+    requestAnimationFrame(()=>requestAnimationFrame(()=>void flow.fitView({nodes:added,padding:.15,maxZoom:1,duration:240})));
+    if (review) {setReviewSelection(true);setRunner(true);}
+  }
   function startTemplate() {
     edit(old=>arrange(starter(old,models.includes(model) ? model : models[0] || '',center())));
     fitAfterEdit();
@@ -558,7 +578,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
       ['first','last','references','previous','clip'].includes(edge.targetHandle)?'#9164dc':'#4785df',strokeWidth:edge.selected?3:1.8,
   }})),[project.edges]);
   return <div className="mov-canvas mov-wb-theme" onKeyDown={event => {
-    if (batch || runner || video.offer) return;
+    if (batch || runner || templatesOpen || video.offer) return;
     if (event.nativeEvent.isComposing || (event.target as HTMLElement).closest('input,textarea,select,button,video,dialog,[contenteditable]')) return;
     if (!picker && !confirmation && !preview && !menu && !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat) {
       const kind=({i:'image',v:'video',t:'prompt'} as const)[event.key.toLowerCase()];
@@ -672,13 +692,14 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
         </ReactFlow>
       </Actions.Provider>
       <AlignmentLines guides={guides}/>
-      {!project.nodes.length && <CanvasEmptyState create={initialNode} template={startTemplate} />}
+      {!project.nodes.length && <CanvasEmptyState browse={()=>setTemplatesOpen(true)} create={initialNode} template={startTemplate} />}
       <div className="mov-flow-tools">
+        <button onClick={()=>setTemplatesOpen(true)}>模板中心</button>
         <button title="快捷键 I" onClick={()=>quick('image')}>＋ 图片</button>
         <button title="快捷键 V" onClick={()=>quick('video')}>＋ 视频</button>
         <button title="快捷键 T" onClick={()=>quick('prompt')}>＋ 文字</button>
         <button className="mov-canvas-primary" disabled={busy || !!video.preparing || !!confirmation || !!video.offer}
-          onClick={()=>setRunner(true)}>{project.execution?'查看工作流':'运行工作流'}</button>
+          onClick={()=>{setReviewSelection(false);setRunner(true);}}>{project.execution?'查看工作流':'运行工作流'}</button>
         <button onClick={()=>choose('')}>素材库</button>
         <button onClick={()=>{
           const first=project.nodes.flatMap(mediaFor)[0];
@@ -713,7 +734,9 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
       void upload(Array.from(event.target.files || []),uploadPosition.current);
       event.target.value='';
     }} />
-    {runner && <ExecutionDialog project={project} request={request} close={()=>setRunner(false)}
+    {templatesOpen && <TemplateCenter project={project} workspace={workspace} upload={uploadAsset}
+      apply={applyTemplate} close={()=>setTemplatesOpen(false)}/>}
+    {runner && <ExecutionDialog selectedInitially={reviewSelection} project={project} request={request} close={()=>setRunner(false)}
       save={execution=>change(old=>({...old,execution}))} send={item=>sendBatch(item,true)}
       merge={(node,clips)=>video.exportClips(node,clips,true)}
       query={node=>current.current.nodes.find(n=>n.id===node)?.data.video ? video.query(node,true) : resume(node)}/>}
