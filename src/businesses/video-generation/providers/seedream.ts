@@ -2,6 +2,7 @@ import { timedStage } from '../../../shared/utils/timing.js';
 /** 中转站异步图片协议：提交 → 轮询 → 取件，不使用同步备选。 */
 import { ref, FAILED_STATES, SUCCESS_STATES } from '../config.js';
 import { resolveBaseUrl } from './connection.js';
+import { extractTaskId, extractStatus } from './response.js';
 import { guardedSubmit, finishSubmission, finishKnownTask } from './submissions.js';
 import { imageConfig } from './connection.js';
 import { relayRequest, sleep } from './transport.js';
@@ -13,7 +14,7 @@ async function generateSeedreamImageCore(liveConfig, body, signal, existingTaskI
   let taskId = String(existingTaskId || '').trim();
   if (!taskId) {
     const submitted = await guardedSubmit(config, `${prefix}/tasks/doubao`, body, signal, progress.scope);
-    taskId = String(submitted?.task_id || submitted?.id || '').trim();
+    taskId = extractTaskId(submitted) || '';
     if (!taskId) throw Object.assign(new Error('图片提交响应缺少 task_id，无法确认是否创建成功；请检查调用记录，不要重复提交。'), { code: 'provider_bad_response', requestPhase: 'submit' });
   }
   await progress.onCreated?.(taskId);
@@ -25,7 +26,7 @@ async function generateSeedreamImageCore(liveConfig, body, signal, existingTaskI
   try {
     for (;;) {
       const task = await relayRequest(config, taskPath, { signal: waitSignal });
-      const status = String(task?.status || '').toLowerCase();
+      const status = extractStatus(task) || '';
       if (FAILED_STATES.has(status)) {
         if (body) await finishSubmission(config, `${prefix}/tasks/doubao`, body);
         else await finishKnownTask(config, taskId);

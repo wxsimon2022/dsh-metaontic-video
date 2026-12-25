@@ -20,14 +20,15 @@ export function findKey(payload, keys, depth = Infinity) {
   return undefined;
 }
 
-function collectUrls(payload, path = [], found = []) {
+function collectUrls(payload, path = [], found = [], videoOnly = false) {
   if (typeof payload === 'string') {
     if (/^https?:\/\//i.test(payload)) found.push([path, payload]);
   } else if (Array.isArray(payload)) {
-    for (const item of payload) collectUrls(item, path, found);
+    for (const item of payload) collectUrls(item, path, found, videoOnly);
   } else if (payload && typeof payload === 'object') {
+    if (videoOnly && /^(image|audio|text|subtitle|thumbnail)(?:$|[/_-])/i.test(String(payload.type ?? payload.mime_type ?? ''))) return found;
     for (const [key, value] of Object.entries(payload)) {
-      collectUrls(value, [...path, key], found);
+      collectUrls(value, [...path, key], found, videoOnly);
     }
   }
   return found;
@@ -43,16 +44,33 @@ function looksLikeImageUrl(url) {
 }
 
 export function extractTaskId(payload) {
-  // 只搜前 4 层：够拿到 {id} 与 {data:{output:{id}}} 这类形状，又不会把响应里
-  // 更深处的、不相干的 id / request_id 误当成任务 ID。
-  const value = findKey(payload, ['id', 'task_id', 'taskId', 'request_id'], 4);
-  return typeof value === 'string' && value ? value : undefined;
+  // Prefer explicit task fields even inside a provider envelope. Request IDs identify traces.
+  const envelopes = [payload];
+  for (let depth = 0, level = [payload]; depth < 4; depth++) {
+    level = level.flatMap(item => ['data', 'output', 'result', 'task']
+      .flatMap(key => item?.[key] ?? []).filter(value => value && typeof value === 'object'));
+    envelopes.push(...level);
+  }
+  for (const keys of [['task_id', 'taskId'], ['id']]) {
+    for (const item of envelopes) {
+      for (const key of keys) {
+        const value = item?.[key];
+        if (typeof value === 'string' && value.trim()) return value.trim();
+      }
+    }
+  }
+  return undefined;
 }
 
+const outputContainers = new Set(['data', 'output', 'outputs', 'result', 'results', 'content',
+  'video', 'videos', 'artifacts', 'artifact', 'file', 'files', 'task', 'response']);
+
 export function extractVideoUrl(payload) {
-  const candidates = collectUrls(payload).filter(
-    ([path, url]) => !looksLikeImageUrl(url) && !path.some(isImageKey),
-  );
+  const candidates = collectUrls(payload, [], [], true).filter(([path, url]) => {
+    if (!path.length || looksLikeImageUrl(url) || path.some(isImageKey)) return false;
+    // Never promote input references or unrelated metadata to a completed video.
+    return path.slice(0, -1).every(key => outputContainers.has(String(key).toLowerCase()));
+  });
   if (!candidates.length) return undefined;
   for (const wanted of VIDEO_URL_KEYS) {
     for (const [path, url] of candidates) {
@@ -60,9 +78,10 @@ export function extractVideoUrl(payload) {
     }
   }
   for (const [path, url] of candidates) {
-    if (path.length && GENERIC_URL_KEYS.has(String(path.at(-1)).toLowerCase())) return url;
+    const key = String(path.at(-1)).toLowerCase();
+    if (GENERIC_URL_KEYS.has(key) || (key === 'content_url' && path.length > 1)) return url;
   }
-  return candidates[0][1];
+  return undefined;
 }
 
 export function extractImageUrl(payload) {

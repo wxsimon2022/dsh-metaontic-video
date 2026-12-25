@@ -22,6 +22,8 @@ type ImageVersionRecord = {
   operation: string;
   ratio: string;
   quality: string;
+  seed?: number;
+  subjectKind?: string;
   model: string;
   createdAt: string;
 };
@@ -44,6 +46,8 @@ function isImageVersion(value: unknown): value is ImageVersionRecord {
   return typeof row.taskId === 'string' && typeof row.imageUrl === 'string' && typeof row.prompt === 'string'
     && typeof row.operation === 'string' && typeof row.ratio === 'string' && typeof row.quality === 'string'
     && typeof row.model === 'string' && typeof row.createdAt === 'string'
+    && (row.seed === undefined || Number.isSafeInteger(row.seed))
+    && (row.subjectKind === undefined || typeof row.subjectKind === 'string')
     && (row.parentTaskId === undefined || typeof row.parentTaskId === 'string')
     && (row.localPath === undefined || typeof row.localPath === 'string');
 }
@@ -81,7 +85,10 @@ async function writeImageHistory(key: string, images: ImageVersionRecord[]): Pro
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const temporary = `${file}.${randomUUID()}.tmp`;
   try {
-    await writeFile(temporary, JSON.stringify({ version: 1, images }), { flag: 'wx', mode: 0o600 });
+    // Incomplete tasks must not displace successful versions.
+    const pending = images.filter(item => !item.imageUrl).slice(-MAX_SESSION_IMAGE_VERSIONS);
+    const completed = images.filter(item => item.imageUrl).slice(-MAX_SESSION_IMAGE_VERSIONS);
+    await writeFile(temporary, JSON.stringify({ version: 1, images: [...completed, ...pending] }), { flag: 'wx', mode: 0o600 });
     await rename(temporary, file);
   } finally { await rm(temporary, { force: true }).catch(() => {}); }
 }
@@ -89,29 +96,32 @@ async function findImageVersion(exec: DshToolExec, taskId: string): Promise<Imag
   const key = sessionHistoryKey(exec);
   if (!key) throw Object.assign(new Error('当前对话没有可用的会话标识，无法选择历史图片版本。'), { code: 'TOOL_INPUT_INVALID' });
   const history = await readImageHistory(key);
-  return history.images.find(item => item.taskId === taskId);
+  return history.images.find(item => item.taskId === taskId && Boolean(item.imageUrl));
 }
 async function saveImageVersion(exec: DshToolExec, image: ImageVersionRecord): Promise<boolean> {
   const key = sessionHistoryKey(exec);
   if (!key) return false;
   await withImageHistoryLock(key, async () => {
     const history = await readImageHistory(key);
+    // A repeated submission may refer to an already completed task.
+    if (!image.imageUrl && history.images.some(item => item.taskId === image.taskId)) return;
     const images = history.images.filter(item => item.taskId !== image.taskId);
     images.push(image);
-    await writeImageHistory(key, images.slice(-MAX_SESSION_IMAGE_VERSIONS));
+    await writeImageHistory(key, images);
   });
   return true;
 }
-async function updateImageVersionResult(exec: DshToolExec, result: { taskId: string; imageUrl: string; localPath?: string }): Promise<void> {
+async function updateImageVersionResult(exec: DshToolExec, result: { taskId: string; imageUrl: string; localPath?: string }): Promise<ImageVersionRecord | undefined> {
   const key = sessionHistoryKey(exec);
   if (!key) return;
-  await withImageHistoryLock(key, async () => {
+  return withImageHistoryLock(key, async () => {
     const history = await readImageHistory(key);
     const index = history.images.findIndex(item => item.taskId === result.taskId);
     if (index < 0) return;
     const current = history.images[index];
     history.images[index] = { ...current, imageUrl: result.imageUrl || current.imageUrl, ...(result.localPath ? { localPath: result.localPath } : {}) };
     await writeImageHistory(key, history.images);
+    return history.images[index];
   });
 }
 async function findParentImageVersion(exec: DshToolExec, image: string): Promise<ImageVersionRecord | undefined> {
@@ -208,11 +218,11 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
       return { ...result, localSaveError: error instanceof Error ? error.message : '图片本地副本保存失败。' };
     }
   }
-  async function saveHistory(exec, result, operation, prompt, ratio, quality, model, parentTaskId?) {
+  async function saveHistory(exec, result, operation, prompt, ratio, quality, model, parentTaskId?, seed?: number, subjectKind?: string) {
     try {
       const saved = await saveImageVersion(exec, {
         taskId: result.taskId, ...(parentTaskId ? { parentTaskId } : {}), imageUrl: result.imageUrl,
-        ...(result.localPath ? { localPath: result.localPath } : {}), prompt, operation, ratio, quality, model,
+        ...(result.localPath ? { localPath: result.localPath } : {}), prompt, operation, ratio, quality, model, seed, subjectKind,
         createdAt: new Date().toISOString(),
       });
       if (!saved) return '本次图片已生成，但宿主未提供会话标识，连续创作索引未保存；后续请重新选择或提供这张图片。';
@@ -243,7 +253,7 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
       required: [],
     },
     output: {
-      schema: { type: 'object', properties: { taskId: { type: 'string' }, parentTaskId: { type: 'string' }, imageUrl: { type: 'string' }, localPath: { type: 'string' }, localSaveError: { type: 'string' }, contextWarning: { type: 'string' }, model: { type: 'string' }, ratio: { type: 'string' }, quality: { type: 'string' }, seed: { type: 'integer' }, reviewRequired: { type: 'boolean' }, versions: { type: 'array', items: { type: 'object', properties: { taskId: { type: 'string' }, parentTaskId: { type: 'string' }, promptExcerpt: { type: 'string' }, ratio: { type: 'string' }, model: { type: 'string' }, createdAt: { type: 'string' } } } } } },
+      schema: { type: 'object', properties: { operation: { type: 'string' }, subjectKind: { type: 'string' }, taskId: { type: 'string' }, parentTaskId: { type: 'string' }, imageUrl: { type: 'string' }, localPath: { type: 'string' }, localSaveError: { type: 'string' }, contextWarning: { type: 'string' }, model: { type: 'string' }, ratio: { type: 'string' }, quality: { type: 'string' }, seed: { type: 'integer' }, reviewRequired: { type: 'boolean' }, versions: { type: 'array', items: { type: 'object', properties: { taskId: { type: 'string' }, parentTaskId: { type: 'string' }, promptExcerpt: { type: 'string' }, ratio: { type: 'string' }, model: { type: 'string' }, createdAt: { type: 'string' } } } } } },
       render(args, value) {
         if (args?.operation === 'list_history') {
           const versions = Array.isArray(value?.versions) ? value.versions : [];
@@ -251,8 +261,12 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
             ? `当前会话最近 ${versions.length} 个成功图片版本（只读）：\n${versions.map((item, index) => `${index + 1}. taskId=${item.taskId}${item.parentTaskId ? `，来源=${item.parentTaskId}` : ''}，比例=${item.ratio}，时间=${item.createdAt}\n   描述：${item.promptExcerpt}`).join('\n')}`
             : '当前会话没有已登记的成功图片版本。' }];
         }
-        if (args?.operation === 'create_image' || args?.operation === 'edit_image') {
-          const productReview = args?.subjectKind === 'product' ? '若作为视频商品参考图，先在正文展示并请用户确认商品外观；确认后才加入referenceImages审核。' : '';
+        if (args?.taskId && !value.quality) {
+          const link = value.localPath ? artifactLink('下载图片', value.localPath, '') : '';
+          return [{ type:'text', text:['图片已取回。', link, value.contextWarning, value.localSaveError].filter(Boolean).join('\n') }];
+        }
+        if (['create_image', 'edit_image'].includes(value.operation ?? args?.operation)) {
+          const productReview = (value.subjectKind ?? args?.subjectKind) === 'product' ? '若作为视频商品参考图，先在正文展示并请用户确认商品外观；确认后才加入referenceImages审核。' : '';
           const review = value.quality === 'preview'
             ? '这是低分辨率预览。先展示并听取用户意见；用户确认效果后，再询问是否另行付费生成高清版。未明确同意前不得调用高清生成。'
             : '这是用户看过并确认预览后另行生成的高清版。';
@@ -272,7 +286,7 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
         const key = sessionHistoryKey(exec);
         if (!key) throw Object.assign(new Error('当前对话没有可用的会话标识，无法读取图片版本。'), { code: 'TOOL_INPUT_INVALID' });
         const history = await readImageHistory(key);
-        return { versions: history.images.slice(-20).reverse().map(item => ({
+        return { versions: history.images.filter(item => item.imageUrl).slice(-20).reverse().map(item => ({
           taskId: item.taskId, ...(item.parentTaskId ? { parentTaskId: item.parentTaskId } : {}),
           promptExcerpt: item.prompt.slice(0, 180), ratio: item.ratio, model: item.model, createdAt: item.createdAt,
         })) };
@@ -291,11 +305,17 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
           throw Object.assign(new Error('taskId 仅用于查询已提交任务，不能同时携带新建、编辑或其他操作参数。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'taskId' });
         }
         const result = await generateSeedreamImage(config, undefined, exec?.signal, String(args.taskId).trim(), taskProgress);
-        const standaloneTask = ['create_image', 'edit_image'].includes(args?.operation);
         const output = await withLocalCopy(result, exec);
-        try { await updateImageVersionResult(exec, output); }
+        let saved: ImageVersionRecord | undefined;
+        try { saved = await updateImageVersionResult(exec, output); }
         catch { output.contextWarning = '图片任务已查询，但本地图片版本索引无法更新；当前结果仍可使用。'; }
-        return { ...output, model, reviewRequired: !standaloneTask };
+        if (!saved) {
+          output.contextWarning ||= '缺少原任务的创作参数，无法确认原图规格。';
+          return { ...output, reviewRequired: true };
+        }
+        const { operation, ratio, quality, seed, parentTaskId, subjectKind } = saved;
+        return { ...output, operation, model: saved.model, ratio, quality, seed, parentTaskId, subjectKind,
+          reviewRequired: !['create_image', 'edit_image'].includes(operation) || subjectKind === 'product' };
       }
       const imageInputError = (diagnosticField:string, message:string) => Object.assign(new Error(message), {code:'TOOL_INPUT_INVALID', diagnosticField});
       const operation = args?.operation;
@@ -356,9 +376,16 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
         ...(seed !== undefined ? { seed } : {}),
         model, ...(input ? { image: [input.url] } : {}), size: imageSize(ratio, quality), n: 1, response_format: 'url', watermark: false,
         prompt,
-      }, exec?.signal, undefined, taskProgress);
+      }, exec?.signal, undefined, {
+        ...taskProgress,
+        async onCreated(taskId) {
+          // Empty URL marks a checkpoint, never a usable image or an edit source.
+          await saveHistory(exec, { taskId, imageUrl: '' }, operation, prompt, ratio, quality, model, parentTaskId || undefined, seed, args?.subjectKind);
+          await taskProgress.onCreated?.(taskId);
+        },
+      });
       const output = await withLocalCopy(result, exec);
-      const contextWarning = await saveHistory(exec, output, operation, prompt, ratio, quality, model, parentTaskId || undefined);
+      const contextWarning = await saveHistory(exec, output, operation, prompt, ratio, quality, model, parentTaskId || undefined, seed, args?.subjectKind);
       return { ...output, model, ratio, quality, ...(seed !== undefined ? { seed } : {}), ...(parentTaskId ? { parentTaskId } : {}), ...(contextWarning ? { contextWarning } : {}), reviewRequired: !standalone || args?.subjectKind === 'product' };
     },
   };
