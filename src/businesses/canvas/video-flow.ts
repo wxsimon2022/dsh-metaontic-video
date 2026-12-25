@@ -1,3 +1,4 @@
+import { castPrompt } from './cast.js';
 import { copyCharacter } from './characters.js';
 import { canvasId } from './canvas-id.js';
 import type { CanvasNodeData, VideoInput, VideoRun, VideoSettings } from './types.js';
@@ -11,7 +12,7 @@ export const videoDefaults = (model:string):VideoSettings => ({
 });
 
 export function videoInputs(project:CanvasProject, id:string) {
-  return project.edges.filter(e=>e.target===id && e.targetHandle!=='prompt' && e.targetHandle!=='previous').map(edge=>{
+  return project.edges.filter(e=>e.target===id && e.targetHandle!=='prompt' && e.targetHandle!=='previous' && e.targetHandle!=='cast').map(edge=>{
     const data=project.nodes.find(node=>node.id===edge.source)?.data;
     return { edge, image:data && (data.asset || displayedVersion(data)?.image) };
   });
@@ -27,7 +28,11 @@ export function videoConfig(project:CanvasProject, id:string):VideoInput {
     if (role!=='first' && role!=='last' && role!=='references') throw Error('图片端口无效。');
     return {role,image} as VideoInput['images'][number];
   });
-  const prompt=[promptFor(project,id),settings.prompt.trim()].filter(Boolean).join('\n\n');
+  const raw=[promptFor(project,id),settings.prompt.trim()].filter(Boolean).join('\n\n');
+  const {prompt,images:refs}=castPrompt(project,id,raw,images.map(i=>i.image),true);
+  if (refs.length && (node.type==='video-extend' || images.some(i=>i.role!=='references')))
+    throw Error('角色图需要多图参考模式。请移除首尾帧并改接多图参考，续拍请在原视频设置角色。');
+  for (const image of refs) images.push({role:'references',image});
   const previous=node.type==='video-extend' ? connectedClips(project,id)[0]?.clip : undefined;
   if (node.type==='video-extend' && !previous) throw Error('请先接入已生成的视频版本。');
   const input={...settings,prompt,images,...(previous ? {previousId:previous.id} : {})};
@@ -105,4 +110,11 @@ export function videoEdges(project:CanvasProject,source:string,target:string,mer
     clip=node?.data.clips?.find(v=>v.id===parent);
   }
   return edges;
+}
+
+// New edge IDs let undo/redo restore the exact original frame ports.
+export function framesAsReferences(project:CanvasProject,target:string):CanvasProject {
+  return {...project,edges:project.edges.map(edge=>
+    edge.target===target && (edge.targetHandle==='first' || edge.targetHandle==='last')
+      ? {...edge,id:canvasId(),targetHandle:'references'} : edge)};
 }

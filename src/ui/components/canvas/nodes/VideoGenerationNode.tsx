@@ -91,7 +91,7 @@ export function VideoGenerationNode({id,data,project,patch,shared,video,unlink,d
         <small>{labels[edge.targetHandle]}{edge.targetHandle==='references'?index+1:''} ×</small>
       </button>)}</div>}
     {shared && <div className="mov-shared">{shared}</div>}
-    <textarea aria-label="视频描述" maxLength={5000} placeholder="描述画面动作、镜头运动和声音…" value={c.prompt}
+    <textarea aria-label="视频描述" maxLength={5000} placeholder="例如，女孩转身微笑，镜头缓慢推近。写好后点「预估费用」…" value={c.prompt}
       onChange={e=>update({prompt:e.target.value})}/>
     <div className="mov-video-spec">
       <label>模型<select value={c.model} onChange={e=>update({model:e.target.value,duration:Math.min(c.duration,max(e.target.value))})}>

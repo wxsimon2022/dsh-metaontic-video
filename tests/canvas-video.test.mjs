@@ -379,3 +379,21 @@ test('planner uses the independent text connection and invalidates its approval 
   assert.equal((await call('plan-submit',{id,brief,confirmed:true},api)).status,409);
   assert.equal(planningCalls.length,before);
 });
+
+test('canvas resolves every cast image from trusted records, checks limits and preserves provider order',async t=>{
+  const api=createCanvasImageService({get:()=>({config:{policy:'ask'}})},{...settings,imageModel:IMAGE_MODEL});
+  t.after(()=>api.dispose());
+  const refs=await Promise.all([source(),source(),source()]);
+  const config={model:IMAGE_MODEL,prompt:'双人同框',quality:'preview',ratio:'9:16',reference:refs[0],
+    castImages:refs.slice(1).map(r=>({...r,url:'https://ignored.invalid/untrusted.png'}))};
+  const before=posts.length;
+  for (const castImages of [[{url:refs[0].url}],Array(6).fill(refs[0]),'invalid']) {
+    assert.equal((await call('prepare',{config:{...config,castImages}},api)).status,400);
+  }
+  const offer=await call('prepare',{config},api);
+  assert.equal(offer.status,200);
+  assert.equal(posts.length,before);
+  await call('submit',{id:offer.id,confirmed:true},api);
+  assert.equal((await finish(offer.id,api)).state,'complete');
+  assert.deepEqual(posts.at(-1).image,refs.map(ref=>ref.url));
+});

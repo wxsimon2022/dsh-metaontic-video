@@ -38,6 +38,8 @@ export function StoryboardNode({ name, shots, update, move, remove }: {
           {shot.image ? <img src={shot.image.url} alt=""/> : '待生成'}<span>{String(n+1).padStart(2,'0')}</span>
         </button>
         <div>
+          {shot.cast.length>0 && <small>出镜 · {shot.cast.join('、')}</small>}
+          {shot.castError && <small role="alert">{shot.castError}</small>}
           <textarea aria-label={'镜头 '+(n+1)+' 描述'} maxLength={5000} value={shot.note}
             onChange={e=>update(shot.id,{note:e.target.value})}/>
           <footer>

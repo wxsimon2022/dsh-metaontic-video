@@ -98,6 +98,7 @@ export function captureTemplate(project:CanvasProject,name:string,selected:boole
   const nodes=chosen.map(n=>cleanNode({type:n.type,x:n.position.x,y:n.position.y,data:n.data}));
   const edges:Wire[]=[];
   for (const e of project.edges) {
+    if (e.targetHandle==='cast') continue;
     const to=indices.get(e.target);
     if (to===undefined) continue;
     const from=indices.get(e.source);

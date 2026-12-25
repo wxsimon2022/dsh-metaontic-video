@@ -1,18 +1,23 @@
+import { castPrompt, resolveCast } from './cast.js';
 import { canvasId } from './canvas-id.js';
 import type { CanvasNode, CanvasProject } from './canvas-store.js';
 import type { Edge, XYPosition } from '@xyflow/react';
-import { displayedVersion } from './types.js';
+import { displayedVersion, type ImageRef } from './types.js';
 
 export function promptFor(project: CanvasProject, target: string) {
   const edge = project.edges.find(item => item.target === target && item.targetHandle === 'prompt');
   return edge && project.nodes.find(node => node.id === edge.source)?.data.text?.trim();
 }
 
-export function generationConfig(project: CanvasProject, id: string) {
-  const config = project.nodes.find(node => node.id === id)?.data.config;
+export function generationConfig(project: CanvasProject, id: string, upstream?:ImageRef) {
+  const original=project.nodes.find(node=>node.id===id)?.data.config;
+  const config=upstream && original?{...original,reference:upstream}:original;
   if (!config) return;
   const shared = promptFor(project,id);
-  return shared ? {...config,prompt:[shared,config.prompt.trim()].filter(Boolean).join('\n\n')} : config;
+  const sourcePrompt=shared?[shared,config.prompt.trim()].filter(Boolean).join('\n\n'):config.prompt;
+  const {prompt,images}=castPrompt(project,id,sourcePrompt,config.reference?[config.reference]:[]);
+  if (prompt!==sourcePrompt) return {...config,sourcePrompt,prompt,castImages:images};
+  return shared?{...config,prompt}:config;
 }
 
 export function shotsFor(project: CanvasProject, id: string) {
@@ -21,10 +26,13 @@ export function shotsFor(project: CanvasProject, id: string) {
     const source = nodes.get(edge.source);
     const version = source && displayedVersion(source.data);
     const image = source?.data.asset || version?.image;
+    const base=[promptFor(project,edge.source),source?.data.config?.prompt].filter(Boolean).join(' ');
+    const cast=resolveCast(project,edge.source,base);
     const seconds = Number(edge.data?.seconds ?? 5);
     return {
       id:edge.id, image, seconds:Number.isInteger(seconds) && seconds >= 1 && seconds <= 15 ? seconds : 5,
-      note:String(edge.data?.note ?? version?.config.prompt ?? (source?.data.config ? generationConfig(project,source.id)?.prompt : undefined) ?? image?.name ?? ''),
+      cast:cast.actors.map(a=>a.data.character.profile.name),castError:cast.error,
+      note:String(edge.data?.note ?? version?.config.sourcePrompt ?? version?.config.prompt ?? (source?.data.config ? base : undefined) ?? image?.name ?? ''),
     };
   });
 }
@@ -36,6 +44,7 @@ export function scriptFor(name: string, shots: Shot[]) {
     ...shots.map((shot,index) => [
       '镜头 '+(index+1)+' · '+shot.seconds+' 秒',
       shot.image ? '参考图：'+shot.image.name : '参考图待生成',
+      ...(shot.cast?.length?['出镜角色：'+shot.cast.join('、')]:[]),
       shot.note.trim() || '待补充镜头描述',
     ].join('\n'))].join('\n\n');
 }
