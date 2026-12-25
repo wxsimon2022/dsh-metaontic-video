@@ -1,3 +1,4 @@
+import { canvasId } from '../../../businesses/canvas/canvas-id.js';
 import { ExecutionDialog } from './ExecutionDialog.js';
 import { recordAttempt } from '../../../businesses/canvas/execution.js';
 import { BatchDialog } from './BatchDialog.js';
@@ -287,12 +288,12 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
   };
 
   function create(type: CanvasNode['type'], position: XYPosition, data: CanvasNodeData, source?:string, duplicate?:string) {
-    const id = crypto.randomUUID();
+    const id = canvasId();
     const before = current.current;
     const text = source && before.nodes.find(item=>item.id===source)?.type === 'prompt';
-    const incoming = duplicate ? before.edges.filter(edge=>edge.target===duplicate).map(edge=>({...edge,id:crypto.randomUUID(),target:id,selected:false}))
+    const incoming = duplicate ? before.edges.filter(edge=>edge.target===duplicate).map(edge=>({...edge,id:canvasId(),target:id,selected:false}))
       : source && (type==='video-merge' || type==='video-extend') ? videoEdges(before,source,id,type==='video-merge')
-      : source ? [{id:crypto.randomUUID(),source,target:id,sourceHandle:text ? 'text' : 'image',
+      : source ? [{id:canvasId(),source,target:id,sourceHandle:text ? 'text' : 'image',
           targetHandle:type === 'storyboard' ? 'shot' : text ? 'prompt' : type === 'video-generation' ? 'first' : 'reference'}] : [];
     if (change(old => ({ ...old, edges:[...old.edges,...incoming],
       nodes:[...old.nodes.map(node => node.selected ? {...node,selected:false} : node),
@@ -348,16 +349,16 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
     }
     if (project.nodes.find(n=>n.id===link.target)?.data.video) {
       edit(old=>({...old,edges:[...old.edges.filter(e=>link.targetHandle==='references' || e.target!==link.target || e.targetHandle!==link.targetHandle),
-        {...link,id:crypto.randomUUID()}]}));
+        {...link,id:canvasId()}]}));
       return;
     }
     if (link.targetHandle === 'prompt' || link.targetHandle === 'shot') {
       edit(old => ({...old, edges:[...old.edges.filter(edge => link.targetHandle !== 'prompt' || edge.target !== link.target || edge.targetHandle !== 'prompt'),
-        {...link,id:crypto.randomUUID()}]}));
+        {...link,id:canvasId()}]}));
       return;
     }
     const image = outputImage(project,link.source);
-    edit(old => replaceImageReference(old,link.target,image,{...link,id:crypto.randomUUID()}));
+    edit(old => replaceImageReference(old,link.target,image,{...link,id:canvasId()}));
   }
 
   function remove(ids: string[]) {

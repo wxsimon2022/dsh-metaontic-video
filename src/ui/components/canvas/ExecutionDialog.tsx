@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CanvasProject, imageRequest } from '../../../businesses/canvas/canvas-store.js';
 import { currentStep, nextAction, planExecution, stepStatus, type Execution } from '../../../businesses/canvas/execution.js';
 import type { Job, Offer } from '../../../businesses/canvas/workbench.js';
@@ -19,15 +19,21 @@ export function ExecutionDialog({project,save,request,send,merge,query,close}:{
   const [error,setError]=useState('');
   const exporting=useRef(false);
   const run=project.execution;
+  const [page,setPage]=useState<number>();
+  const nodes=useMemo(()=>new Map(project.nodes.map(n=>[n.id,n])),[project.nodes]);
+  const numbers=useMemo(()=>new Map(project.nodes.map((n,i)=>[n.id,i+1])),[project.nodes]);
   let plan=run;
   let problem='';
   let step:Execution['steps'][number] | undefined;
   try {
     plan=run || planExecution(project,selected);
-    step=currentStep(project,plan);
+    step=currentStep(project,plan,nodes);
   } catch (e) { problem=e.message; }
   const state=step && stepStatus(project,step);
-  const done=plan?.steps.filter(s=>stepStatus(project,s)==='complete').length || 0;
+  const done=plan?.steps.filter(s=>stepStatus(project,s,nodes.get(s.node))==='complete').length || 0;
+  const pageSize=40;
+  const pages=Math.ceil((plan?.steps.length || 0)/pageSize);
+  const visible=Math.min(page ?? Math.floor((step?plan.steps.indexOf(step):0)/pageSize),Math.max(0,pages-1));
   useEffect(()=>{dialog.current?.showModal();},[]);
 
   useEffect(()=>{
@@ -53,6 +59,7 @@ export function ExecutionDialog({project,save,request,send,merge,query,close}:{
   function start() {
     if (!plan || problem) return;
     if (!run && !save(plan)) {setError('无法保存执行计划，未提交任务。');return;}
+    setPage(undefined);
     setActive(true);
     if (state==='failed') advance(plan);
   }
@@ -63,13 +70,18 @@ export function ExecutionDialog({project,save,request,send,merge,query,close}:{
     {!run && <label><input type="checkbox" checked={selected} onChange={e=>setSelected(e.target.checked)}/>
       只重做所选节点，并补齐缺失的上游素材</label>}
     <p>默认复用已有图片和视频。按依赖顺序执行，每次付费生成前确认，本地合并自动进行。</p>
-    <ol>{plan?.steps.map(s=>{
-      const node=project.nodes.find(n=>n.id===s.node);
+    {pages>1 && <header>
+      <button disabled={!visible} onClick={()=>setPage(visible-1)}>上一页</button>
+      <button onClick={()=>setPage(undefined)}>跟随进度 · {visible+1}/{pages}</button>
+      <button disabled={visible+1===pages} onClick={()=>setPage(visible+1)}>下一页</button>
+    </header>}
+    <ol>{plan?.steps.slice(visible*pageSize,(visible+1)*pageSize).map(s=>{
+      const node=nodes.get(s.node);
       const data=node?.data;
-      const status=stepStatus(project,s);
+      const status=stepStatus(project,s,node);
       const message=data?.pending?.run?.message || data?.videoPending?.run?.message || data?.exportRun?.message;
       return <li key={s.node} aria-current={step===s?'step':undefined}>
-        <strong>{node?.type==='video-extend'?'续拍':kinds[s.kind]} · 节点 {project.nodes.indexOf(node)+1}</strong>
+        <strong>{node?.type==='video-extend'?'续拍':kinds[s.kind]} · 节点 {numbers.get(s.node) || '已移除'}</strong>
         <span>{s.reused && status==='complete'?'复用':states[status]}</span>
         <small>{(status!=='ready' && status!=='complete' && message) || data?.video?.prompt || data?.config?.prompt || data?.exportRun?.localPath}</small>
       </li>;

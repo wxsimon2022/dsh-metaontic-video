@@ -1,10 +1,11 @@
+import { canvasId } from './canvas-id.js';
 import type { Connection, XYPosition } from '@xyflow/react';
 import type { CanvasNode, CanvasProject } from './canvas-store.js';
 import { connectionError } from './image-connections.js';
 
 export function groupSelection(project:CanvasProject,name?:string):CanvasProject {
   const ids=new Set(project.nodes.filter(n=>n.selected && n.data.group).map(n=>n.data.group!.id));
-  const group=name?.trim() ? {id:crypto.randomUUID(),name:name.trim().slice(0,32)} : undefined;
+  const group=name?.trim() ? {id:canvasId(),name:name.trim().slice(0,32)} : undefined;
   return {...project,nodes:project.nodes.map(n=>n.selected || ids.has(n.data.group?.id)
     ? {...n,selected:true,data:{...n.data,group}} : n)};
 }

@@ -21,6 +21,8 @@ globalThis.fetch=async (url,options={})=>{
     posts.push(JSON.parse(options.body));
     return Response.json({data:{task_id:'task-'+posts.length}});
   }
+  if (new URL(url).pathname.endsWith('/models')) return Response.json({data:[{id:IMAGE_MODEL}]});
+  if (new URL(url).pathname.endsWith('/artifacts')) return Response.json({artifacts:[{type:'image',content_url:'https://mock.invalid/result.png'}]});
   if (new URL(url).pathname==='/video.mp4') return new Response('test-video');
   if (interrupt) return Response.json({error:'not found'},{status:400});
   return Response.json({status:'succeeded',content:{video_url:'https://mock.invalid/video.mp4'}});
@@ -40,7 +42,8 @@ await build({
     export { moveShot } from './src/businesses/canvas/workflow.ts';
     export * from './src/businesses/canvas/graph-history.ts';
     export * from './src/businesses/canvas/image-connections.ts';
-    export { DATA_DIR, VIDEO_MODEL } from './src/shared/constants/plugin.ts';
+    export { createCanvasImageService } from './src/businesses/canvas/image-generation.ts';
+    export { DATA_DIR, VIDEO_MODEL, IMAGE_MODEL } from './src/shared/constants/plugin.ts';
   `,resolveDir:process.cwd()},
   platform:'node',format:'esm',bundle:true,outfile,
   plugins:[{name:'mock-host',setup(b){
@@ -51,7 +54,7 @@ await build({
       : 'const z=new Proxy(()=>z,{get:()=>z});export default z;'}));
   }}],
 });
-const { createCanvasVideoService,videoConfig,videoDefaults,connectionError,restoreGraph,
+const { createCanvasImageService,IMAGE_MODEL,createCanvasVideoService,videoConfig,videoDefaults,connectionError,restoreGraph,
   applyVideoRun,duplicateSelection,videoEdges,connectedClips,moveShot,taskLocked,DATA_DIR,VIDEO_MODEL }=await import(pathToFileURL(outfile));
 const settings={metaonticApiKey:'test-only',model:VIDEO_MODEL,connectionMode:'metaontic',baseUrl:'https://mock.invalid'};
 const input={...videoDefaults(VIDEO_MODEL),prompt:'海浪缓缓拍打岸边，固定镜头。',images:[]};
@@ -244,5 +247,67 @@ test('extension measures input before approval and local export preserves order 
     '-vf','crop=2:2','-frames:v','1','-pix_fmt','rgb24','-f','rawvideo','-']);
   assert.ok(pixel('1')[0]>200 && pixel('6')[2]>200);
   assert.equal((await call('export',{id,clips:[second,first]})).status,409);
+  assert.equal(posts.length,before+1);
+});
+
+test('image confirmations bind the approved connection and respect policy changes',async t=>{
+  const policy={policy:'ask'};
+  const live={...settings,imageModel:IMAGE_MODEL};
+  const api=createCanvasImageService({get:()=>({config:policy})},live);
+  t.after(()=>api.dispose());
+  const config={model:IMAGE_MODEL,prompt:'山野',quality:'preview',ratio:'1:1'};
+  const before=posts.length;
+  const first=await call('prepare',{config},api);
+  assert.equal(first.status,200,JSON.stringify(first));
+  live.metaonticApiKey='rotated';
+  const changed=await call('submit',{id:first.id,confirmed:true},api);
+  assert.equal(changed.status,409);
+  assert.equal(changed.rejected,true);
+  const next=await call('prepare',{config},api);
+  policy.policy='never';
+  assert.equal((await call('submit',{id:next.id,confirmed:true},api)).status,403);
+  assert.equal((await call('prepare',{config},api)).status,403);
+  policy.policy='ask';
+  assert.equal((await call('submit',{id:next.id,confirmed:true},api)).status,409);
+  assert.equal(posts.length,before);
+});
+
+test('concurrent image confirmations and late replays retain the original recovery handle',async t=>{
+  const policy={policy:'ask'};
+  const api=createCanvasImageService({get:()=>({config:policy})},{...settings,imageModel:IMAGE_MODEL});
+  t.after(()=>api.dispose());
+  const config={model:IMAGE_MODEL,prompt:'月光下的沙漠',quality:'preview',ratio:'1:1'};
+  const before=posts.length;
+  const {id}=await call('prepare',{config},api);
+  const confirm=()=>call('submit',{id,confirmed:true},api);
+  const responses=await Promise.all([confirm(),confirm(),confirm()]);
+  assert.deepEqual(responses.map(r=>r.status).sort(),[200,409,409]);
+  assert.ok(responses.every(r=>!r.rejected));
+  assert.equal((await finish(id,api)).state,'complete');
+  policy.policy='never';
+  const replay=await confirm();
+  assert.equal(replay.status,409);
+  assert.ok(!replay.rejected);
+  assert.equal((await call('resume',{id},api)).image.runId,id);
+  assert.equal(posts.length,before+1);
+});
+
+test('video policy changes reject unused offers but preserve accepted task recovery',async t=>{
+  const policy={policy:'ask'};
+  const api=createCanvasVideoService({get:()=>({config:policy})},settings);
+  t.after(()=>api.dispose());
+  const config={...input,prompt:'湖面远景'};
+  const {id}=await call('prepare',{config},api);
+  const unused=await call('prepare',{config},api);
+  const before=posts.length;
+  assert.equal((await call('submit',{id,confirmed:true},api)).status,200);
+  policy.policy='never';
+  const replay=await call('submit',{id,confirmed:true},api);
+  assert.equal(replay.status,409);
+  assert.ok(!replay.rejected);
+  const denied=await call('submit',{id:unused.id,confirmed:true},api);
+  assert.equal(denied.status,403);
+  assert.equal(denied.rejected,true);
+  assert.equal((await finish(id,api)).state,'complete');
   assert.equal(posts.length,before+1);
 });

@@ -1,7 +1,7 @@
 import { registerCanvasEndpoint } from './endpoint.js';
 import { canvasSpec } from '../image-spec.js';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rename, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { dshHome } from '../../shared/paths/index.js';
 import { DATA_DIR, SEEDREAM_MODELS } from '../../shared/constants/plugin.js';
@@ -21,10 +21,11 @@ export function registerCanvasImages(ctx, liveConfig) {
   return registerCanvasEndpoint(ctx, route, scope => createCanvasImageService(scope, liveConfig));
 }
 
-function createCanvasImageService(ctx, liveConfig) {
+export function createCanvasImageService(ctx, liveConfig) {
   const root = path.join(dshHome(), 'state', DATA_DIR, 'canvas-images');
   const file = (id: string) => path.join(root, id + '.json');
   const load = async (id: string): Promise<Record> => JSON.parse(await readFile(file(id), 'utf8'));
+  const accepting = new Set<string>();
   const active = new Set<string>();
   const offers = new Map<string, { config: ImageConfig; connection: ReturnType<typeof imageConfig>; image?: string; expires: number }>();
 
@@ -129,6 +130,8 @@ function createCanvasImageService(ctx, liveConfig) {
           catch (error) { return reply({ message:error.message }); }
         }
         if (input.action === 'prepare') {
+          if (ctx.get?.('approval')?.config?.policy==='never')
+            return reply({rejected:true,message:'当前权限策略无法确认图片费用。'},403);
           const config = input.config as ImageConfig;
           if (!SEEDREAM_MODELS.includes(config?.model) || typeof config.prompt !== 'string' || !config.prompt.trim() || config.prompt.length > 5000) {
             return reply({ message:'请选择已配置的图片模型，并填写 1–5000 字图片描述。' }, 400);
@@ -165,20 +168,41 @@ function createCanvasImageService(ctx, liveConfig) {
         if (input.action === 'cancel') { offers.delete(input.id); return reply({cancelled:true}); }
         if (input.action === 'submit' && input.confirmed === true) {
           const offer = offers.get(input.id);
-          if (!offer || offer.expires <= Date.now()) return reply({ rejected:true, message:'确认已失效，请重新确认费用。' }, 409);
+          // A replay may arrive while the first confirmation is still creating its checkpoint.
+          // Only an unused offer can be definitively rejected.
+          if (accepting.has(input.id)) return reply({message:'正在核对原图片任务。'},409);
+          if (!offer || offer.expires <= Date.now()) {
+            const exists=await stat(file(input.id)).catch(error=>{
+              if (error.code!=='ENOENT') throw error;
+              return null;
+            });
+            if (exists) return reply({message:'图片任务已提交，请查询原任务。'},409);
+            return reply({rejected:true,message:'确认已失效，请重新确认费用。'},409);
+          }
           offers.delete(input.id);
+          if (ctx.get?.('approval')?.config?.policy==='never')
+            return reply({rejected:true,message:'当前权限策略无法确认图片费用。'},403);
           const { config, connection: snapshot, image } = offer;
-          await mkdir(root, { recursive:true, mode:0o700 });
-          const body = { model:config.model, prompt:config.prompt, size:canvasSpec(config)!.size, n:1,
-            response_format:'url', watermark:false, ...(image ? { image:[image] } : {}) };
-          const requestPath = /\/v1$/i.test(resolveBaseUrl(snapshot)) ? '/tasks/doubao' : '/v1/tasks/doubao';
-          const run: Record = { id:input.id, state:'running', connection:submissionIdentity(snapshot),
-            submissionId:submissionRecordId(snapshot, requestPath, body) };
-          await writeFile(file(run.id), JSON.stringify(run), { mode:0o600, flag:'wx' });
-          void process(run, snapshot, body).catch(() => {});
-          return reply({ state:run.state });
+          try {
+            if (submissionIdentity(connection())!==submissionIdentity(snapshot)) throw Error();
+          } catch {
+            return reply({rejected:true,message:'图片连接设置已变化，请重新确认费用。'},409);
+          }
+          accepting.add(input.id);
+          try {
+            await mkdir(root, { recursive:true, mode:0o700 });
+            const body = { model:config.model, prompt:config.prompt, size:canvasSpec(config)!.size, n:1,
+              response_format:'url', watermark:false, ...(image ? { image:[image] } : {}) };
+            const requestPath = /\/v1$/i.test(resolveBaseUrl(snapshot)) ? '/tasks/doubao' : '/v1/tasks/doubao';
+            const run: Record = { id:input.id, state:'running', connection:submissionIdentity(snapshot),
+              submissionId:submissionRecordId(snapshot, requestPath, body) };
+            await writeFile(file(run.id), JSON.stringify(run), { mode:0o600, flag:'wx' });
+            void process(run, snapshot, body).catch(() => {});
+            return reply({ state:run.state });
+          } finally { accepting.delete(input.id); }
         }
         if (input.action === 'status' || input.action === 'resume') {
+          if (accepting.has(input.id)) return reply({id:input.id,state:'running'});
           let run = await load(input.id).catch(error => {
             if (error.code === 'ENOENT') return null;
             throw error;

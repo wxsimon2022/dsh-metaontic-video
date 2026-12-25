@@ -1,3 +1,4 @@
+import { canvasId } from './canvas-id.js';
 import type { CanvasNodeData, VideoInput, VideoRun, VideoSettings } from './types.js';
 import type { CanvasNode, CanvasProject } from './canvas-store.js';
 import { displayedVersion } from './types.js';
@@ -50,7 +51,7 @@ export function taskLocked(data:CanvasNodeData) {
 export function duplicateSelection(project:CanvasProject):CanvasProject {
   const selected=project.nodes.filter(n=>n.selected);
   if (!selected.length) return project;
-  const ids=new Map(selected.map(node=>[node.id,crypto.randomUUID()]));
+  const ids=new Map(selected.map(node=>[node.id,canvasId()]));
   const dx=Math.max(...selected.map(n=>n.position.x+(n.measured?.width || 360)))-Math.min(...selected.map(n=>n.position.x))+80;
   const copies=selected.map(node=>{
     const { text, config, asset, video }=node.data;
@@ -58,7 +59,7 @@ export function duplicateSelection(project:CanvasProject):CanvasProject {
       position:{x:node.position.x+dx,y:node.position.y}};
   });
   const edges=project.edges.filter(edge=>ids.has(edge.target)).map(edge=>({
-    ...edge,id:crypto.randomUUID(),selected:false,source:ids.get(edge.source) || edge.source,target:ids.get(edge.target)!,
+    ...edge,id:canvasId(),selected:false,source:ids.get(edge.source) || edge.source,target:ids.get(edge.target)!,
   }));
   return {...project,nodes:[...project.nodes.map(node=>({...node,selected:false})),...copies],
     edges:[...project.edges.map(edge=>({...edge,selected:false})),...edges]};
@@ -86,7 +87,7 @@ export function videoEdges(project:CanvasProject,source:string,target:string,mer
   let clip=selectedVideo(node);
   while (node?.data.video && !seen.has(node.id)) {
     seen.add(node.id);
-    edges.unshift({id:crypto.randomUUID(),source:node.id,target,sourceHandle:'video',
+    edges.unshift({id:canvasId(),source:node.id,target,sourceHandle:'video',
       targetHandle:merge?'clip':'previous',data:clip?{clipId:clip.id}:undefined});
     if (!merge) break;
     if (!clip) {

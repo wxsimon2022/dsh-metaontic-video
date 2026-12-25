@@ -109,3 +109,16 @@ test('image references use the approved attempt rather than a later preview sele
   assert.equal(nextAction(graph,graph.execution).config.reference.url,'original');
   assert.equal(child.data.config.reference.url,'stale');
 });
+
+test('a deep workflow can be planned without recursive calls or changing dependency order',()=>{
+  const nodes=[],edges=[];
+  for (let i=0;i<12000;i++) {
+    nodes.push({id:String(i),type:'image-generation',data:{config:{model:'mock',prompt:'镜头'}}});
+    if (i) edges.push({id:String(i),source:String(i-1),target:String(i),targetHandle:'reference'});
+  }
+  const project={nodes:nodes.reverse(),edges};
+  const plan=planExecution(project);
+  assert.equal(plan.steps.length,nodes.length);
+  assert.ok(plan.steps.every((s,i)=>s.node===String(i)));
+  assert.equal(currentStep(project,plan).node,'0');
+});

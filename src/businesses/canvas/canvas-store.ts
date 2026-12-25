@@ -1,3 +1,4 @@
+import { canvasId } from './canvas-id.js';
 import type { Execution } from "./execution.js";
 import type { Edge, Node, Viewport } from '@xyflow/react';
 import type { CanvasNodeData } from './types.js';
@@ -32,7 +33,7 @@ export function loadCanvas(projectId?: string, name = '未命名画布'): Canvas
     if (!Array.isArray(project.nodes) || !project.viewport) throw new Error('画布记录无法读取');
     return { ...project, edges:Array.isArray(project.edges) ? project.edges : [] };
   }
-  return { id:crypto.randomUUID(), name, nodes:[], edges:[], viewport:defaultViewport, createdAt:Date.now(), updatedAt:Date.now() };
+  return { id:canvasId(), name, nodes:[], edges:[], viewport:defaultViewport, createdAt:Date.now(), updatedAt:Date.now() };
 }
 
 export function saveCanvas(project: CanvasProject, projectId?: string) {

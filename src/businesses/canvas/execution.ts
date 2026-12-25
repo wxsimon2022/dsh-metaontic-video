@@ -1,7 +1,7 @@
 import type { CanvasNode, CanvasProject } from './canvas-store.js';
 import { displayedVersion, versionKey } from './types.js';
 import { connectedClips, selectedVideo, taskLocked, videoConfig } from './video-flow.js';
-import { generationConfig, promptFor } from './workflow.js';
+import { generationConfig } from './workflow.js';
 import type { Job } from './workbench.js';
 
 export interface Step {
@@ -17,10 +17,10 @@ function kind(n:CanvasNode):Step['kind'] | undefined {
   return n.data.config?'image':n.data.video?'video':n.type==='video-merge'?'export':undefined;
 }
 
-function topology(project:CanvasProject,steps:Step[]) {
+function topology(project:CanvasProject,steps:Step[],nodes:Map<string,CanvasNode>) {
   const ids=new Set(steps.map(s=>s.node));
   return JSON.stringify([
-    steps.map(s=>project.nodes.find(n=>n.id===s.node)?.type),
+    steps.map(s=>nodes.get(s.node)?.type),
     project.edges.filter(e=>ids.has(e.target)).map(e=>[e.id,e.source,e.target,e.targetHandle]),
   ]);
 }
@@ -33,50 +33,62 @@ export function planExecution(project:CanvasProject,selectedOnly=false):Executio
   const steps:Step[]=[];
   const visiting=new Set<string>();
   const done=new Set<string>();
-  function visit(node:CanvasNode) {
+  const inputs=new Map<string,CanvasProject['edges']>();
+  for (const edge of project.edges) {
+    if (!inputs.has(edge.target)) inputs.set(edge.target,[]);
+    inputs.get(edge.target)!.push(edge);
+  }
+  // Explicit postorder traversal preserves cut order even on very deep chains.
+  const stack:{node:CanvasNode;finish?:Step}[]=targets.map(node=>({node})).reverse();
+  while (stack.length) {
+    const {node,finish}=stack.pop()!;
     const {id,data}=node;
+    if (finish) {
+      steps.push(finish);
+      done.add(id);
+      visiting.delete(id);
+      continue;
+    }
     const type=kind(node);
-    if (!type || done.has(id)) return;
+    if (!type || done.has(id)) continue;
     if (visiting.has(id)) throw Error('工作流存在循环依赖，请检查连线。');
     visiting.add(id);
     const pending=data.pending || data.videoPending || data.exportRun;
     const image=displayedVersion(data);
     const cached=image?versionKey(image):selectedVideo(node)?.id;
     const step:Step={node:id,kind:type};
+    stack.push({node,finish:step});
     if (pending && taskLocked(data)) step.attempt=pending.id;
     else if (cached && !forced.has(id)) { step.attempt=cached;step.reused=true; }
     else {
-      const incoming=project.edges.filter(e=>e.target===id);
+      const incoming=inputs.get(id) || [];
       if (type==='export') {
         const count=incoming.filter(e=>e.targetHandle==='clip').length;
         if (count<2 || count>30) throw Error('合并节点需要连接 2–30 段视频。');
       }
       if (node.type==='video-extend' && !incoming.some(e=>e.targetHandle==='previous')) throw Error('续拍节点缺少原片连线。');
-      for (const edge of incoming) {
-        const source=nodes.get(edge.source);
+      for (let i=incoming.length-1;i>=0;i--) {
+        const source=nodes.get(incoming[i].source);
         if (!source) throw Error('找不到上游节点，请检查连线。');
-        visit(source);
+        stack.push({node:source});
       }
     }
-    steps.push(step);
-    done.add(id);
-    visiting.delete(id);
   }
-  targets.forEach(visit);
   // Catch incomplete downstream descriptions before the first upstream charge.
   for (const step of steps) {
     if (step.attempt || step.kind==='export') continue;
     const node=nodes.get(step.node)!;
     const settings=node.data.video || node.data.config;
-    const prompt=[promptFor(project,node.id),settings?.prompt?.trim()].filter(Boolean).join('\n\n');
+    const shared=inputs.get(node.id)?.find(e=>e.targetHandle==='prompt');
+    const prompt=[shared && nodes.get(shared.source)?.data.text?.trim(),settings?.prompt?.trim()].filter(Boolean).join('\n\n');
     if (!settings?.model || !prompt || prompt.length>5000)
       throw Error('请检查节点 '+(project.nodes.indexOf(node)+1)+' 的模型和描述（1–5000 字）。');
   }
-  return {steps,topology:topology(project,steps)};
+  return {steps,topology:topology(project,steps,nodes)};
 }
 
-export function stepStatus(project:CanvasProject,step:Step) {
-  const data=project.nodes.find(n=>n.id===step.node)?.data;
+export function stepStatus(project:CanvasProject,step:Step,node=project.nodes.find(n=>n.id===step.node)) {
+  const data=node?.data;
   if (!data) return 'missing';
   const id=step.attempt;
   if (!id) return taskLocked(data)?'missing':'ready';
@@ -88,9 +100,9 @@ export function stepStatus(project:CanvasProject,step:Step) {
   return 'missing';
 }
 
-export function currentStep(project:CanvasProject,run:Execution) {
-  if (topology(project,run.steps)!==run.topology) throw Error('节点或连线已变化，请结束当前计划后重新规划。');
-  return run.steps.find(step=>stepStatus(project,step)!=='complete');
+export function currentStep(project:CanvasProject,run:Execution,nodes=new Map(project.nodes.map(n=>[n.id,n]))) {
+  if (topology(project,run.steps,nodes)!==run.topology) throw Error('节点或连线已变化，请结束当前计划后重新规划。');
+  return run.steps.find(step=>stepStatus(project,step,nodes.get(step.node))!=='complete');
 }
 
 // Resolve against exact completed attempts without mutating manual version selections or pinned cuts.
