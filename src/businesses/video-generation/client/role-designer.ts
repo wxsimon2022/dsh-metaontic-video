@@ -1,5 +1,5 @@
 import { addCharacterImage, beginLibraryImage, characterConfig, characterModel, finishLibraryImage,
-  profileFields, saveCharacter, views } from '../../canvas/characters.js';
+  profileFields, saveCharacter, views, essentials, essentialView, canAnchor, characterSet } from '../../canvas/characters.js';
 import { versionKey, displayedVersion } from '../../canvas/types.js';
 import { imageRequest } from '../../canvas/canvas-store.js';
 import { canvasSpec } from '../../image-spec.js';
@@ -9,7 +9,8 @@ export function createRoleDesigner({React,h,t}:any) {
   return function Editor({data,close,commit,upload,refresh}:any) {
     const dialog = React.useRef(null);
     const pending = React.useRef(false);
-    const [draft,update] = React.useState(()=>({...data,pending:undefined}));
+    const [draft,update] = React.useState(()=>({...data,pending:undefined,
+      character:{...data.character,view:characterSet(data).next || essentialView(data.character.view)}}));
     const [models,setModels] = React.useState([]);
     const [message,notify] = React.useState('');
     const [error,report] = React.useState('');
@@ -20,6 +21,8 @@ export function createRoleDesigner({React,h,t}:any) {
     const profile = character.profile;
     const current = displayedVersion(draft);
     const locked = character.lockedId;
+    const {images,count} = characterSet(draft);
+    const unlock = locked && (!images.portrait || (current && locked===versionKey(current)));
     const model = characterModel(character,models);
     const set = patch=>update({...draft,character:{...character,...patch}});
     const button = (label,action,primary=false,disabled=false)=>h('button',{type:'button',
@@ -89,6 +92,12 @@ export function createRoleDesigner({React,h,t}:any) {
       h('footer',null,button('commerceCancel',cancel),button('stSubmit',submit,true)));
     const form = !offer && h('form',{onSubmit:e=>{e.preventDefault();if(!busy) void once(()=>commit(saveCharacter(draft)));}},
       h('h2',null,t('roleProfile')),
+      h('div',{className:'mov-role-steps'},
+        ...essentials.map((key,i)=>h('button',{type:'button',key,disabled:busy || (i>0 && !images.portrait),
+          'aria-pressed':character.view===key,onClick:()=>update({...draft,character:{...character,view:key},
+            displayVersion:images[key]?versionKey(images[key]):draft.displayVersion})},
+          h('strong',null,images[key]?'✓ ':String(i+1)+' ',t('stView_'+key)),h('small',null,views[key][1])))),
+      h('p',{role:'status'},t('stSet')+' '+count+'/3 · ',t(!images.portrait?'stFirst':count===3?'stReady':'stLockHint')),
       h('fieldset',{disabled:busy,className:'mov-design-grid'},
         h('div',{className:'mov-design-stage'},
           current ? h('a',{href:current.image.url,target:'_blank',rel:'noreferrer'},h('img',{src:current.image.url,alt:current.image.name})) :
@@ -99,15 +108,17 @@ export function createRoleDesigner({React,h,t}:any) {
               onClick:()=>update({...draft,displayVersion:id})},h('img',{src:version.image.url,alt:version.image.name,loading:'lazy'}),
               id===locked && h('small',null,t('stLocked')));
           })),
-          current && button(locked===versionKey(current)?'roleUnlock':'roleLock',()=>set({lockedId:locked===versionKey(current)?undefined:versionKey(current)})),
-          h('label',{className:'mov-wb-button'},t('stImport'),h('input',{type:'file',hidden:true,accept:'.jpg,.jpeg,.png,.gif,.webp',onChange:importFile})),
-          locked && h('small',null,t('stLockHint'))),
+          (unlock || canAnchor(current)) && button(unlock?'roleUnlock':'roleLock',()=>{
+            const next={...character,lockedId:unlock?undefined:versionKey(current)};
+            set({...next,view:characterSet({...draft,character:next}).next || 'portrait'});
+          }),
+          h('label',{className:'mov-wb-button'},t('stImport'),h('input',{type:'file',hidden:true,accept:'.jpg,.jpeg,.png,.gif,.webp',onChange:importFile}))),
         h('div',null,
           h('div',{className:'mov-role-fields'},Object.keys(profileFields).map(field=>h('label',{key:field},t('roleField_'+field),
             h('input',{className:'mov-ws-select',required:field==='name',maxLength:field==='name'?64:320,value:profile[field]||'',
               onChange:e=>set({profile:{...profile,[field]:e.target.value}})})))),
           h('div',{className:'mov-role-fields mov-design-options'},
-            select(t('stAngle'),character.view,Object.keys(views).map(k=>[k,t('stView_'+k)]),view=>set({view})),
+            h('strong',null,t('stView_'+character.view),' · ',views[character.view][1]),
             select(t('studioQuality'),character.quality,[['preview',t('st1K')],['high',t('st2K')]],quality=>set({quality}))),
           select(t('stModel'),model,models.map(m=>[m,m]),model=>set({model})),
           message && h('p',null,message),

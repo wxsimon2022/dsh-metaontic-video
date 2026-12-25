@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { characterCover, characterModel, profileFields, views, type Character } from '../../../../businesses/canvas/characters.js';
+import { characterCover, characterSet, essentials, essentialView, canAnchor, characterModel, profileFields, views, type Character } from '../../../../businesses/canvas/characters.js';
 import { displayedVersion, versionKey, type CanvasNodeData, type ImageRef } from '../../../../businesses/canvas/types.js';
 import { ImageDownload, ImagePreview } from '../MediaPreview.js';
 import { imageModelLabel } from './ImageGenerationNode.js';
@@ -12,6 +12,9 @@ export function CharacterNode({data,patch,models,preview,upload,choose,generate,
   const c=data.character!;
   const shown=displayedVersion(data);
   const cover=characterCover(data);
+  const {images,count}=characterSet(data);
+  const view=essentialView(c.view);
+  const blocked=view!=='portrait' && !images.portrait;
   const versions=data.results || [];
   const busy=waiting || Boolean(data.pending && data.pending.run?.state!=='failed');
   const file=useRef<HTMLInputElement>(null);
@@ -43,17 +46,18 @@ export function CharacterNode({data,patch,models,preview,upload,choose,generate,
               V{versions.length-i} · {v.config.model?v.config.prompt.split('\n')[0].replace('短剧角色设定图 · ',''):'导入形象'}{c.lockedId===versionKey(v)?' · 已锁定':''}
             </option>)}
           </select>
-          <button onClick={()=>update({lockedId:c.lockedId?undefined:versionKey(shown)})}>{c.lockedId?'解除锁定':'锁定当前形象'}</button>
+          <button disabled={!c.lockedId && !canAnchor(shown)} onClick={()=>update({lockedId:c.lockedId?undefined:versionKey(shown),view:c.lockedId?'portrait':'full'})}>{c.lockedId?'解除锁定':'锁定当前形象'}</button>
         </div>
         {cover && <small>生成参考 · {c.lockedId?'锁定版本':'当前预览'} V{versions.length-versions.indexOf(cover)}</small>}
       </>}
+      <small>必备角色图 {count}/3 · {images.portrait ? essentials.filter(k=>images[k]).map(k=>views[k][0]).join('、') : '请先锁定正面半身照，再生成全身照和三视图'}</small>
       <div className="mov-role-fields">{field('name')}{field('role')}</div>
       <details open={!shown}><summary>外貌、服装与声音</summary>
         <div className="mov-role-fields">{(Object.keys(profileFields) as (keyof Character['profile'])[]).slice(2).map(field)}</div>
       </details>
       <div className="mov-role-fields">
-        <label>设定图<select value={c.view} onChange={e=>update({view:e.target.value as Character['view']})}>
-          {Object.entries(views).map(([key,[label]])=><option value={key} key={key}>{label}</option>)}
+        <label>设定图<select value={view} onChange={e=>update({view:e.target.value as Character['view']})}>
+          {essentials.map(key=><option disabled={key!=='portrait' && !images.portrait} value={key} key={key}>{views[key][0]} · {views[key][1]}</option>)}
         </select></label>
         <label>清晰度<select value={c.quality} onChange={e=>update({quality:e.target.value as Character['quality']})}>
           <option value="preview">1K 预览</option><option value="high">2K 高清</option>
@@ -65,7 +69,7 @@ export function CharacterNode({data,patch,models,preview,upload,choose,generate,
           {models.map(m=><option key={m} value={m}>{imageModelLabel(m)}</option>)}
         </select>
         {!models.length && <button onClick={reload}>检查模型</button>}
-        <button className="mov-canvas-primary" disabled={!models.includes(model) || !c.profile.name.trim()} onClick={generate}>生成设定图</button>
+        <button className="mov-canvas-primary" disabled={blocked || !models.includes(model) || !c.profile.name.trim()} onClick={generate}>生成设定图</button>
       </div>
       <footer>
         <button disabled={!c.profile.name.trim()} onClick={()=>saveEntry(false)}>{c.saved?'更新角色库':'保存到角色库'}</button>

@@ -119,6 +119,10 @@ export const LAYOUT_CSS = `
 export const DESIGN_CSS = `
 .mov-role-editor.mov-design{width:min(1000px,96vw);padding:clamp(14px,3vw,32px);max-height:92vh;overscroll-behavior:contain;container:designer/inline-size}
 .mov-design h2{margin:0 0 20px}
+.mov-role-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.mov-role-steps button{display:grid;gap:4px;padding:10px 4px;cursor:pointer;border-radius:12px;border:1px solid var(--home-border);color:inherit;background:var(--home-surface);font:inherit;overflow-wrap:anywhere}
+.mov-role-steps button[aria-pressed=true]{border-color:var(--home-brand);background:var(--home-brand-soft);color:var(--home-brand-text)}
+.mov-role-steps button:disabled{opacity:.58;cursor:default}
 .mov-design-grid{display:grid;grid-template-columns:39% minmax(0,1fr);gap:26px;min-width:0;border:0;padding:0;margin:0}
 .mov-design-stage{display:flex;align-items:center;justify-content:center;align-content:start;gap:12px;flex-wrap:wrap;min-width:0}
 .mov-design-stage>a,.mov-design-placeholder{width:100%;display:grid;justify-items:center;align-content:center;min-height:310px;border-radius:16px;background:var(--home-brand-soft);color:var(--home-brand-text)}

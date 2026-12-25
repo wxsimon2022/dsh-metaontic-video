@@ -20,7 +20,7 @@
   :root:not([data-theme=light]):not([data-color-scheme=light]) .mov-canvas:not(:where(.light,[data-theme=light],[data-color-scheme=light]) *) { color-scheme:dark; }
 }
 .mov-canvas *, .mov-canvas *::before, .mov-canvas *::after { box-sizing:border-box; }
-.mov-canvas > header { grid-column:1/-1; display:flex; align-items:center; gap:12px; padding:0 12px; }
+.mov-canvas > header { grid-column:1/-1; display:flex; align-items:center; gap:12px; padding:0 12px 0 max(12px,var(--mov-host-inset,0px)); }
 .mov-canvas > header span { color:var(--canvas-muted); }
 .mov-canvas > header input { width:min(160px,30vw); }
 .mov-canvas > aside { display:grid; align-content:start; justify-items:center; gap:12px; padding-top:16px; }

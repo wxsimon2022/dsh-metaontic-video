@@ -2,7 +2,11 @@ import summit from './summit.jpg';
 
 export const STUDIO_CSS = `
 .mov-panel[data-rail=collapsed] .mov-panel-grid{grid-template-columns:minmax(0,1fr)}
-.mov-panel[data-layout=workspace] .mov-panel-toolbar{height:58px;padding-inline:2.4cqw}
+.mov-panel[data-layout=workspace] .mov-panel-toolbar{height:58px;padding-inline:max(2.4cqw,var(--mov-host-inset,0px)) 2.4cqw}
+.mov-panel[data-layout=project] .mov-panel-toolbar{padding-left:max(16px,var(--mov-host-inset,0px))}
+.mov-panel-toolbar .mov-panel-actions{flex:none}
+.mov-panel-toolbar .mov-panel-brand h1{overflow:hidden;text-overflow:ellipsis}
+@container mov-panel-width (max-width:380px){.mov-panel[data-layout=workspace] .mov-panel-brand h1{display:none}}
 .mov-panel[data-layout=workspace] .mov-panel-path h1{font-size:20px;letter-spacing:-.04em}
 .mov-studio-brand{padding-left:12px;border-left:1px solid var(--home-border);white-space:nowrap;font-size:14px}
 .mov-studio-nav{display:flex;align-self:stretch;gap:clamp(10px,2.6cqw,48px);overflow:auto;scrollbar-width:none}
@@ -12,7 +16,8 @@ export const STUDIO_CSS = `
 .mov-studio-nav button:focus-visible{outline-offset:-3px}
 @container mov-panel-width (max-width:980px){
   .mov-studio-brand{display:none}
-  .mov-panel[data-layout=workspace] .mov-panel-toolbar{flex-wrap:wrap;gap:0 8px;height:auto;padding-top:6px}
+  .mov-panel[data-layout=workspace] .mov-panel-toolbar{flex-wrap:wrap;gap:0 8px;height:auto;padding-top:6px;padding-inline:2.4cqw}
+  .mov-panel[data-layout=workspace] .mov-panel-path{margin-left:max(0px,calc(var(--mov-host-inset,0px) - 2.4cqw))}
   .mov-studio-nav{order:3;width:100%;min-height:40px;gap:4cqw}
   .mov-studio-nav button{font-size:13px}
   .mov-panel[data-layout=workspace] .mov-panel-path h1{font-size:16px}

@@ -7,7 +7,7 @@ const hooks=registerHooks({resolve(s,c,next){
 }});
 after(()=>hooks.deregister());
 const base='../src/businesses/canvas/';
-const {newCharacter,characterConfig,characterCover,addCharacterImage,saveCharacter,listCharacters,removeCharacter,views}=await import(base+'characters.ts');
+const {newCharacter,characterConfig,characterSet,essentials,characterCover,addCharacterImage,saveCharacter,listCharacters,removeCharacter,views}=await import(base+'characters.ts');
 const {duplicateSelection}=await import(base+'video-flow.ts');
 const {planExecution}=await import(base+'execution.ts');
 const {batchJobs}=await import(base+'workbench.ts');
@@ -27,10 +27,15 @@ function role() {
 const first={url:'https://mock.invalid/a',runId:'a',name:'a'};
 const second={url:'https://mock.invalid/b',assetId:'b',name:'b'};
 
-test('seven character views prefer Seedream 5.5 and include visual traits only',()=>{
+test('essential views prefer Seedream 5.5 and include visual traits only',()=>{
   const data=role();
-  assert.equal(Object.keys(views).length,7);
-  for (const [view,[label,ratio]] of Object.entries(views)) {
+  assert.deepEqual(essentials,['portrait','full','turnaround']);
+  for (const view of essentials) {
+    const [label,ratio]=views[view];
+    if (view==='full') {
+      Object.assign(data,addCharacterImage(data,first));
+      data.character.lockedId=data.displayVersion;
+    }
     data.character.view=view;
     const c=characterConfig(data,models);
     assert.ok(c.prompt.includes(label));
@@ -38,7 +43,7 @@ test('seven character views prefer Seedream 5.5 and include visual traits only',
     assert.doesNotMatch(c.prompt,/温柔低沉/);
     assert.equal(c.ratio,ratio);
     assert.equal(c.model,models[1]);
-    assert.equal(c.reference,undefined);
+    assert.equal(c.reference,view==='portrait'?undefined:first);
   }
   assert.throws(()=>characterConfig({character:newCharacter()},models),/名称/);
   assert.throws(()=>characterConfig(data,[]),/模型/);
@@ -203,4 +208,39 @@ test('workflow numbers cast references after the actual upstream frame',()=>{
   const config=nextAction(g,planExecution(g,true)).config;
   assert.deepEqual(imageInputs(config),[background,first,second]);
   assert.match(config.prompt,/林知夏（参考图2）/);
+});
+
+test('a complete set follows the locked portrait, never the last preview',()=>{
+  const data=role();
+  for (const view of ['full','turnaround']) {
+    data.character.view=view;
+    assert.throws(()=>characterConfig(data,models),/锁定/);
+  }
+  data.character.view='portrait';
+  data.results=[{id:'p',image:first,config:characterConfig(data,models)}];
+  assert.equal(characterSet(data).count,0);
+  data.character.lockedId='p';
+  for (const view of ['full','turnaround']) {
+    assert.equal(characterSet(data).next,view);
+    data.character.view=view;
+    const config=characterConfig(data,models);
+    assert.equal(config.reference,first);
+    data.results.unshift({id:view,image:{runId:view},config});
+  }
+  assert.equal(characterSet(data).count,3);
+  data.character.lockedId='full';
+  assert.equal(characterSet(data).count,0);
+  Object.assign(data,addCharacterImage(data,second));
+  data.character.lockedId=data.displayVersion;
+  assert.equal(characterSet(data).count,1);
+  data.character.lockedId='p';
+  assert.equal(characterSet(data).count,3);
+});
+
+test('collapsed host controls clear the brand without double padding in an expanded slot',async()=>{
+  const {headerInset}=await import('../src/ui/host-header.ts');
+  assert.equal(headerInset(0,0),88);
+  assert.equal(headerInset(48,0),40);
+  assert.equal(headerInset(230,0),0);
+  assert.equal(headerInset(0,58),0);
 });
