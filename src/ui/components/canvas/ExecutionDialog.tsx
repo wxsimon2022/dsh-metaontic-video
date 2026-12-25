@@ -7,13 +7,13 @@ import { BatchDialog } from './BatchDialog.js';
 const states={ready:'待执行',running:'运行中',complete:'已完成',failed:'失败',unknown:'待核对',missing:'记录不匹配'};
 const kinds={image:'图片',video:'视频',export:'本地合并'};
 
-export function ExecutionDialog({project,save,request,send,merge,query,close}:{
-  project:CanvasProject; save:(run?:Execution)=>boolean; request:typeof imageRequest;
+export function ExecutionDialog({selectedInitially=false,project,save,request,send,merge,query,close}:{
+  selectedInitially?:boolean; project:CanvasProject; save:(run?:Execution)=>boolean; request:typeof imageRequest;
   send:(offer:Offer)=>Promise<boolean>; merge:(node:string,clips:string[])=>Promise<boolean>;
   query:(node:string)=>Promise<void>; close:()=>void;
 }) {
   const dialog=useRef<HTMLDialogElement>(null);
-  const [selected,setSelected]=useState(false);
+  const [selected,setSelected]=useState(selectedInitially);
   const [active,setActive]=useState(false);
   const [jobs,setJobs]=useState<Job[]>();
   const [error,setError]=useState('');

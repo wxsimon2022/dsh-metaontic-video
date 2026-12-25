@@ -305,3 +305,29 @@
 .mov-execution li[aria-current=step] { border-color:var(--canvas-brand); background:var(--canvas-preview); }
 .mov-execution small { grid-column:1/-1; overflow-wrap:anywhere; color:var(--canvas-muted); }
 .mov-execution footer { margin-bottom:10px; }
+
+.mov-canvas .mov-canvas-empty .mov-browse { height:auto; width:100%; margin-bottom:10px; color:var(--canvas-brand); }
+.mov-canvas .mov-templates { --canvas-control-radius:8px; width:min(680px,96vw); padding:22px; max-height:90vh; overflow:auto; }
+.mov-templates header,.mov-template-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.mov-templates header { justify-content:space-between; margin-bottom:16px; }
+.mov-templates h2 { margin:0; font-size:20px; }
+.mov-templates fieldset { min-width:0; border:0; padding:0; margin:0 0 16px; }
+.mov-template-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.mov-canvas .mov-template-list button { display:grid; grid-template-columns:30px 1fr; gap:5px; padding:14px; text-align:left; white-space:normal; }
+.mov-templates small { color:var(--canvas-muted); }
+.mov-canvas .mov-templates button[aria-pressed=true] { border-color:var(--canvas-brand); box-shadow:inset 0 0 0 1px var(--canvas-brand); color:var(--canvas-brand); }
+.mov-templates textarea { display:block; width:100%; min-height:90px; resize:vertical; margin:8px 0 12px; }
+.mov-template-assets { display:flex; gap:6px; overflow-x:auto; margin-bottom:8px; }
+.mov-template-assets img { display:block; width:84px; height:66px; object-fit:contain; }
+.mov-template-row input { max-width:100%; }
+.mov-templates [role=alert] { color:var(--wb-danger,#c34141); }
+.mov-templates footer { position:sticky; bottom:0; padding:12px 0; background:var(--canvas-node); }
+.mov-template-list svg { grid-row:1/3; align-self:center; }
+.mov-templates button[aria-pressed=true] { --canvas-button-fill:color-mix(in srgb,var(--canvas-brand) 8%,var(--canvas-node)); }
+.mov-template-summary { font-weight:600; padding:10px 0; border-bottom:1px solid var(--canvas-border); }
+.mov-template-row small { overflow-wrap:anywhere; }
+@media(max-width:520px) {
+  .mov-canvas .mov-templates { padding:14px; }
+  .mov-canvas .mov-template-list button { grid-template-columns:1fr; padding:10px; }
+  .mov-template-list svg { display:none; }
+}
