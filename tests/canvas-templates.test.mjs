@@ -87,3 +87,75 @@ test('missing first frame or blank subject cannot create a broken plan',()=>{
   assert.throws(()=>insertTemplate(blank,{id:'image',subject:' ',ratio:'16:9'},'',''),/描述/);
   assert.deepEqual(blank.nodes,[]);
 });
+
+const {captureTemplate,parseTemplate,applyCustomTemplate,listTemplates,saveTemplate}=await import(base+'custom-templates.ts');
+
+test('custom templates round trip structure, prompts, notes and shot timing without live state',()=>{
+  const project=insert(blank,'story');
+  const shot=project.edges.find(e=>e.targetHandle==='shot');
+  shot.data={seconds:9,note:'镜头描述',clipId:'PRIVATE'};
+  for (const node of project.nodes) {
+    Object.assign(node.data,{pending:{id:'PRIVATE'},results:[{image:{url:'https://private.invalid'}}],
+      clips:[{url:'PRIVATE'}],exportRun:{localPath:'/PRIVATE'},selectedClip:'PRIVATE'});
+  }
+  const raw=JSON.stringify(captureTemplate(project,'我的分镜',true));
+  assert.doesNotMatch(raw,/PRIVATE|private.invalid|selectedClip|pending|localPath/);
+  const template=parseTemplate(raw);
+  const inserted=applyCustomTemplate(project,{template,images:[]});
+  const fresh=inserted.nodes.filter(n=>n.selected);
+  assert.ok(fresh.every(n=>!project.nodes.some(old=>old.id===n.id)));
+  assert.equal(fresh.length,project.nodes.length);
+  const board=fresh.find(n=>n.type==='storyboard');
+  const first=shotsFor(inserted,board.id)[0];
+  assert.equal(first.seconds,9);
+  assert.equal(first.note,'镜头描述');
+  assert.equal(planExecution(inserted,true).steps.length,7);
+  assert.equal(restoreGraph(inserted,inserted,project).nodes.length,project.nodes.length);
+});
+
+test('asset slots and inspector references must be rebound and never reuse saved links',()=>{
+  for (const id of ['image','animate']) {
+    const project=insert(blank,id,asset);
+    if (id==='image') project.nodes[1].data.config.reference=asset;
+    const template=captureTemplate(project,'带图',false);
+    assert.ok(!JSON.stringify(template).includes(asset.url));
+    assert.throws(()=>applyCustomTemplate(blank,{template,images:[]}),/素材/);
+    const image={url:'https://mock.invalid/new',name:'new',runId:'new'};
+    const next=applyCustomTemplate(blank,{template,images:[image]});
+    const action=nextAction(next,planExecution(next));
+    assert.equal(id==='image'?action.config.reference:action.config.images[0].image,image);
+  }
+});
+
+test('partial selections never silently copy unselected upstream prompts',()=>{
+  const project=insert(blank,'product');
+  project.nodes[0].selected=false;
+  assert.throws(()=>captureTemplate(project,'部分',true),/上游/);
+  assert.ok(captureTemplate(project,'全部',false));
+});
+
+test('untrusted templates reject invalid versions, incompatible ports, duplicate inputs, cycles and oversize files',()=>{
+  const base=captureTemplate(insert(blank,'image'),'demo',false);
+  const read=changes=>parseTemplate(JSON.stringify({...base,...changes}));
+  assert.throws(()=>read({version:99}),/版本/);
+  assert.throws(()=>read({edges:[{from:0,to:1,port:'constructor'}]}),/端口/);
+  assert.throws(()=>read({edges:[{from:0,to:50,port:'prompt'}]}),/无效/);
+  assert.throws(()=>read({edges:[...base.edges,...base.edges]}),/重复/);
+  assert.throws(()=>read({nodes:[base.nodes[1],base.nodes[1]],edges:[
+    {from:0,to:1,port:'reference'},{from:1,to:0,port:'reference'}]}),/循环/);
+  assert.throws(()=>parseTemplate(' '.repeat(1048577)),/1 MB/);
+  const forged=read({nodes:base.nodes.map(n=>({...n,data:{...n.data,asset:{url:'PRIVATE'},results:['PRIVATE']}}))});
+  assert.doesNotMatch(JSON.stringify(forged),/PRIVATE/);
+});
+
+test('same-name saves use distinct keys and damaged entries do not hide intact templates',()=>{
+  const map=new Map();
+  const storage={get length(){return map.size;},key:i=>[...map.keys()][i],getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)};
+  const template=captureTemplate(insert(blank,'product'),'同名',true);
+  const first=saveTemplate(template,storage);
+  const second=saveTemplate(template,storage);
+  assert.notEqual(first,second);
+  assert.equal(listTemplates(storage).length,2);
+  storage.setItem(first,'bad json');
+  assert.equal(listTemplates(storage)[0].key,second);
+});

@@ -1,3 +1,4 @@
+import { applyCustomTemplate, type CustomInput } from '../../../businesses/canvas/custom-templates.js';
 import { insertTemplate, type TemplateInput } from '../../../businesses/canvas/templates.js';
 import { TemplateCenter } from './TemplateCenter.js';
 import { canvasId } from '../../../businesses/canvas/canvas-id.js';
@@ -534,10 +535,11 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
     setTasks(false);
     void flow.fitView({nodes:[{id}],maxZoom:1,padding:.22,duration:220});
   }
-  function applyTemplate(input:TemplateInput,review:boolean) {
+  function applyTemplate(input:TemplateInput | CustomInput,review:boolean) {
     const before=current.current;
     if (review && before.execution) throw Error('请先结束已有工作流计划。');
-    const next=insertTemplate(before,input,models.includes(model)?model:models[0] || '',video.models[0] || '');
+    const next='template' in input ? applyCustomTemplate(before,input) :
+      insertTemplate(before,input,models.includes(model)?model:models[0] || '',video.models[0] || '');
     if (!change(()=>next)) throw Error('画布保存失败，请检查宿主存储空间。');
     remember(before,next);
     setTemplatesOpen(false);
