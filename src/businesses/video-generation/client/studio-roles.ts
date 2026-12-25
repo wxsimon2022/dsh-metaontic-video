@@ -2,7 +2,7 @@ import { finishLibraryImage, listCharacters, newCharacter, removeCharacter, type
 import type { CanvasNodeData } from '../../canvas/types.js';
 import { imageRequest } from '../../canvas/canvas-store.js';
 import { createRoleDesigner } from './role-designer.js';
-import { characterCover } from '../../canvas/characters.js';
+import { characterCover, characterSet } from '../../canvas/characters.js';
 
 export function createStudioRoles({ React, h, t }: any) {
   const Editor = createRoleDesigner({React,h,t});
@@ -50,7 +50,8 @@ export function createStudioRoles({ React, h, t }: any) {
           h('button', { className:'mov-role-card', disabled:waiting, onClick:() => edit(entry.data), title:t('roleProfile') },
             h('span', null, Array.from(name)[0], image && h('img', { src:image.url, alt:'', loading:'lazy',
               referrerPolicy:'no-referrer', onError:event => { event.currentTarget.hidden = true; } })),
-            h('strong', null, name), h('small', null, role || t('roleUnknown'))),
+            h('strong', null, name), h('small', null, role || t('roleUnknown')),
+            h('small',null,t('stSet'),' ',characterSet(entry.data).count,'/3')),
           job && h('p',{role:'status'},job.run?.message || t('stWorking')),
           waiting ? h('footer',null,h('button',{className:'mov-wb-button',onClick:()=>resume(entry)},t('stQuery'))) :
           deleting?.id === entry.id ? h('footer', null,

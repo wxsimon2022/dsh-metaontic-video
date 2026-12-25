@@ -1,3 +1,4 @@
+import { createHostHeaderRef } from '../../../ui/host-header.js';
 import { studioLayout, LAYOUT_CSS, DESIGN_CSS } from './studio-layout.js';
 import { imageRequest } from '../../canvas/canvas-store.js';
 import { finishLibraryImage } from '../../canvas/characters.js';
@@ -254,6 +255,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
     const [board,setBoard] = React.useState(null);
     const [assetRevision,setAssetRevision] = React.useState(0);
     const [selected, setSelected] = React.useState(null);
+    const headerRef = React.useMemo(createHostHeaderRef,[]);
     const [view, setView] = React.useState('home');
     const [commerceRoute, setCommerceRoute] = React.useState('home');
     const [commerceProducts, setCommerceProducts] = React.useState(() => readCommerceProducts(localStorageOrNull()).filter(item => !item.archivedAt));
@@ -733,7 +735,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
     return h('section', { className:'mov-panel mov-wb-theme', 'data-metaontic-sidebar-workbench':'', 'data-rail':rail, 'data-layout':active ? 'project' : 'workspace' }, [
       workspaces?.list ? h(WorkspaceChoice, {key:'workspace-'+workspaceRequest, React, h, t, list:workspaces.list, modal:true}) : null,
       h('style', { key:'style' }, WORKBENCH_THEME + WORKSPACE_DESIGN + css + commerceCss + PROJECT_LIBRARY_CSS + STUDIO_CSS + ROLE_CSS + STUDIO_TOOLS_CSS + LAYOUT_CSS + DESIGN_CSS),
-      h('header', { key:'header', className:'mov-panel-toolbar' }, [
+      h('header', { key:'header', ref:headerRef, className:'mov-panel-toolbar' }, [
         h('div', { key:'path', className:'mov-panel-path' }, [
           active ? h('button', { key:'back', type:'button', className:'mov-wb-button mov-panel-icon-button', title:t('studioBack'), 'aria-label':t('studioBack'), onClick:backToOrigin }, icon('back')) : null,
           h('span', { key:'brand', className:'mov-panel-brand' }, h(PanelIcon, { size:active ? 16 : 25 }), h('h1', null, active ? t('panelSidebarLabel') : 'MetaOntic'), active ? null : h('span', { className:'mov-studio-brand' }, t('studioVideo'))),
