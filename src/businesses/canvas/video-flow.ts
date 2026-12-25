@@ -1,3 +1,4 @@
+import { copyCharacter } from './characters.js';
 import { canvasId } from './canvas-id.js';
 import type { CanvasNodeData, VideoInput, VideoRun, VideoSettings } from './types.js';
 import type { CanvasNode, CanvasProject } from './canvas-store.js';
@@ -55,7 +56,7 @@ export function duplicateSelection(project:CanvasProject):CanvasProject {
   const dx=Math.max(...selected.map(n=>n.position.x+(n.measured?.width || 360)))-Math.min(...selected.map(n=>n.position.x))+80;
   const copies=selected.map(node=>{
     const { text, config, asset, video }=node.data;
-    return {...node,id:ids.get(node.id)!,data:{text,config,asset,video},dragging:false,
+    return {...node,id:ids.get(node.id)!,data:{text,config,asset,video,...copyCharacter(node.data)},dragging:false,
       position:{x:node.position.x+dx,y:node.position.y}};
   });
   const edges=project.edges.filter(edge=>ids.has(edge.target)).map(edge=>({

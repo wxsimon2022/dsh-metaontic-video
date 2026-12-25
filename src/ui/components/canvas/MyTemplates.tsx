@@ -72,6 +72,7 @@ export function MyTemplates({project,images,workspace,upload,apply,busy,lock}:{
   const ready=unbound===0;
   return <div className="mov-my-templates">
     <fieldset disabled={busy}>
+      {project.nodes.some(n=>n.data.character) && <p>模板不包含角色档案和形象，请在角色节点中单独保存到角色库。</p>}
       <form onSubmit={e=>{e.preventDefault();void handle(()=>save(captureTemplate(project,name,selected)));}}>
         <input aria-label="模板名称" placeholder="模板名称" maxLength={64} required value={name} onChange={e=>setName(e.target.value)}/>
         <select aria-label="保存范围" value={selected?'selection':'all'} onChange={e=>setSelected(e.target.value==='selection')}>

@@ -1,3 +1,6 @@
+import { CharacterLibrary } from './CharacterLibrary.js';
+import { CharacterNode } from './nodes/CharacterNode.js';
+import { addCharacterImage, characterConfig, copyCharacter, saveCharacter } from '../../../businesses/canvas/characters.js';
 import { AiPlanner } from './AiPlanner.js';
 import { compilePlan } from '../../../businesses/canvas/ai-graph.js';
 import { applyCustomTemplate, type CustomInput } from '../../../businesses/canvas/custom-templates.js';
@@ -33,6 +36,7 @@ import { ImageAssetNode } from './nodes/ImageAssetNode.js';
 import { ImageGenerationNode, imageModelLabel } from './nodes/ImageGenerationNode.js';
 
 interface CanvasActions {
+  saveRole:(id:string,asNew:boolean)=>boolean;
   derive:(id:string,merge:boolean)=>void;
   video: ReturnType<typeof useCanvasVideo>;
   project:CanvasProject;
@@ -84,12 +88,12 @@ function CanvasCard({ id, type, data }: NodeProps<CanvasNode>) {
     {text && <Handle type="source" id="text" position={Position.Right} title="提示词输出" />}
     {board && <Handle type="target" id="shot" position={Position.Left} title="接入镜头" />}
     {data.config && <Handle type="target" id="reference" position={Position.Left} isConnectable={accepts} title={accepts ? "参考图输入" : "先选择可用图片模型"} />}
-    {(output || data.config) && <Handle type="source" id="image" position={Position.Right} title="图片输出" />}
+    {!data.character && (output || data.config) && <Handle type="source" id="image" position={Position.Right} title="图片输出" />}
     <header title="双击聚焦此节点" onDoubleClick={event=>{
       if ((event.target as HTMLElement).closest('details')) return;
       event.stopPropagation();
       void flow.fitView({nodes:[{id}],maxZoom:1.1,padding:.15,duration:200});
-    }}><strong>{merging?'合并导出':extending?'视频续拍':data.video ? '视频生成' : text ? '共享提示词' : board ? '视频分镜' : data.asset?.name || '图片生成'}</strong>
+    }}><strong>{data.character?'角色设计 · '+(data.character.profile.name || '未命名'):merging?'合并导出':extending?'视频续拍':data.video ? '视频生成' : text ? '共享提示词' : board ? '视频分镜' : data.asset?.name || '图片生成'}</strong>
       <details className="nodrag nopan" onBlur={event=>{
         if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open=false;
       }} onKeyDown={event=>{
@@ -103,7 +107,10 @@ function CanvasCard({ id, type, data }: NodeProps<CanvasNode>) {
           <button disabled={actions.locked(id)} onClick={() => actions.remove(id)}>删除节点</button>
         </div>
       </details></header>
-    {merging ? <VideoMergeNode id={id} data={data} project={actions.project} video={actions.video}
+    {data.character ? <CharacterNode data={data} patch={patch} models={actions.models} preview={actions.preview}
+      upload={files=>actions.upload(files,undefined,id)} choose={()=>actions.choose(id)}
+      generate={()=>actions.prepare(id)} resume={()=>actions.resume(id)} save={asNew=>actions.saveRole(id,asNew)}
+      waiting={actions.waiting===id} reload={actions.reloadModels}/> : merging ? <VideoMergeNode id={id} data={data} project={actions.project} video={actions.video}
       move={actions.moveShot} remove={actions.unlink}/> : data.video ? <VideoGenerationNode derive={actions.derive} id={id} data={data} patch={patch} project={actions.project} shared={shared}
       video={actions.video} unlink={actions.unlink}/> : text ? <>
       <textarea className="nodrag nopan nowheel" aria-label="共享提示词" maxLength={4000} placeholder="写下所有镜头共用的主体、场景与风格…" value={data.text ?? ''}
@@ -120,7 +127,7 @@ function CanvasCard({ id, type, data }: NodeProps<CanvasNode>) {
         preview={actions.preview} useImage={useImage} />}
   </article>;
 }
-const nodeTypes = { 'video-extend':CanvasCard, 'video-merge':CanvasCard, 'video-generation':CanvasCard, prompt:CanvasCard, storyboard:CanvasCard, 'image-generation':CanvasCard, 'image-asset':CanvasCard };
+const nodeTypes = { character:CanvasCard, 'video-extend':CanvasCard, 'video-merge':CanvasCard, 'video-generation':CanvasCard, prompt:CanvasCard, storyboard:CanvasCard, 'image-generation':CanvasCard, 'image-asset':CanvasCard };
 
 export function CanvasWorkspace({ initial, back, workspace, projectId, request = imageRequest }: {
   initial: CanvasProject; back:()=>void; workspace:string; projectId?:string; request?:typeof imageRequest;
@@ -132,6 +139,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
   const input = useRef<HTMLInputElement>(null);
   const uploadPosition = useRef<XYPosition | undefined>(undefined);
   const [menu, setMenu] = useState<{ x:number; y:number; point:XYPosition; source?:string; node?:string }>();
+  const [library,setLibrary]=useState(false);
   const [planning,setPlanning]=useState(false);
   const [templatesOpen,setTemplatesOpen]=useState(false);
   const [reviewSelection,setReviewSelection]=useState(false);
@@ -423,7 +431,12 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
   }
 
   function setReference(id: string, image?: ImageRef) {
-    if (current.current.nodes.some(node => node.id === id && node.data.config)) {
+    const data=current.current.nodes.find(n=>n.id===id)?.data;
+    if (data?.character && image) {
+      if (!taskLocked(data)) patch(id,addCharacterImage(data,image));
+      return;
+    }
+    if (data?.config) {
       edit(old => replaceImageReference(old,id,image));
     }
   }
@@ -463,7 +476,10 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
   }
 
   async function prepare(id: string) {
-    const config = generationConfig(current.current,id);
+    const data=current.current.nodes.find(n=>n.id===id)?.data;
+    let config:ImageConfig;
+    try {config=data?.character?characterConfig(data,models):generationConfig(current.current,id);}
+    catch (e) {setError(e.message);return;}
     if (!config || locked(id) || confirming.current) return;
     confirming.current = true;
     setBusy(true); setError('');
@@ -519,7 +535,29 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
 
   function copy(id: string) {
     const node = current.current.nodes.find(item => item.id === id);
-    if (node) create(node.type, adjacent(node), {config:node.data.config,asset:node.data.asset,text:node.data.text,video:node.data.video},undefined,id);
+    if (node) create(node.type, adjacent(node), {config:node.data.config,asset:node.data.asset,text:node.data.text,video:node.data.video,...copyCharacter(node.data)},undefined,id);
+  }
+
+  function addRole(data:CanvasNodeData) {
+    const before=current.current;
+    create('character',openPosition(before,center()),data);
+    setLibrary(false);
+    if (before!==current.current) {
+      const id=current.current.nodes.at(-1)!.id;
+      requestAnimationFrame(()=>requestAnimationFrame(()=>locate(id)));
+    }
+  }
+  function saveRole(id:string,asNew:boolean) {
+    const data=current.current.nodes.find(n=>n.id===id)?.data;
+    if (!data?.character) return false;
+    try {
+      const entry=saveCharacter(data,asNew);
+      setError('');
+      return patch(id,{character:entry.data.character});
+    } catch (e) {
+      setError(e.name==='QuotaExceededError'?'本地空间不足，请清理不再使用的角色档案。':e.message);
+      return false;
+    }
   }
 
   function fitAfterEdit() {
@@ -569,7 +607,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
           if (source) newImage(adjacent(source),id);
         },
         models,modelMessage,reloadModels:() => setModelRevision(value => value+1),focus,patch,
-        preview:setPreview,prepare,resume,upload,choose,copy,locked,restore,waiting:confirmation?.node,
+        preview:setPreview,saveRole,prepare,resume,upload,choose,copy,locked,restore,waiting:confirmation?.node,
         linked,clearReference:(id:string)=>setReference(id),
         remove:(id:string)=>remove([id]),
         fromImage:(id:string) => {
@@ -583,7 +621,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
       ['first','last','references','previous','clip'].includes(edge.targetHandle)?'#9164dc':'#4785df',strokeWidth:edge.selected?3:1.8,
   }})),[project.edges]);
   return <div className="mov-canvas mov-wb-theme" onKeyDown={event => {
-    if (batch || runner || planning || templatesOpen || video.offer) return;
+    if (library || batch || runner || planning || templatesOpen || video.offer) return;
     if (event.nativeEvent.isComposing || (event.target as HTMLElement).closest('input,textarea,select,button,video,dialog,[contenteditable]')) return;
     if (!picker && !confirmation && !preview && !menu && !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat) {
       const kind=({i:'image',v:'video',t:'prompt'} as const)[event.key.toLowerCase()];
@@ -687,7 +725,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
           }}
           onMoveEnd={(_,viewport) => change(old => ({...old,viewport}))}>
           {mapOpen && project.nodes.length>1 && <MiniMap position="top-right" pannable zoomable nodeColor={node=>
-            node.type==='prompt'?'#139e88':node.type?.startsWith('video-')?'#9164dc':node.type==='storyboard'?'#cb8530':'#4785df'}
+            node.type==='character'?'#c05c82':node.type==='prompt'?'#139e88':node.type?.startsWith('video-')?'#9164dc':node.type==='storyboard'?'#cb8530':'#4785df'}
             style={{width:144,height:92}}/>}
           <SelectionTools project={project} models={models} connect={connect} preview={previewSelection}
             group={name=>edit(old=>groupSelection(old,name))}
@@ -700,6 +738,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
       {!project.nodes.length && <CanvasEmptyState browse={()=>setTemplatesOpen(true)} create={initialNode} template={startTemplate} />}
       <div className="mov-flow-tools">
         <button disabled={busy || !!video.preparing} onClick={()=>setPlanning(true)}>AI 智能编排</button>
+        <button onClick={()=>setLibrary(true)}>角色库</button>
         <button onClick={()=>setTemplatesOpen(true)}>模板中心</button>
         <button title="快捷键 I" onClick={()=>quick('image')}>＋ 图片</button>
         <button title="快捷键 V" onClick={()=>quick('video')}>＋ 视频</button>
@@ -740,6 +779,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
       void upload(Array.from(event.target.files || []),uploadPosition.current);
       event.target.value='';
     }} />
+    {library && <CharacterLibrary add={addRole} close={()=>setLibrary(false)}/>}
     {planning && <AiPlanner hasRun={Boolean(project.execution)} close={()=>setPlanning(false)}
       apply={(plan,review)=>{
         applyTemplate(compilePlan(plan,models.includes(model)?model:models[0] || '',video.models[0] || ''),review);

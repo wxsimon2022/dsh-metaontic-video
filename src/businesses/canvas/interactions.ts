@@ -44,7 +44,7 @@ export function alignDrag(before:CanvasProject,nodes:CanvasNode[],anchor:string,
 const ports={prompt:'共享提示词',reference:'参考图',first:'首帧',last:'尾帧',references:'多图参考',shot:'分镜',previous:'续拍原片',clip:'合并片段'};
 export function quickLinks(project:CanvasProject,source:CanvasNode,models:string[]) {
   const sourceHandle=source.type==='prompt'?'text':source.data.video?'video':'image';
-  if (source.type==='storyboard' || source.type==='video-merge') return [];
+  if (source.type==='character' || source.type==='storyboard' || source.type==='video-merge') return [];
   return project.nodes.flatMap((target,index)=>{
     const handles=target.type==='storyboard'?['shot']:target.type==='video-merge'?['clip']:
       target.type==='video-extend'?['prompt','previous']:target.data.video?['prompt','first','last','references']:

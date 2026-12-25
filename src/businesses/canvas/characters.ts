@@ -1,0 +1,109 @@
+import { canvasId } from './canvas-id.js';
+import { displayedVersion, versionKey, type CanvasNodeData, type ImageConfig, type ImageRef, type ImageVersion } from './types.js';
+
+export const profileFields={
+  name:'角色名称',role:'身份与背景',age:'年龄',face:'面部特征',hair:'发型与发色',build:'身形与体态',
+  costume:'服装与配饰',personality:'性格与气质',voice:'声线备注',style:'视觉风格',
+} as const;
+export const views={
+  portrait:['正面半身','3:4','正面平视半身肖像，头顶至腰部完整入镜，神情自然，清晰呈现五官。'],
+  full:['正面全身','9:16','正面平视站立，从头顶到鞋底完整入镜，双手自然垂放。'],
+  side:['侧面全身','9:16','严格的左侧面全身站姿，完整呈现鼻梁、发型、衣服与鞋履轮廓。'],
+  back:['背面全身','9:16','正背面全身站姿，背朝镜头，不回头，完整展示发型及服装背部结构。'],
+  turnaround:['角色三视图','16:9','同一角色正面、左侧面、背面全身三视图，从左至右等距排开，统一头顶线和脚底线、尺度、服装与光线。'],
+  expressions:['表情九宫格','1:1','同一角色等大正脸头像，严格三行三列九宫格，分别表现平静、微笑、大笑、惊讶、疑惑、愤怒、悲伤、紧张、坚定。'],
+  looks:['服装造型','16:9','同一人物的三套不同服装设计，按服装要求依次呈现，三个人像均为正面全身，姿态、脸型、发型和比例一致。'],
+} as const;
+
+export interface Character {
+  profile:Record<keyof typeof profileFields,string>;
+  view:keyof typeof views;
+  quality:'preview'|'high';
+  model?:string;
+  lockedId?:string;
+  saved?:{id:string;revision:string};
+}
+
+export function newCharacter():Character {
+  return {profile:{name:'',role:'',age:'',face:'',hair:'',build:'',costume:'',personality:'',voice:'',style:'真实摄影，电影质感'},
+    view:'portrait',quality:'preview'};
+}
+
+export function characterCover(data:CanvasNodeData) {
+  const id=data.character?.lockedId;
+  return id?data.results?.find(v=>versionKey(v)===id):displayedVersion(data);
+}
+
+export function characterModel(c:Character,models:string[]) {
+  return c.model || models.find(m=>m.includes('seedream-5-5')) || models[0] || '';
+}
+
+export function characterConfig(data:CanvasNodeData,models:string[]):ImageConfig {
+  const c=data.character!;
+  if (!c.profile.name.trim()) throw Error('请填写角色名称。');
+  const model=characterModel(c,models);
+  if (!models.includes(model)) throw Error('请选择当前可用的图片模型。');
+  const reference=characterCover(data)?.image;
+  if (c.lockedId && !reference) throw Error('锁定的版本已丢失，请解除锁定后重新选择。');
+  const [label,ratio,direction]=views[c.view];
+  const traits=(Object.keys(profileFields) as (keyof Character['profile'])[])
+    .filter(key=>key!=='voice' && c.profile[key].trim())
+    .map(key=>profileFields[key]+'：'+c.profile[key].trim());
+  const prompt=['短剧角色设定图 · '+label,...traits,direction,
+    reference?'以参考图中人物为准，保留面部骨相、五官比例、发色、肤色与辨识特征。':'',
+    '浅灰色无缝纯色背景，柔和均匀布光，自然比例，画面干净。无文字、标注、水印及无关人物。'].filter(Boolean).join('\n');
+  return {prompt,quality:c.quality,ratio,model,reference};
+}
+
+export function addCharacterImage(data:CanvasNodeData,image:ImageRef):Partial<CanvasNodeData> {
+  const id=canvasId();
+  const item:ImageVersion={id,image,completedAt:new Date().toISOString(),config:{model:'',prompt:'导入形象'}};
+  return {displayVersion:id,results:[item,...(data.results || [])]};
+}
+
+export function copyCharacter(data:CanvasNodeData):CanvasNodeData {
+  if (!data.character) return {};
+  return {character:{...data.character,profile:{...data.character.profile},saved:undefined},
+    displayVersion:data.displayVersion,results:data.results?.map(v=>({...v}))};
+}
+
+const prefix='metaontic-video.characters.v1.';
+export interface CharacterEntry { id:string; revision:string; updated:number; data:CanvasNodeData }
+
+export function saveCharacter(data:CanvasNodeData,asNew=false,storage=localStorage):CharacterEntry {
+  const c=data.character;
+  if (!c?.profile.name.trim()) throw Error('请先填写角色名称。');
+  if (data.pending && data.pending.run?.state!=='failed') throw Error('请先核对正在生成的形象。');
+  if (c.lockedId && !characterCover(data)) throw Error('请先修复缺失的锁定形象。');
+  const prior=asNew?undefined:c.saved;
+  const id=prior?.id || canvasId();
+  if (prior && JSON.parse(storage.getItem(prefix+id) || 'null')?.revision!==prior.revision)
+    throw Error('角色库中的档案已更新或删除，请重新载入或另存为新角色。');
+  const revision=canvasId();
+  const snapshot=copyCharacter(data);
+  snapshot.character.saved={id,revision};
+  const entry={id,revision,updated:Date.now(),data:snapshot};
+  storage.setItem(prefix+id,JSON.stringify(entry));
+  return entry;
+}
+
+export function listCharacters(storage=localStorage) {
+  const entries:CharacterEntry[]=[];
+  for (let i=0;i<storage.length;i++) {
+    const key=storage.key(i);
+    if (!key?.startsWith(prefix)) continue;
+    try {
+      const entry:CharacterEntry=JSON.parse(storage.getItem(key));
+      if (key===prefix+entry.id && entry.data.character?.profile?.name?.trim() &&
+        (!entry.data.results || Array.isArray(entry.data.results))) entries.push(entry);
+    } catch { /* One damaged record must not hide the rest of the library. */ }
+  }
+  return entries.sort((a,b)=>b.updated-a.updated);
+}
+
+export function removeCharacter(entry:CharacterEntry,storage=localStorage) {
+  const key=prefix+entry.id;
+  if (JSON.parse(storage.getItem(key) || 'null')?.revision!==entry.revision)
+    throw Error('档案已发生变化，请重新打开角色库。');
+  storage.removeItem(key);
+}

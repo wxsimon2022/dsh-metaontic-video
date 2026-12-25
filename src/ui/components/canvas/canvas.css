@@ -351,3 +351,27 @@
 .mov-planner small { color:var(--canvas-muted); overflow-wrap:anywhere; }
 .mov-planner footer { position:sticky; bottom:0; background:var(--canvas-node); padding:14px 0 6px; }
 .mov-planner [role=alert] { color:var(--wb-danger,#c34141); }
+
+.mov-canvas-card[data-kind=character] { border-top:3px solid #c05c82; }
+.mov-canvas-card[data-kind=character] header strong { overflow-wrap:anywhere; max-width:270px; }
+.mov-role,.mov-role fieldset { display:grid; gap:9px; min-width:0; }
+.mov-role fieldset { border:0; padding:0; margin:0; }
+.mov-role-row { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.mov-role-row select { flex:1; min-width:0; }
+.mov-role-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.mov-role-fields label { display:grid; gap:4px; color:var(--canvas-muted); font-size:12px; }
+.mov-role-fields input,.mov-role select,.mov-cast input { min-width:0; width:100%; border-radius:7px; padding:6px; background:var(--canvas-input); color:var(--canvas-text); border:1px solid var(--canvas-border); }
+.mov-role details summary { font-weight:600; color:var(--canvas-brand); }
+.mov-role details summary::before { content:'＋ '; }
+.mov-role details[open] summary::before { content:'− '; }
+.mov-role small,.mov-cast small,.mov-cast p { color:var(--canvas-muted); overflow-wrap:anywhere; }
+.mov-cast-blank { min-height:112px; display:grid; place-items:center; border-radius:10px; background:var(--canvas-preview); color:var(--canvas-muted); }
+.mov-canvas .mov-cast { width:min(760px,94vw); max-height:88vh; padding:20px; overflow:auto; }
+.mov-cast header { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+.mov-cast h2 { margin:0; font-size:18px; }
+.mov-cast input { flex:1; }
+.mov-cast-grid { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(min(100%,206px),1fr)); }
+.mov-cast-grid article { display:grid; gap:6px; padding:12px; background:var(--canvas-node); border:1px solid var(--canvas-border); border-radius:12px; overflow-wrap:anywhere; }
+.mov-cast-grid .mov-canvas-media,.mov-cast-grid .mov-cast-blank { height:170px; background:var(--canvas-preview); border-radius:8px; }
+.mov-cast-grid .mov-cast-blank { font-size:38px; }
+.mov-cast-grid .mov-canvas-media img { height:170px; object-fit:contain; }
