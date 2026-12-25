@@ -9,7 +9,8 @@ import { assertConfigured, resolveApiKey, resolveSubmitPath, snapshotConfig } fr
 import { extractTaskId } from '../media/providers/response.js';
 import { guardedSubmit, finishKnownTask, readSubmission, submissionIdentity, submissionRecordId } from '../media/providers/submissions.js';
 import { waitForCompletion } from '../media/providers/transport.js';
-import { buildGenerationBody } from '../video-generation/providers/seedance.js';
+import { createVideoExports, measureClip, validId } from './video-export.js';
+import { buildGenerationBody, buildRequestBody } from '../video-generation/providers/seedance.js';
 import { downloadFile } from '../video-generation/media/download.js';
 import { ref } from '../../platform/settings/value.js';
 import { estimateSegmentCosts } from '../video-generation/tools/video-estimate.js';
@@ -20,7 +21,6 @@ import type { ImageRef, VideoInput, VideoRun } from './types.js';
 
 type Checkpoint = VideoRun & { identity:string; submission:string };
 type Offer = { config:ReturnType<typeof snapshotConfig>; body:Record<string,unknown>; expires:number; bytes:number };
-const validId=(value:unknown):value is string=>typeof value==='string' && /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(value);
 const reply=(value:object,status=200)=>Response.json(value,{status});
 const reject=(message:string,status=400)=>reply({message,rejected:true},status);
 
@@ -36,15 +36,27 @@ export function createCanvasVideoService(ctx,liveConfig) {
   const active=new Set<string>();
   const accepting=new Set<string>();
   const downloads=new Map<string,Promise<string>>();
-  async function download(id:string) {
+  function outputFolder() {
+    const configured=String(ref(liveConfig,'outputDir','')).trim();
+    return configured ? path.resolve(configured) : path.join(dshHome(),DATA_DIR);
+  }
+  async function sourceClip(id:string) {
+    if (!validId(id)) throw Error('invalid id');
     const run:Checkpoint=JSON.parse(await readFile(file(id),'utf8'));
     if (run.state!=='complete' || !run.url || run.id!==id) throw Error('no result');
-    const configured=String(ref(liveConfig,'outputDir','')).trim();
-    const folder=configured ? path.resolve(configured) : path.join(dshHome(),DATA_DIR);
-    const dest=path.join(folder,'videos','canvas-'+id+'.mp4');
+    return run;
+  }
+  async function download(id:string) {
+    const run=await sourceClip(id);
+    const dest=path.join(outputFolder(),'videos','canvas-'+id+'.mp4');
     if ((await stat(dest).catch(()=>null))?.isFile()) return dest;
     return downloadFile(run.url,dest);
   }
+  function localClip(id:string) {
+    if (!downloads.has(id)) downloads.set(id,download(id).finally(()=>downloads.delete(id)));
+    return downloads.get(id)!;
+  }
+  const exportVideo=createVideoExports(root,outputFolder,liveConfig,localClip);
   const guard=createVersionGuard();
   const expire=()=>{ for (const [id,item] of offers) if (item.expires<=Date.now()) offers.delete(id); };
   const timer=setInterval(expire,30000);
@@ -112,7 +124,7 @@ export function createCanvasVideoService(ctx,liveConfig) {
     const config=Object.freeze({...snapshotConfig(liveConfig),model:input.model});
     try {
       assertConfigured(config,resolveApiKey(config));
-      await guard('video_generate',{});
+      await guard(input.previousId ? 'video_extend' : 'video_generate',{});
     } catch (error) { return reject(error.message,409); }
     const args={prompt:input.prompt.trim(),duration:input.duration,ratio:input.ratio,resolution:input.resolution,
       generateAudio:input.generateAudio,firstFrameUrl:undefined,lastFrameUrl:undefined,referenceImages:[] as string[]};
@@ -124,11 +136,20 @@ export function createCanvasVideoService(ctx,liveConfig) {
         else args.referenceImages.push(source);
       }
     } catch { return reject('图片来源不可用，请重新选择工作区素材或已生成的图片。'); }
-    let prepared:Awaited<ReturnType<typeof buildGenerationBody>>;
+    let source:Checkpoint | undefined;
+    let inputSeconds:number | undefined;
+    if (input.previousId) {
+      try {
+        source=await sourceClip(input.previousId);
+        if (source.identity!==submissionIdentity(config)) return reject('请切回生成原片时的渠道和密钥，再进行续拍。');
+        inputSeconds=await measureClip(await localClip(source.id),config);
+      } catch { return reject('无法核实原片时长，请检查视频版本、下载地址和 FFprobe。未提交续拍。'); }
+    }
+    let prepared:Awaited<ReturnType<typeof buildGenerationBody>> | ReturnType<typeof buildRequestBody>;
     let estimate:ReturnType<typeof estimateSegmentCosts>;
     try {
-      estimate=estimateSegmentCosts(config,args,[{kind:'generate',seconds:input.duration}]);
-      prepared=await buildGenerationBody(config,args,input.duration);
+      estimate=estimateSegmentCosts(config,args,[{kind:source?'extend':'generate',seconds:input.duration,inputSeconds}]);
+      prepared=source ? buildRequestBody(config,args,source.url) : await buildGenerationBody(config,args,input.duration);
     } catch (error) {
       return reject(error.code==='MODEL_PRICE_UNKNOWN' || /^SEEDANCE_/.test(error.code) ? error.message :
         '视频参数或素材预检失败，请检查提示词、音频、图片格式与 FFmpeg 配置。');
@@ -139,7 +160,7 @@ export function createCanvasVideoService(ctx,liveConfig) {
       return reject('待确认素材过大，请减少参考图或稍后再试。',413);
     const id=randomUUID();
     offers.set(id,{config,body:prepared.body,expires:Date.now()+120000,bytes});
-    return reply({id,cny:estimate.cny,priceDate:estimate.priceDate,notes:prepared.notes});
+    return reply({id,inputSeconds,cny:estimate.cny,priceDate:estimate.priceDate,notes:prepared.notes});
   }
 
   return {
@@ -158,9 +179,9 @@ export function createCanvasVideoService(ctx,liveConfig) {
           if (action==='prepare') return await prepare(input.config);
         }
         if (!validId(id)) return reject('无效的视频记录。');
+        if (action==='export' || action==='export-status') return await exportVideo(action,id,input.clips);
         if (action==='download') {
-          if (!downloads.has(id)) downloads.set(id,download(id).finally(()=>downloads.delete(id)));
-          try { return reply({localPath:await downloads.get(id)}); }
+          try { return reply({localPath:await localClip(id)}); }
           catch { return reject('本地下载未完成，请检查磁盘空间和视频地址，或打开原片。',502); }
         }
         if (action==='cancel') { offers.delete(id); return reply({cancelled:true}); }

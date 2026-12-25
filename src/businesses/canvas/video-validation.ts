@@ -12,6 +12,8 @@ export function validateVideo(input:VideoInput) {
       || typeof input.generateAudio!=='boolean') throw Error('请核对画幅、分辨率及声音开关。');
   if (!Array.isArray(input.images) || input.images.some(item=>!item?.image ||
       !['first','last','references'].includes(item.role))) throw Error('请检查输入图片。');
+  if (input.previousId!==undefined && (typeof input.previousId!=='string' || !input.previousId || input.images.length))
+    throw Error('续拍需要一个已完成的视频版本，不能混入首尾帧或图片。');
   const count=(role:string)=>input.images.filter(item=>item.role===role).length;
   if (count('first')>1 || count('last')>1 || (count('last') && !count('first'))) throw Error('尾帧需要首帧，每个端口限一张图片。');
   if (count('references') && (count('first') || count('last'))) throw Error('多图参考与首尾帧不能同时使用。');

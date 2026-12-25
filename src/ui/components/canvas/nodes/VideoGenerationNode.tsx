@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { videoCapabilities } from '../../../../businesses/video-generation/providers/capabilities.js';
-import { videoInputs, taskLocked } from '../../../../businesses/canvas/video-flow.js';
+import { connectedClips, videoInputs, taskLocked } from '../../../../businesses/canvas/video-flow.js';
 import type { CanvasNodeData, VideoSettings } from '../../../../businesses/canvas/types.js';
 import type { CanvasProject } from '../../../../businesses/canvas/canvas-store.js';
 import type { VideoOffer, useCanvasVideo } from '../useCanvasVideo.js';
@@ -14,7 +14,8 @@ export function VideoApproval({offer,submit,cancel}:{offer:VideoOffer;submit:()=
   useEffect(()=>{dialog.current?.showModal();},[]);
   return <dialog ref={dialog} className="mov-canvas-media-dialog mov-video-approval" aria-label="确认视频生成费用"
     onKeyDown={e=>e.stopPropagation()} onCancel={e=>{e.preventDefault();cancel();}}>
-    <h2>确认生成 1 段视频</h2>
+    <h2>{offer.config.previousId?'确认续拍 1 段视频':'确认生成 1 段视频'}</h2>
+    {offer.config.previousId && <p>预估包含原片 {offer.inputSeconds} 秒和新增 {offer.config.duration} 秒。续拍结果单独保存，可再合并。</p>}
     <p>{summary(offer.config)}</p>
     <div className="mov-video-images">{offer.config.images.map(({image,role},i)=>
       <figure key={i}><img src={image.url} alt={image.name}/><figcaption>{labels[role]}{role==='references'?i+1:''}</figcaption></figure>)}</div>
@@ -26,13 +27,15 @@ export function VideoApproval({offer,submit,cancel}:{offer:VideoOffer;submit:()=
   </dialog>;
 }
 
-export function VideoGenerationNode({id,data,project,patch,shared,video,unlink}:{
+export function VideoGenerationNode({id,data,project,patch,shared,video,unlink,derive}:{
   id:string; data:CanvasNodeData; project:CanvasProject; patch:(patch:Partial<CanvasNodeData>)=>void;
-  shared?:string; video:ReturnType<typeof useCanvasVideo>; unlink:(id:string)=>void;
+  derive:(id:string,merge:boolean)=>void; shared?:string; video:ReturnType<typeof useCanvasVideo>; unlink:(id:string)=>void;
 }) {
   const c=data.video!;
   const update=(fields:Partial<VideoSettings>)=>patch({video:{...c,...fields}});
   const max=(model:string)=>(videoCapabilities(model).supported_durations_ms?.max || 15000)/1000;
+  const extending=project.nodes.find(node=>node.id===id)?.type==='video-extend';
+  const previous=extending ? connectedClips(project,id)[0] : undefined;
   const inputs=videoInputs(project,id);
   const pending=data.videoPending;
   const run=pending?.run;
@@ -57,7 +60,7 @@ export function VideoGenerationNode({id,data,project,patch,shared,video,unlink}:
   return <div className="mov-video-node nodrag nopan nowheel">
     <div className="mov-video-screen">
       {clip ? <video key={clip.id} ref={player} src={clip.url} controls playsInline preload="metadata"/> :
-        <span>{inputs.length ? '图生视频' : '文生视频'} · {c.duration} 秒</span>}
+        <span>{extending?'续拍':inputs.length ? '图生视频' : '文生视频'} · {c.duration} 秒</span>}
     </div>
     {clip && <>
       <footer>
@@ -75,7 +78,12 @@ export function VideoGenerationNode({id,data,project,patch,shared,video,unlink}:
         <video controls autoPlay playsInline src={clip.url}/><footer><button autoFocus onClick={()=>setExpanded(false)}>退出全屏</button></footer>
       </dialog>}
     </>}
-    <div className="mov-video-ports"><span>文字</span><span>首帧</span><span>尾帧</span><span>多图参考</span></div>
+    {clip && <footer><button onClick={()=>derive(id,false)}>续拍</button><button onClick={()=>derive(id,true)}>合并导出</button></footer>}
+    {extending ? previous?.clip ? <details>
+      <summary>原片 · {previous.clip.config.duration} 秒 · {previous.clip.id.slice(0,8)}</summary>
+      <div className="mov-video-screen"><video controls preload="metadata" src={previous.clip.url}/></div>
+      <button onClick={()=>unlink(previous.edge.id)}>断开原片</button>
+    </details> : <small>请连接已生成的视频到左侧原片端口</small> : <div className="mov-video-ports"><span>文字</span><span>首帧</span><span>尾帧</span><span>多图参考</span></div>}
     {inputs.length>0 && <div className="mov-video-images">{inputs.map(({edge,image},index)=>
       <button key={edge.id} onClick={()=>unlink(edge.id)} title="移除连接">
         {image ? <img src={image.url} alt={image.name}/> : '待出图'}
@@ -100,7 +108,7 @@ export function VideoGenerationNode({id,data,project,patch,shared,video,unlink}:
     <footer><label><input type="checkbox" checked={c.generateAudio} onChange={e=>update({generateAudio:e.target.checked})}/> 生成声音</label>
       {!video.models.length && <button onClick={video.reload}>刷新模型</button>}
       {run?.state==='unknown' ? <button onClick={()=>video.query(id,true)}>查询原任务</button> :
-        <button className="mov-canvas-primary" disabled={waiting || taskLocked(data) || !video.models.includes(c.model) || (!shared && !c.prompt.trim())}
+        <button className="mov-canvas-primary" disabled={(extending && !previous?.clip) || waiting || taskLocked(data) || !video.models.includes(c.model) || (!shared && !c.prompt.trim())}
           onClick={()=>video.prepare(id)}>{waiting?'正在预检…':taskLocked(data)?'生成中…':'预估费用'}</button>}
     </footer>
     {pending && <small role="status">{run?.message || (run?.taskId?'正在生成视频':'正在核对提交状态')} {run?.taskId}</small>}

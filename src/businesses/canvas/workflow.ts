@@ -42,7 +42,7 @@ export function scriptFor(name: string, shots: Shot[]) {
 export function moveShot(project: CanvasProject, id: string, delta: number): CanvasProject {
   const edges = [...project.edges];
   const index = edges.findIndex(edge => edge.id === id);
-  const group = edges.filter(edge => edge.target === edges[index]?.target && edge.targetHandle === 'shot');
+  const group = edges.filter(edge => edge.target === edges[index]?.target && edge.targetHandle === edges[index]?.targetHandle);
   const other = group[group.findIndex(edge => edge.id === id) + delta];
   if (index < 0 || !other) return project;
   const j = edges.indexOf(other);

@@ -232,7 +232,7 @@
 .mov-canvas-controls { max-width:calc(100% - 12px); overflow-x:auto; }
 
 /* Video input ports remain in the same order as the image roles on the confirmation card. */
-.mov-canvas-card[data-kind=video-generation] { border-top:3px solid #9164dc; }
+.mov-canvas-card[data-kind^=video-] { border-top:3px solid #9164dc; }
 .mov-video-node { display:grid; min-width:0; gap:9px; overflow-wrap:anywhere; }
 .mov-video-screen { display:grid; margin-left:62px; place-items:center; height:164px; background:#15151e; color:#d5d4e2; border-radius:8px; }
 .mov-video-screen video { width:100%; height:164px; border-radius:8px; object-fit:contain; }
@@ -254,3 +254,7 @@
 .mov-flow-tools button[aria-pressed=true] { color:var(--canvas-brand); border-color:var(--canvas-brand); }
 .mov-canvas .react-flow__minimap { background:var(--canvas-node); border-radius:10px; overflow:hidden; border:1px solid var(--canvas-border); }
 @media(max-width:760px) { .mov-flow-tools {max-width:calc(100% - 20px)} .mov-canvas .react-flow__minimap { top:90px; } }
+.mov-cut-list { max-height:340px; overflow:auto; }
+.mov-cut-list > div { padding:8px 0; border-bottom:1px solid var(--canvas-border); }
+.mov-video-node summary { cursor:pointer; overflow-wrap:anywhere; }
+.mov-video-node small { overflow-wrap:anywhere; }

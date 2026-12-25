@@ -1,5 +1,5 @@
 import type { CanvasNodeData, VideoInput, VideoRun, VideoSettings } from './types.js';
-import type { CanvasProject } from './canvas-store.js';
+import type { CanvasNode, CanvasProject } from './canvas-store.js';
 import { displayedVersion } from './types.js';
 import { promptFor } from './workflow.js';
 import { validateVideo } from './video-validation.js';
@@ -9,14 +9,15 @@ export const videoDefaults = (model:string):VideoSettings => ({
 });
 
 export function videoInputs(project:CanvasProject, id:string) {
-  return project.edges.filter(e=>e.target===id && e.targetHandle!=='prompt').map(edge=>{
+  return project.edges.filter(e=>e.target===id && e.targetHandle!=='prompt' && e.targetHandle!=='previous').map(edge=>{
     const data=project.nodes.find(node=>node.id===edge.source)?.data;
     return { edge, image:data && (data.asset || displayedVersion(data)?.image) };
   });
 }
 
 export function videoConfig(project:CanvasProject, id:string):VideoInput {
-  const settings=project.nodes.find(n=>n.id===id)?.data.video;
+  const node=project.nodes.find(n=>n.id===id);
+  const settings=node?.data.video;
   if (!settings) throw Error('视频节点不存在。');
   const images=videoInputs(project,id).map(({edge,image})=>{
     const role=edge.targetHandle;
@@ -25,7 +26,9 @@ export function videoConfig(project:CanvasProject, id:string):VideoInput {
     return {role,image} as VideoInput['images'][number];
   });
   const prompt=[promptFor(project,id),settings.prompt.trim()].filter(Boolean).join('\n\n');
-  const input={...settings,prompt,images};
+  const previous=node.type==='video-extend' ? connectedClips(project,id)[0]?.clip : undefined;
+  if (node.type==='video-extend' && !previous) throw Error('请先接入已生成的视频版本。');
+  const input={...settings,prompt,images,...(previous ? {previousId:previous.id} : {})};
   validateVideo(input);
   return input;
 }
@@ -41,7 +44,7 @@ export function applyVideoRun(data:CanvasNodeData, run:VideoRun):CanvasNodeData 
 }
 
 export function taskLocked(data:CanvasNodeData) {
-  return [data.pending,data.videoPending].some(p=>p && p.run?.state!=='failed');
+  return data.exportRun?.state==='running' || [data.pending,data.videoPending].some(p=>p && p.run?.state!=='failed');
 }
 
 export function duplicateSelection(project:CanvasProject):CanvasProject {
@@ -59,4 +62,36 @@ export function duplicateSelection(project:CanvasProject):CanvasProject {
   }));
   return {...project,nodes:[...project.nodes.map(node=>({...node,selected:false})),...copies],
     edges:[...project.edges.map(edge=>({...edge,selected:false})),...edges]};
+}
+
+export function selectedVideo(node?:CanvasNode) {
+  const clips=node?.data.clips;
+  return clips?.find(clip=>clip.id===node?.data.selectedClip) || clips?.[0];
+}
+
+// Edges pin an accepted version. Switching the preview upstream must not silently change the cut.
+export function connectedClips(project:CanvasProject,target:string) {
+  return project.edges.filter(e=>e.target===target && ['previous','clip'].includes(e.targetHandle)).map(edge=>{
+    const source=project.nodes.find(node=>node.id===edge.source);
+    const versions=source?.data.clips || [];
+    const clip=versions.find(v=>v.id===edge.data?.clipId);
+    return {edge,clip,versions};
+  });
+}
+
+export function videoEdges(project:CanvasProject,source:string,target:string,merge:boolean) {
+  const edges:CanvasProject['edges']=[];
+  const seen=new Set<string>();
+  let node=project.nodes.find(n=>n.id===source);
+  let clip=selectedVideo(node);
+  while (node && clip && !seen.has(clip.id)) {
+    seen.add(clip.id);
+    edges.unshift({id:crypto.randomUUID(),source:node.id,target,sourceHandle:'video',
+      targetHandle:merge?'clip':'previous',data:{clipId:clip.id}});
+    const parent=clip.config.previousId;
+    if (!merge || !parent) break;
+    node=project.nodes.find(n=>n.data.clips?.some(v=>v.id===parent));
+    clip=node?.data.clips?.find(v=>v.id===parent);
+  }
+  return edges;
 }
