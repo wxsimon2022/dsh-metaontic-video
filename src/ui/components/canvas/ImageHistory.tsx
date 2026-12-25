@@ -1,3 +1,4 @@
+import { canvasSpec } from '../../../businesses/image-spec.js';
 import { versionKey, type ImageConfig, type ImageVersion } from '../../../businesses/canvas/types.js';
 import { CanvasSelect } from './CanvasSelect.js';
 import { ImageDownload } from './MediaPreview.js';
@@ -14,7 +15,7 @@ export function ImageHistory({ versions, shown, select, restore }: {
     <dl>
       <dt>描述</dt><dd>{shown.config.prompt}</dd>
       <dt>模型</dt><dd>{shown.config.model}</dd>
-      <dt>规格</dt><dd>2048 × 2048 · 1 张</dd>
+      <dt>规格</dt><dd>{canvasSpec(shown.config)?.size.replace('x',' × ') || '未记录'} · 1 张</dd>
       {shown.config.reference && <><dt>参考图</dt><dd>{shown.config.reference.name}</dd></>}
       {shown.taskId && <><dt>任务</dt><dd>{shown.taskId}</dd></>}
       <dt>费用</dt><dd>{shown.billing ? '按渠道计费，未返回实际金额' : '无可用费用记录'}</dd>

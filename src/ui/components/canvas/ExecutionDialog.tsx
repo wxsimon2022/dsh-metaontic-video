@@ -14,6 +14,7 @@ export function ExecutionDialog({selectedInitially=false,project,save,request,se
 }) {
   const dialog=useRef<HTMLDialogElement>(null);
   const [selected,setSelected]=useState(selectedInitially);
+  const [updates,setUpdates]=useState(false);
   const [active,setActive]=useState(false);
   const [jobs,setJobs]=useState<Job[]>();
   const [error,setError]=useState('');
@@ -26,7 +27,7 @@ export function ExecutionDialog({selectedInitially=false,project,save,request,se
   let problem='';
   let step:Execution['steps'][number] | undefined;
   try {
-    plan=run || planExecution(project,selected);
+    plan=run || planExecution(project,selected,updates);
     step=currentStep(project,plan,nodes);
   } catch (e) { problem=e.message; }
   const state=step && stepStatus(project,step);
@@ -67,9 +68,12 @@ export function ExecutionDialog({selectedInitially=false,project,save,request,se
   return <dialog ref={dialog} aria-label="工作流执行" className="mov-canvas-media-dialog mov-execution"
     onKeyDown={e=>e.stopPropagation()} onCancel={e=>{e.preventDefault();close();}}>
     <header><h2>运行工作流</h2><strong>{done} / {plan?.steps.length || 0}</strong></header>
-    {!run && <label><input type="checkbox" checked={selected} onChange={e=>setSelected(e.target.checked)}/>
+    {!run && <label><input type="checkbox" checked={selected} onChange={e=>{setSelected(e.target.checked);setUpdates(false);setPage(0);}}/>
       只重做所选节点，并补齐缺失的上游素材</label>}
-    <p>默认复用已有图片和视频。按依赖顺序执行，每次付费生成前确认，本地合并自动进行。</p>
+    {!run && <label><input type="checkbox" checked={updates} onChange={e=>{setUpdates(e.target.checked);setSelected(false);setPage(0);}}/>
+      只重做待更新结果及必要的上游依赖</label>}
+    <p>{updates?'保留原版本，更新计划内引用当前片段的连线，已固定的其他版本不变。':'默认复用已有图片和视频。'}每次付费生成前确认，本地合并自动进行。</p>
+    {!run && plan && <p>需生成 {plan.steps.filter(s=>!s.attempt && s.kind!=='export').length} 项 · 复用 {plan.steps.filter(s=>s.reused).length} 项</p>}
     {pages>1 && <header>
       <button disabled={!visible} onClick={()=>setPage(visible-1)}>上一页</button>
       <button onClick={()=>setPage(undefined)}>跟随进度 · {visible+1}/{pages}</button>
@@ -81,7 +85,7 @@ export function ExecutionDialog({selectedInitially=false,project,save,request,se
       const status=stepStatus(project,s,node);
       const message=data?.pending?.run?.message || data?.videoPending?.run?.message || data?.exportRun?.message;
       return <li key={s.node} aria-current={step===s?'step':undefined}>
-        <strong>{node?.type==='video-extend'?'续拍':kinds[s.kind]} · 节点 {numbers.get(s.node) || '已移除'}</strong>
+        <strong>{node?.data.title || (node?.type==='video-extend'?'续拍':kinds[s.kind])} · 节点 {numbers.get(s.node) || '已移除'}</strong>
         <span>{s.reused && status==='complete'?'复用':states[status]}</span>
         <small>{(status!=='ready' && status!=='complete' && message) || data?.video?.prompt || data?.config?.prompt || data?.exportRun?.localPath}</small>
       </li>;

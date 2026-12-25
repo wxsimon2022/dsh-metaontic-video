@@ -293,3 +293,84 @@ test('task queue prioritizes uncertain runs without reordering graph nodes',asyn
   assert.deepEqual(taskQueue(project).map(item=>item.id),[three.id,two.id,one.id]);
   assert.equal(project.nodes[2].id,one.id);
 });
+
+const {revisions,adoptClip}=await import(base+'revisions.ts');
+const {planExecution}=await import(base+'execution.ts');
+
+test('incremental execution refreshes changed descendants but skips unrelated drafts and cached branches',()=>{
+  const {project,one,two,three}=example();
+  const image={name:'A',runId:'a',url:'https://example.org/a'};
+  one.data.results=[{id:'a',image,config:generationConfig(project,one.id)}];
+  project.edges.push({id:'ref',source:one.id,target:two.id,targetHandle:'reference'});
+  two.data.results=[{id:'b',image:{...image,runId:'b'},config:generationConfig(project,two.id)}];
+  assert.equal(revisions(project).size,0);
+  assert.throws(()=>planExecution(project,false,true),/没有待更新/);
+  one.data.title='开场';
+  one.data.collapsed=true;
+  one.data.favorites=['a'];
+  assert.equal(revisions(project).size,0);
+  one.data.config.prompt+=' 冬天';
+  assert.deepEqual([...revisions(project).keys()],[one.id,two.id]);
+  const plan=planExecution(project,false,true);
+  assert.deepEqual(plan.steps.map(s=>s.node),[one.id,two.id]);
+  assert.ok(!plan.steps.some(s=>s.reused || s.node===three.id));
+  assert.equal(planExecution(project).steps.filter(s=>s.reused).length,2);
+  assert.equal(one.data.results[0].image,image);
+  assert.equal(matchingNodes(directory(project),'开场','待更新')[0].id,one.id);
+});
+
+test('switching a reference image updates the resolved input and reverting clears the warning',()=>{
+  const {project,one,two}=example();
+  const config=generationConfig(project,one.id);
+  one.data.results=['a','b'].map(id=>({id,image:{runId:id,url:id},config}));
+  project.edges.push({id:'ref',source:one.id,target:two.id,targetHandle:'reference'});
+  two.data.config.reference=one.data.results[0].image;
+  two.data.results=[{id:'out',config:generationConfig(project,two.id),image:{runId:'out'}}];
+  one.data.displayVersion='b';
+  assert.equal(generationConfig(project,two.id).reference.runId,'b');
+  assert.deepEqual([...revisions(project).keys()],[two.id]);
+  one.data.displayVersion='a';
+  assert.equal(revisions(project).size,0);
+});
+
+test('video preview leaves cuts pinned until explicit adoption and blocks sync during execution',()=>{
+  const {blank}=example();
+  const video={model:'doubao-seedance-2-0-mini-260615',duration:5,prompt:'推镜头',resolution:'720p',ratio:'16:9',generateAudio:true};
+  const clips=['v1','v2'].map(id=>({id,config:{...video,images:[]}}));
+  const project={...blank,nodes:[{id:'v',data:{video,clips,selectedClip:'v2'},type:'video-generation'},
+    {id:'m',type:'video-merge',data:{exports:[{id:'e',clips:['v1']}]}}],
+    edges:[{id:'edge',source:'v',sourceHandle:'video',target:'m',targetHandle:'clip',data:{clipId:'v1',note:'保留'}}]};
+  assert.equal(revisions(project).size,0);
+  const next=adoptClip(project,'v','v2');
+  assert.deepEqual(next.edges[0].data,{clipId:'v2',note:'保留'});
+  assert.deepEqual([...revisions(next).keys()],['m']);
+  assert.equal(project.edges[0].data.clipId,'v1');
+  assert.equal(adoptClip(project,'v','missing'),project);
+  assert.equal(adoptClip({...project,execution:{}},'v','v2').edges[0].data.clipId,'v1');
+});
+
+test('node preferences survive local save and reload',()=>{
+  const {project,one}=example();
+  const old=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  const map=new Map();
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)}});
+  try {
+    Object.assign(one.data,{title:'开场',collapsed:true,favorites:['v1']});
+    saveCanvas(project,'prefs');
+    assert.deepEqual(loadCanvas('prefs').nodes[2].data,one.data);
+  } finally {
+    if (old) Object.defineProperty(globalThis,'localStorage',old);
+    else delete globalThis.localStorage;
+  }
+});
+
+test('incremental plan follows the current cut but leaves other pinned clips alone',()=>{
+  const {blank}=example();
+  const video={model:'doubao-seedance-2-0-mini-260615',duration:5,prompt:'新镜头',resolution:'720p',ratio:'16:9',generateAudio:true};
+  const clips=['v1','v2'].map(id=>({id,config:{...video,prompt:'旧镜头',images:[]}}));
+  const project={...blank,nodes:[{id:'v',data:{video,clips,selectedClip:'v2'},type:'video-generation'},
+    {id:'m',type:'video-merge',data:{exports:[{id:'e',clips:['v1','v2']}]}}],
+    edges:clips.map(c=>({id:c.id,source:'v',sourceHandle:'video',target:'m',targetHandle:'clip',data:{clipId:c.id}}))};
+  assert.deepEqual(planExecution(project,false,true).refreshEdges,['v2']);
+  assert.deepEqual(project.edges.map(e=>e.data.clipId),['v1','v2']);
+});

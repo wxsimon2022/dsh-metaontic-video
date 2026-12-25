@@ -508,3 +508,39 @@
 .mov-canvas .mov-task-row button:first-child {display:grid;min-width:0;gap:4px;text-align:left;padding:10px}
 .mov-task-row:is([data-state=unknown],[data-state=failed]) strong {color:var(--wb-danger,#c53742)}
 .mov-task-row:is([data-state=unknown],[data-state=failed]) small {white-space:normal;overflow-wrap:anywhere}
+
+.mov-canvas[data-immersive=true] {position:fixed;inset:0;z-index:9999;width:100vw;height:100vh}
+.mov-canvas-card > header > strong {flex:1;min-width:0;cursor:text}
+.mov-canvas .mov-canvas-card > header > button.nodrag {font-size:12px;padding-inline:5px;white-space:nowrap}
+.mov-stale {display:block;padding:6px 9px;background:color-mix(in srgb,#e79219 14%,var(--canvas-node));border-left:3px solid #e79219}
+.mov-compact {display:grid;gap:8px;min-height:184px;align-content:center}
+.mov-compact p {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;margin:0}
+.mov-compact :is(img,video) {width:100%;max-height:200px;object-fit:contain}
+.mov-inspector {position:absolute;inset:10px 10px 68px auto;z-index:7;width:min(390px,calc(100% - 20px));box-sizing:border-box;
+  border-radius:16px;border:1px solid var(--canvas-border);padding:14px;display:flex;flex-direction:column;gap:12px;
+  background:var(--canvas-node);box-shadow:0 10px 40px #10173526;overflow:auto;overscroll-behavior:contain}
+.mov-inspector>* {flex-shrink:0;min-width:0}
+.mov-inspector>footer:first-child {position:sticky;top:-14px;z-index:2;padding:8px 0;background:var(--canvas-node)}
+.mov-inspector>label {display:grid;gap:6px}
+.mov-inspector :is(input,textarea,select,video,img) {box-sizing:border-box;max-width:100%;min-width:0}
+.mov-inspector textarea {min-height:105px;resize:vertical}
+.mov-compare {width:min(1024px,95vw);box-sizing:border-box;max-height:90vh;overflow:auto;padding:18px;border:1px solid var(--canvas-border);
+  background:var(--canvas-node);color:var(--canvas-text);border-radius:16px}
+.mov-compare::backdrop {background:var(--canvas-overlay)}
+.mov-compare > div {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.mov-compare section {display:grid;gap:12px;align-content:start;overflow-wrap:anywhere}
+.mov-compare section :is(img,video) {width:100%;height:min(45vh,460px);object-fit:contain;background:var(--canvas-background);border-radius:10px}
+.mov-compare section p {margin:0;white-space:pre-wrap}
+.mov-compare select {padding:7px;border:1px solid var(--canvas-border);border-radius:8px;background:var(--canvas-input);color:inherit}
+@media(max-width:600px){.mov-compare > div {grid-template-columns:minmax(0,1fr)}.mov-compare section :is(img,video){height:25vh}}
+.mov-node-fast {display:flex;align-items:center;gap:8px;position:absolute;z-index:4;right:6px;top:44px;
+  background:var(--canvas-node);box-shadow:0 4px 20px #10173525;border:1px solid var(--canvas-border);
+  border-radius:12px;padding:4px 8px;opacity:0;pointer-events:none}
+.mov-canvas-card:has(>header:hover) .mov-node-fast,.mov-node-fast:hover,.mov-node-fast:focus-within {opacity:1;pointer-events:auto}
+.mov-canvas-card:has(details[open]) .mov-node-fast {display:none}
+@media(hover:none){.mov-node-fast{display:none}}
+.mov-canvas .mov-canvas-error {z-index:9}
+.mov-inspector .mov-canvas-preview {width:100%}
+.mov-inspector .mov-role-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+.mov-canvas .mov-canvas-card > header > button.nodrag {flex-shrink:0}
+.mov-directory small[data-state=待更新] {color:#b87508}

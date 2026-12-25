@@ -69,6 +69,9 @@ export interface ExportRun {
   seconds?:number;
 }
 export interface CanvasNodeData {
+  title?:string;
+  collapsed?:boolean;
+  favorites?:string[];
   character?:Character;
   group?: {id:string;name:string};
   exportRun?:ExportRun;
