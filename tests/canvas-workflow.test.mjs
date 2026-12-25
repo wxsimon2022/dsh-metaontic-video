@@ -227,3 +227,69 @@ test('local speech hints catch muted lines and allow the user to keep exact word
   assert.throws(()=>readPolish('她说“晚安”','她说“早安”'),/台词/);
   assert.throws(()=>readPolish('听见{你好}','听见{您好}'),/台词/);
 });
+
+const { creationSteps, directory, matchingNodes }=await import(base+'navigation.ts');
+
+test('directory matches group, description and role while separating pending and failed jobs',()=>{
+  const {project,one,two,three}=example();
+  one.data.group={id:'a',name:'开场'};
+  two.data.pending={id:'task',config:two.data.config};
+  three.data.pending={id:'bad',config:three.data.config,run:{state:'failed',message:'失败'}};
+  project.nodes.push({id:'actor',type:'character',data:{character:{profile:{name:'林夕',role:'记者'}}}});
+  const rows=directory(project);
+  assert.equal(matchingNodes(rows,'开场 田野','待生成')[0].id,one.id);
+  assert.deepEqual(matchingNodes(rows,'','进行中').map(r=>r.id),[two.id]);
+  assert.deepEqual(matchingNodes(rows,'','需处理').map(r=>r.id),[three.id]);
+  assert.equal(matchingNodes(rows,'林夕 记者','素材与设定')[0].id,'actor');
+  assert.equal(matchingNodes(rows,'开场','已完成').length,0);
+  assert.equal(rows[1].inputs,3);
+  assert.equal(rows[0].outputs,3);
+});
+
+test('next step follows dependencies and layout aligns branches without changing shot order',()=>{
+  const {project,one,two,three,board}=example();
+  const video=id=>({id,type:'video-generation',data:{video:{prompt:id}},position:{x:0,y:0}});
+  project.nodes.unshift(video('bottom'),video('top'));
+  project.edges.push({source:one.id,target:'top',targetHandle:'first'},{source:three.id,target:'bottom',targetHandle:'first'});
+  const shots=shotsFor(project,board.id);
+  assert.equal(creationSteps(project).missing.id,one.id);
+  const arranged=arrange(project);
+  assert.ok(arranged.nodes[0].position.y>arranged.nodes[1].position.y);
+  assert.deepEqual(shotsFor(arranged,board.id),shots);
+  assert.deepEqual(arrange(arranged),arranged);
+  for(const node of [one,two,three]) node.data.results=[{image:{name:'result'}}];
+  assert.equal(creationSteps(project).missing.id,'top');
+});
+
+test('card drops infer only compatible free inputs and preserve existing connections',()=>{
+  const {project,one,prompt}=example();
+  const target={id:'v',type:'video-generation',data:{video:{prompt:'慢推'}}};
+  project.nodes.push(target);
+  const options=source=>quickLinks(project,source,[],'v').map(item=>item.link.targetHandle);
+  assert.deepEqual(options(one),['first','references']);
+  assert.deepEqual(options(prompt),['prompt']);
+  project.edges.push({source:one.id,target:'v',targetHandle:'first'},{source:prompt.id,target:'v',targetHandle:'prompt'});
+  assert.deepEqual(options(prompt),[]);
+  assert.deepEqual(options(one),['last']);
+  assert.deepEqual(quickLinks(project,prompt,[],one.id),[]);
+});
+
+test('drag hints match the actual choices and avoid occupied inputs',async()=>{
+  const {connectionHints}=await import(base+'interactions.ts');
+  const {project,one,prompt}=example();
+  project.nodes.push({id:'movie',type:'video-generation',data:{video:{prompt:'跟拍'}}});
+  assert.equal(connectionHints(project,one,[]).get('movie'),'首帧 / 多图参考');
+  assert.equal(connectionHints(project,prompt,[]).has(one.id),false);
+  project.edges.push({source:one.id,target:'movie',targetHandle:'references'});
+  assert.equal(connectionHints(project,one,[]).has('movie'),false);
+});
+
+test('task queue prioritizes uncertain runs without reordering graph nodes',async()=>{
+  const {taskQueue}=await import(base+'navigation.ts');
+  const {project,one,two,three}=example();
+  one.data.pending={id:'a',config:one.data.config};
+  two.data.pending={id:'b',config:two.data.config,run:{state:'failed'}};
+  three.data.pending={id:'c',config:three.data.config,run:{state:'unknown'}};
+  assert.deepEqual(taskQueue(project).map(item=>item.id),[three.id,two.id,one.id]);
+  assert.equal(project.nodes[2].id,one.id);
+});

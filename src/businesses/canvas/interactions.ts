@@ -42,10 +42,11 @@ export function alignDrag(before:CanvasProject,nodes:CanvasNode[],anchor:string,
 }
 
 const ports={cast:'出镜角色',prompt:'共享提示词',reference:'参考图',first:'首帧',last:'尾帧',references:'多图参考',shot:'分镜',previous:'续拍原片',clip:'合并片段'};
-export function quickLinks(project:CanvasProject,source:CanvasNode,models:string[]) {
+export function quickLinks(project:CanvasProject,source:CanvasNode,models:string[],onlyTarget?:string) {
   const sourceHandle=source.type==='character'?'cast':source.type==='prompt'?'text':source.data.video?'video':'image';
   if (source.type==='storyboard' || source.type==='video-merge') return [];
   return project.nodes.flatMap((target,index)=>{
+    if (onlyTarget!==undefined && target.id!==onlyTarget) return [];
     const handles=source.type==='character'?['cast']:target.type==='storyboard'?['shot']:target.type==='video-merge'?['clip']:
       target.type==='video-extend'?['prompt','previous']:target.data.video?['prompt','first','last','references']:
       target.data.config?['prompt','reference']:[];
@@ -57,7 +58,17 @@ export function quickLinks(project:CanvasProject,source:CanvasNode,models:string
       if (targetHandle==='last' && !incoming.some(e=>e.targetHandle==='first')) return [];
       if (connectionError(project,link,models)) return [];
       const hint=target.data.video?.prompt || target.data.config?.prompt || target.data.group?.name || '';
-      return [{link,label:'节点 '+(index+1)+' · '+ports[targetHandle]+' '+hint.slice(0,18)}];
+      return [{link,port:ports[targetHandle],label:'节点 '+(index+1)+' · '+ports[targetHandle]+' '+hint.slice(0,18)}];
     });
   });
+}
+
+// Hints and drop handling share the same rules, including occupied input slots.
+export function connectionHints(project:CanvasProject, source:CanvasNode, models:string[]) {
+  const hints=new Map<string,string>();
+  for (const {link,port} of quickLinks(project,source,models)) {
+    const previous=hints.get(link.target);
+    hints.set(link.target,previous ? previous+' / '+port : port);
+  }
+  return hints;
 }

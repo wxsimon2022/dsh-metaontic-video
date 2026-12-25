@@ -61,7 +61,7 @@ export function moveShot(project: CanvasProject, id: string, delta: number): Can
 }
 
 // Longest path columns keep branches aligned and leave room for cards with history.
-export function arrange(project: CanvasProject): CanvasProject {
+export function orderedLayers(project: CanvasProject) {
   const columns = new Map(project.nodes.map(node => [node.id,0]));
   const degree = new Map(columns);
   const outgoing = new Map<string,string[]>();
@@ -84,13 +84,33 @@ export function arrange(project: CanvasProject): CanvasProject {
     if (!layers.has(col)) layers.set(col,[]);
     layers.get(col)!.push(node);
   }
+  // Keep project/shot order intact. Place parallel branches near their upstream neighbours.
+  const parents=new Map<string,string[]>();
+  for (const {source,target} of project.edges) {
+    if (!parents.has(target)) parents.set(target,[]);
+    parents.get(target)!.push(source);
+  }
+  const ranks=new Map<string,number>();
+  const ordered=[...layers.entries()].sort(([a],[b])=>a-b).map(([,nodes])=>nodes);
+  for (const layer of ordered) {
+    const scores=new Map(layer.map(node=>{
+      const sources=(parents.get(node.id) || []).filter(id=>ranks.has(id));
+      return [node.id,sources.length ? sources.reduce((sum,id)=>sum+ranks.get(id)!,0)/sources.length : .5];
+    }));
+    layer.sort((a,b)=>scores.get(a.id)!-scores.get(b.id)!);
+    layer.forEach((node,i)=>ranks.set(node.id,(i+.5)/layer.length));
+  }
+  return ordered;
+}
+
+export function arrange(project: CanvasProject): CanvasProject {
+  const layers=orderedLayers(project);
   const height=(n:CanvasNode)=>n.measured?.height || (n.type==='prompt'?280:650);
-  const totals=[...layers.values()].map(layer=>layer.reduce((sum,n)=>sum+height(n)+60,0));
+  const totals=layers.map(layer=>layer.reduce((sum,n)=>sum+height(n)+60,0));
   const tallest=Math.max(0,...totals);
   const positions=new Map<string,XYPosition>();
   let x=0;
-  for (const col of [...layers.keys()].sort((a,b)=>a-b)) {
-    const layer=layers.get(col)!;
+  for (const layer of layers) {
     let y=(tallest-layer.reduce((sum,n)=>sum+height(n)+60,0))/2;
     for (const n of layer) {
       positions.set(n.id,{x,y});
