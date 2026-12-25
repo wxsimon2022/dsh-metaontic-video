@@ -43,7 +43,6 @@
 .mov-canvas-error { top:10px; right:10px; align-items:center; max-width:85%; }
 .mov-canvas-card { width:360px; display:grid; gap:9px; padding:11px; border-radius:12px;
   border:1px solid var(--canvas-border); background:var(--canvas-node); }
-.mov-canvas .selected .mov-canvas-card { outline:1px solid var(--canvas-brand); }
 .mov-canvas-card > header,.mov-canvas footer { display:flex; gap:7px; align-items:center; justify-content:space-between; }
 .mov-canvas footer { flex-wrap:wrap; }
 .mov-canvas-card details { position:relative; }
@@ -98,10 +97,6 @@
 .mov-canvas-card:hover,.mov-canvas-card:focus-within { border-color:var(--wb-line-strong); }
 .mov-canvas .react-flow__handle { background:var(--canvas-node); border:2px solid var(--canvas-brand); width:11px; height:11px; }
 .mov-canvas .react-flow__handle:where(.valid,.connectingto) { background:var(--canvas-brand); }
-.mov-canvas .react-flow__edge-path { stroke:var(--wb-faint); stroke-width:1.5; }
-.mov-canvas .react-flow__edge.selected .react-flow__edge-path,
-.mov-canvas .react-flow__connection-path { stroke:var(--canvas-brand); stroke-width:2; }
-.mov-canvas .react-flow__node.dragging .mov-canvas-card { box-shadow:var(--wb-card-shadow); }
 
 .mov-canvas-card .mov-canvas-preview { height:188px; }
 .mov-canvas-card .mov-canvas-preview img { max-height:186px; }
@@ -194,7 +189,6 @@
 
 /* Creation shortcuts and typed connections */
 .mov-board > small,.mov-canvas-card[data-kind=prompt] small { color:var(--canvas-muted); }
-.mov-canvas-card[data-kind=prompt] { border-top:3px solid #0c9f88; }
 .mov-canvas-card[data-kind=prompt] textarea { min-height:146px; line-height:1.6; }
 .mov-canvas .react-flow__handle:is([data-handleid=text],[data-handleid=prompt]) { border-color:#0c9f88; border-radius:3px; }
 .mov-canvas .react-flow__handle[data-handleid=shot] { border-color:#d89024; }
@@ -202,7 +196,6 @@
 .mov-shared,.mov-shot-empty { color:var(--canvas-muted); padding:9px; background:var(--canvas-preview); border-radius:8px; overflow-wrap:anywhere; line-height:1.55; }
 .mov-shared { max-height:72px; overflow:auto; }
 .mov-shared strong { color:var(--canvas-text); }
-.mov-canvas-card[data-kind=storyboard] { border-top:3px solid #d89024; }
 .mov-board { display:grid; gap:10px; min-width:0; }
 .mov-shot-screen { position:relative; display:grid; place-items:center; aspect-ratio:16/9; background:#161922; color:#e5e9f0; border-radius:8px; overflow:hidden; }
 .mov-shot-screen > img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
@@ -219,7 +212,6 @@
 .mov-canvas-controls { max-width:calc(100% - 12px); overflow-x:auto; }
 
 /* Video input ports remain in the same order as the image roles on the confirmation card. */
-.mov-canvas-card[data-kind^=video-] { border-top:3px solid #9164dc; }
 .mov-video-node { display:grid; min-width:0; gap:9px; overflow-wrap:anywhere; }
 .mov-video-screen { display:grid; margin-left:62px; place-items:center; height:164px; background:#15151e; color:#d5d4e2; border-radius:8px; }
 .mov-video-screen video { width:100%; height:164px; border-radius:8px; object-fit:contain; }
@@ -338,7 +330,6 @@
 .mov-planner footer { position:sticky; bottom:0; background:var(--canvas-node); padding:14px 0 6px; }
 .mov-planner [role=alert] { color:var(--wb-danger,#c34141); }
 
-.mov-canvas-card[data-kind=character] { border-top:3px solid #c05c82; }
 .mov-canvas-card[data-kind=character] header strong { overflow-wrap:anywhere; max-width:270px; }
 .mov-role,.mov-role fieldset { display:grid; gap:9px; min-width:0; }
 .mov-role fieldset { border:0; padding:0; margin:0; }
@@ -383,7 +374,92 @@
 .mov-cast-picker span { flex:1; min-width:0; overflow-wrap:anywhere; }
 .mov-canvas .react-flow__handle[data-handleid=cast] { width:13px; height:13px; }
 @media(max-width:580px) {
-  .mov-flow-tools { max-height:80px; overflow:auto; }
+  .mov-flow-tools { display:grid; width:calc(100% - 20px); grid-template-columns:repeat(3,minmax(0,1fr));
+    max-height:calc(100% - 88px); overflow:auto; }
+  .mov-canvas .mov-flow-tools > button:not(.mov-canvas-preview),.mov-canvas .mov-more-tools summary {
+    font-size:12px; padding:4px 1px; min-width:0; overflow:hidden; text-overflow:ellipsis; text-align:center; white-space:nowrap; }
+  .mov-more-tools[open] { grid-column:1/-1; }
+  .mov-canvas .react-flow__minimap { top:130px; }
   .mov-more-tools[open] > div { position:static; }
-  .mov-start { inset:100px 0 65px; }
+  .mov-start { inset:136px 0 70px; max-height:calc(100% - 206px); }
+}
+
+/* Draw a continuous route underneath the moving highlights. */
+.mov-canvas .mov-link { transition:opacity .16s ease; }
+.mov-canvas .mov-link :is(.mov-link-halo,.mov-link-pulse) {
+  fill:none; pointer-events:none; stroke-linecap:round;
+}
+.mov-canvas .mov-link .mov-link-halo { stroke-width:9; opacity:0; transition:opacity .15s ease; }
+.mov-canvas .mov-link .react-flow__edge-path { stroke-width:2.2; stroke-linecap:round; transition:stroke-width .15s ease; }
+.mov-canvas .mov-link.is-muted { opacity:.27; }
+.mov-canvas .mov-link:is(:hover,:focus,.selected,.is-related) { opacity:1; }
+.mov-canvas .mov-link:is(:hover,:focus,.selected,.is-related) .react-flow__edge-path { stroke-width:3; }
+.mov-canvas .mov-link:is(:hover,:focus,.selected,.is-related) .mov-link-halo { opacity:.17; }
+.mov-canvas .mov-link.selected .mov-link-halo { stroke-width:12; opacity:.24; }
+.mov-canvas .mov-link .mov-link-pulse { stroke:#fff; stroke-width:1.6; stroke-dasharray:7 73; opacity:0; }
+.mov-canvas .react-flow__connection-path { stroke:var(--canvas-brand); stroke-width:2.5; stroke-dasharray:6 6; }
+@keyframes mov-pulse-forward { to { stroke-dashoffset:-80; } }
+@keyframes mov-preview-forward { to { stroke-dashoffset:-12; } }
+@media (prefers-reduced-motion:no-preference) {
+  .mov-canvas [data-motion=true] .mov-link:is(.is-flowing,:hover,:focus) .mov-link-pulse {
+    animation:mov-pulse-forward 2.2s linear infinite; opacity:.84;
+  }
+  .mov-canvas [data-motion=true] .mov-link:is(.is-related,:hover,:focus) .mov-link-pulse { animation-duration:1.35s; stroke-width:2; }
+  .mov-canvas [data-motion=true] .mov-link.is-running .mov-link-pulse { animation-duration:.85s; stroke-dasharray:10 30; }
+  .mov-canvas [data-motion=true] .react-flow__connection-path { animation:mov-preview-forward .48s linear infinite; }
+  .mov-canvas .react-flow:has(.react-flow__node.dragging,.react-flow__pane.dragging) .mov-link-pulse { animation-play-state:paused; }
+}
+.mov-canvas .react-flow__handle { transition:box-shadow .14s,background-color .14s; }
+.mov-canvas .react-flow__handle::after { content:""; position:absolute; inset:-5px; border-radius:50%; }
+.mov-canvas .react-flow__handle:is(:hover,.valid) { box-shadow:0 0 0 5px color-mix(in srgb,var(--canvas-brand) 18%,transparent); }
+.mov-canvas .react-flow__handle.connectingto:not(.valid) { border-color:#e16162; box-shadow:0 0 0 5px #e1616226; }
+
+/* Use the same hue for a node heading and its output. */
+.mov-canvas-card { --node-accent:#4386e5; border-radius:16px; box-shadow:0 4px 16px #1017350a;
+  border-top:3px solid var(--node-accent); transition:box-shadow .16s ease,border-color .16s ease; }
+.mov-canvas-card[data-kind=character] { --node-accent:#cf588c; }
+.mov-canvas-card[data-kind=prompt] { --node-accent:#139e88; }
+.mov-canvas-card[data-kind=storyboard] { --node-accent:#cf8727; }
+.mov-canvas-card[data-kind^=video] { --node-accent:#9064de; }
+.mov-canvas .react-flow__handle:is([data-handleid=cast],[data-handleid=clip],[data-handleid=video],[data-handleid=previous]) { border-color:var(--node-accent); }
+.mov-canvas-card > header { cursor:grab; padding:0 0 6px; border-bottom:1px solid var(--canvas-border); }
+.mov-canvas-card > header:active { cursor:grabbing; }
+.mov-canvas-card > header strong { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.mov-canvas-card > header strong::before { content:""; display:inline-block; width:4px; height:14px;
+  margin-right:8px; vertical-align:-2px; border-radius:4px; background:var(--node-accent); }
+.mov-canvas .mov-canvas-card:hover { border-top-color:var(--node-accent); }
+.mov-canvas .selected .mov-canvas-card { border-color:var(--node-accent);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--node-accent) 17%,transparent),0 8px 22px #10173512; }
+.mov-canvas .react-flow__node.dragging .mov-canvas-card { box-shadow:0 14px 34px #10173524; }
+.mov-canvas .mov-canvas-card textarea:focus-visible { outline:2px solid var(--node-accent); outline-offset:1px; }
+.mov-canvas > aside button svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8;
+  stroke-linecap:round; stroke-linejoin:round; }
+.mov-canvas > aside button:not(.mov-canvas-preview) { gap:4px; padding:6px 2px; white-space:nowrap; }
+.mov-canvas > aside button[aria-pressed=true] { color:var(--canvas-brand); --canvas-button-fill:color-mix(in srgb,var(--canvas-brand) 10%,transparent); }
+.mov-canvas > aside button[aria-pressed=true] small { color:inherit; }
+.mov-flow-tools,.mov-canvas-controls,.mov-edge-inspector,.mov-more-tools > div,.mov-canvas-menu {
+  border:1px solid var(--canvas-border); border-radius:14px; background:var(--canvas-node); box-shadow:0 4px 18px #1017350e;
+  padding:5px; gap:3px; }
+.mov-canvas .mov-flow-tools > button:not(.mov-canvas-primary),.mov-canvas .mov-edge-inspector button { --canvas-button-fill:transparent; }
+.mov-canvas .mov-flow-tools > button,.mov-canvas .mov-edge-inspector button { padding-inline:8px; white-space:nowrap; }
+.mov-canvas .mov-more-tools summary { border-color:transparent; padding:6px 8px; }
+.mov-canvas .mov-more-tools[open] summary,.mov-canvas .mov-more-tools summary:hover { background:var(--canvas-control-hover); }
+.mov-more-tools > div { min-width:192px; }
+.mov-canvas-controls { border-radius:16px; }
+.mov-canvas-controls button:nth-child(3),.mov-canvas-controls button:nth-child(6) { margin-left:5px; }
+.mov-edge-inspector { position:absolute; display:flex; align-items:center; justify-content:center; flex-wrap:wrap;
+  bottom:68px; left:50%; transform:translateX(-50%); width:max-content; max-width:96%; z-index:4; }
+.mov-edge-inspector strong { border-left:4px solid; padding:0 9px; }
+.mov-edge-inspector button:last-child { color:var(--wb-danger,#cf444a); }
+@media (prefers-reduced-motion:reduce) {
+  .mov-canvas :is(.mov-link,.mov-link-halo,.react-flow__edge-path,.react-flow__handle,.mov-canvas-card) { transition:none; }
+}
+@media(max-width:580px) {
+  .mov-canvas .mov-canvas-controls { gap:2px; padding:4px; }
+  .mov-canvas .mov-canvas-controls button:not(.mov-canvas-preview) {
+    flex:none; min-width:28px; padding-inline:4px; margin:0; font-size:12px;
+  }
+  .mov-canvas .mov-canvas-controls button:nth-child(6) { border-left-color:var(--canvas-border); }
+  .mov-canvas .mov-edge-inspector { font-size:12px; }
+  .mov-canvas .mov-edge-inspector button:not(.mov-canvas-preview) { padding-inline:4px; }
 }
