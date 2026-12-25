@@ -11,6 +11,11 @@ export function promptFor(project: CanvasProject, target: string) {
 
 export function generationConfig(project: CanvasProject, id: string, upstream?:ImageRef) {
   const original=project.nodes.find(node=>node.id===id)?.data.config;
+  if (original && !upstream) {
+    const edge=project.edges.find(e=>e.target===id && e.targetHandle==='reference');
+    const source=edge && project.nodes.find(n=>n.id===edge.source)?.data;
+    if (edge && source) upstream=source.asset || displayedVersion(source)?.image;
+  }
   const config=upstream && original?{...original,reference:upstream}:original;
   if (!config) return;
   const shared = promptFor(project,id);

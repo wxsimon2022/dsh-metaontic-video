@@ -3,6 +3,7 @@ import { displayedVersion, versionKey } from './types.js';
 import { connectedClips, selectedVideo, taskLocked, videoConfig } from './video-flow.js';
 import { castPrompt } from './cast.js';
 import { videoCapabilities } from '../video-generation/providers/capabilities.js';
+import { revisions } from './revisions.js';
 import { generationConfig } from './workflow.js';
 import type { Job } from './workbench.js';
 
@@ -12,7 +13,7 @@ export interface Step {
   attempt?:string;
   reused?:boolean;
 }
-export interface Execution { steps:Step[]; topology:string }
+export interface Execution { steps:Step[]; topology:string; refreshEdges?:string[] }
 export type Action=Job | {kind:'export';node:string;clips:string[]};
 
 function kind(n:CanvasNode):Step['kind'] | undefined {
@@ -27,11 +28,13 @@ function topology(project:CanvasProject,steps:Step[],nodes:Map<string,CanvasNode
   ]);
 }
 
-export function planExecution(project:CanvasProject,selectedOnly=false):Execution {
+export function planExecution(project:CanvasProject,selectedOnly=false,updatesOnly=false):Execution {
+  const updates=updatesOnly ? revisions(project) : undefined;
+  if (updates && !updates.size) throw Error('没有待更新的结果。');
   const nodes=new Map(project.nodes.map(n=>[n.id,n]));
-  const targets=project.nodes.filter(n=>kind(n) && (!selectedOnly || n.selected));
+  const targets=project.nodes.filter(n=>kind(n) && (updates ? updates.has(n.id) : !selectedOnly || n.selected));
   if (!targets.length) throw Error('请先添加或选中生成、续拍或合并节点。');
-  const forced=new Set(selectedOnly?targets.map(n=>n.id):[]);
+  const forced=new Set(selectedOnly || updatesOnly ? targets.map(n=>n.id):[]);
   const steps:Step[]=[];
   const visiting=new Set<string>();
   const done=new Set<string>();
@@ -95,7 +98,13 @@ export function planExecution(project:CanvasProject,selectedOnly=false):Executio
         throw Error('参考图数量超过视频模型上限，请减少角色或素材。');
     }
   }
-  return {steps,topology:topology(project,steps,nodes)};
+  const plan:Execution={steps,topology:topology(project,steps,nodes)};
+  if (updates) {
+    // Follow only cuts that referenced the adopted clip when the user approved the update.
+    plan.refreshEdges=project.edges.filter(e=>updates.has(e.target) && updates.has(e.source) &&
+      e.sourceHandle==='video' && (!e.data?.clipId || e.data.clipId===selectedVideo(nodes.get(e.source))?.id)).map(e=>e.id);
+  }
+  return plan;
 }
 
 export function stepStatus(project:CanvasProject,step:Step,node=project.nodes.find(n=>n.id===step.node)) {
@@ -129,6 +138,7 @@ export function nextAction(project:CanvasProject,run:Execution):Action {
     }),
     edges:project.edges.map(e=>{
       const source=byId.get(e.source);
+      if (run.refreshEdges && e.data?.clipId && !run.refreshEdges.includes(e.id)) return e;
       if (e.target!==step.node || source?.kind!=='video' || (source.reused && e.data?.clipId)) return e;
       return {...e,data:{...e.data,clipId:source.attempt}};
     }),

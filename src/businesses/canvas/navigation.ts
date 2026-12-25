@@ -1,4 +1,5 @@
 import type { CanvasNode, CanvasProject } from './canvas-store.js';
+import { revisions } from './revisions.js';
 import { activities } from './workbench.js';
 import { orderedLayers } from './workflow.js';
 
@@ -19,6 +20,7 @@ function describe(node:CanvasNode) {
 }
 
 export function directory(project:CanvasProject) {
+  const stale=revisions(project);
   const tasks=new Map(activities(project).map(item=>[item.id,item]));
   const counts=new Map(project.nodes.map(node=>[node.id,{inputs:0,outputs:0}]));
   for (const edge of project.edges) {
@@ -27,9 +29,9 @@ export function directory(project:CanvasProject) {
   }
   return project.nodes.map((node,i)=>{
     const task=tasks.get(node.id);
-    const status=task ? ({complete:'已完成',running:'进行中',failed:'失败',unknown:'待核对'} as const)[task.state]
+    const status=stale.has(node.id) && (!task || task.state==='complete') ? '待更新' : task ? ({complete:'已完成',running:'进行中',failed:'失败',unknown:'待核对'} as const)[task.state]
       : node.data.config || node.data.video || node.type==='video-merge' ? '待生成' : '素材与设定';
-    const label=kinds[node.type] || '节点';
+    const label=node.data.title || kinds[node.type] || '节点';
     const description=describe(node).trim();
     const group=node.data.group?.name;
     const number=i+1;
@@ -38,7 +40,7 @@ export function directory(project:CanvasProject) {
   });
 }
 
-export const filters=['全部','待生成','进行中','需处理','已完成','素材与设定'] as const;
+export const filters=['全部','待更新','待生成','进行中','需处理','已完成','素材与设定'] as const;
 export function matchingNodes(rows:ReturnType<typeof directory>,query:string,filter:typeof filters[number]) {
   const terms=query.toLowerCase().trim().split(/\s+/);
   return rows.filter(row=>(filter==='全部' || row.status===filter ||

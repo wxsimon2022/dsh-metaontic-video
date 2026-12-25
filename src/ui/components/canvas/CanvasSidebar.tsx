@@ -1,5 +1,5 @@
-export function CanvasSidebar({add,upload,browse,motion,toggle,reduced}:{
-  browse:()=>void;add:(element:HTMLElement)=>void;upload:()=>void;motion:boolean;toggle:()=>void;reduced:boolean;
+export function CanvasSidebar({add,upload,browse,immersive,toggleScreen,motion,toggle,reduced}:{
+  immersive:boolean;toggleScreen:()=>void;browse:()=>void;add:(element:HTMLElement)=>void;upload:()=>void;motion:boolean;toggle:()=>void;reduced:boolean;
 }) {
   return <aside>
     <button onClick={event=>add(event.currentTarget)} title="添加节点，也可双击画布空白处">
@@ -11,6 +11,10 @@ export function CanvasSidebar({add,upload,browse,motion,toggle,reduced}:{
     </button>
     <button onClick={browse} title="查找并定位节点（/）" aria-keyshortcuts="/">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg><small>节点目录</small>
+    </button>
+    <button onClick={toggleScreen} aria-pressed={immersive}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6"/></svg>
+      <small>{immersive?'退出全屏':'全屏画布'}</small>
     </button>
     <button onClick={toggle} disabled={reduced} aria-pressed={motion && !reduced} aria-label="连线动效"
       title={reduced?'系统已开启减少动态效果':motion?'暂停连线动效':'开启连线动效'}>

@@ -1,3 +1,5 @@
+import { NodeInspector } from './NodeInspector.js';
+import { adoptClip, revisions } from '../../../businesses/canvas/revisions.js';
 import { NodeNavigator, PortChooser } from './NodeNavigator.js';
 import { creationSteps, taskQueue } from '../../../businesses/canvas/navigation.js';
 import { edgeAppearance, edgeFocus, edgeTheme } from './edge-state.js';
@@ -31,7 +33,7 @@ import { connectionError, outputImage, removeImageLinks, replaceImageReference }
 import { restoreGraph, type GraphEdit } from '../../../businesses/canvas/graph-history.js';
 import { connectionHints, quickLinks, alignDrag, groupSelection, type Guides } from '../../../businesses/canvas/interactions.js';
 import { AlignmentLines, SelectionTools } from './SelectionTools.js';
-import { MediaDialog, type PreviewItem } from './MediaPreview.js';
+import { ImageDownload, MediaDialog, type PreviewItem } from './MediaPreview.js';
 import { CanvasHeader } from './CanvasHeader.js';
 import { CanvasSidebar } from './CanvasSidebar.js';
 import { CanvasControls } from './CanvasControls.js';
@@ -51,6 +53,9 @@ interface CanvasActions {
   video: ReturnType<typeof useCanvasVideo>;
   project:CanvasProject;
   hints:Map<string,string>;
+  stale:Map<string,string>;
+  inspect:(id:string)=>void;
+  inspecting?:string;
   updateShot:(id:string,fields:Record<string,unknown>)=>void;
   moveShot:(id:string,delta:number)=>void;
   unlink:(id:string)=>void;
@@ -81,10 +86,10 @@ function CanvasCard({ id, type, data }: NodeProps<CanvasNode>) {
   const flow = useReactFlow<CanvasNode>();
   const measured = useStore(state => Boolean(state.nodeLookup.get(id)?.measured.width));
   const patch = (fields: Partial<CanvasNodeData>) => actions.patch(id, fields);
-  const useImage = (image: ImageRef) => actions.fromImage(id, image);
+  const clip=data.video && selectedVideo(actions.project.nodes.find(n=>n.id===id));
   const output = data.asset || displayedVersion(data)?.image;
   const accepts = Boolean(data.config && actions.models.includes(data.config.model));
-  const shared = (data.video || data.config) && promptFor(actions.project,id);
+
   const text = type === 'prompt';
   const extending=type==='video-extend';
   const merging=type==='video-merge';
@@ -103,11 +108,16 @@ function CanvasCard({ id, type, data }: NodeProps<CanvasNode>) {
     {board && <Handle type="target" id="shot" position={Position.Left} title="接入镜头" />}
     {data.config && <Handle type="target" id="reference" position={Position.Left} isConnectable={accepts} title={accepts ? "参考图输入" : "先选择可用图片模型"} />}
     {!data.character && (output || data.config) && <Handle type="source" id="image" position={Position.Right} title="图片输出" />}
-    <header title="双击聚焦此节点" onDoubleClick={event=>{
-      if ((event.target as HTMLElement).closest('details')) return;
+    <header title="双击标题编辑名称，双击空白处聚焦" onDoubleClick={event=>{
+      if ((event.target as HTMLElement).closest('details,button')) return;
       event.stopPropagation();
       void flow.fitView({nodes:[{id}],maxZoom:1.1,padding:.15,duration:200});
-    }}><strong>{data.character?'角色设计 · '+(data.character.profile.name || '未命名'):merging?'合并导出':extending?'视频续拍':data.video ? '视频生成' : text ? '共享提示词' : board ? '视频分镜' : data.asset?.name || '图片生成'}</strong>
+    }}><strong onDoubleClick={event=>{event.stopPropagation();actions.inspect(id);}}>{data.title?.trim() || (data.character?'角色设计 · '+(data.character.profile.name || '未命名'):merging?'合并导出':extending?'视频续拍':data.video ? '视频生成' : text ? '共享提示词' : board ? '视频分镜' : data.asset?.name || '图片生成')}</strong>
+      <button className="nodrag nopan" onClick={()=>actions.inspect(id)}>属性</button>
+      <button className="nodrag nopan" aria-label={data.collapsed?'展开节点':'折叠节点'} onClick={()=>{
+        if (actions.inspecting===id) actions.inspect('');
+        patch({collapsed:!data.collapsed});
+      }}>{data.collapsed?'展开':'折叠'}</button>
       <details className="nodrag nopan" onBlur={event=>{
         if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open=false;
       }} onKeyDown={event=>{
@@ -121,6 +131,38 @@ function CanvasCard({ id, type, data }: NodeProps<CanvasNode>) {
           <button disabled={actions.locked(id)} onClick={() => actions.remove(id)}>删除节点</button>
         </div>
       </details></header>
+    <div className="mov-node-fast nodrag nopan" role="toolbar" aria-label="快捷操作">
+      <button onClick={()=>actions.copy(id)}>复制</button>
+      {output && <ImageDownload image={output}/>}
+      {clip && <a href={clip.url} target="_blank" rel="noreferrer" download>打开原片</a>}
+      {(data.config || data.character || data.video) && <button disabled={actions.locked(id) || !!actions.project.execution}
+        onClick={()=>data.video?actions.video.prepare(id):actions.prepare(id)}>生成预检</button>}
+    </div>
+    {actions.stale.has(id) && <small className="mov-stale">待更新 · {actions.stale.get(id)}</small>}
+    {data.collapsed || actions.inspecting===id ? <div className="mov-compact nodrag nopan">
+      {output ? <button className="mov-canvas-preview" onClick={()=>actions.preview(output)}><img src={output.url} alt={output.name}/></button>
+        : clip ? <video controls preload="metadata" src={clip.url}/> : null}
+      <p>{data.text || data.config?.prompt || data.video?.prompt || data.character?.profile.name || (board?'分镜列表':merging?'合并导出':data.asset?.name)}</p>
+      <footer><button onClick={()=>actions.inspect(id)}>编辑属性</button>
+        <button onClick={()=>actions.copy(id)}>复制</button>
+        {(data.config || data.character || data.video) && <button disabled={actions.locked(id) || !!actions.project.execution}
+          onClick={()=>data.video?actions.video.prepare(id):actions.prepare(id)}>生成预检</button>}</footer>
+    </div> : <NodeFields id={id} type={type} data={data} measured={measured}/>}
+  </article>;
+}
+
+function NodeFields({id,data,type,measured=false}:Pick<CanvasNode,'id'|'type'|'data'> & {measured?:boolean}) {
+  const actions=useContext(Actions);
+  if (data.config && actions.linked.has(id)) {
+    const edge=actions.project.edges.find(e=>e.target===id && e.targetHandle==='reference');
+    const reference=edge && outputImage(actions.project,edge.source);
+    if (reference) data={...data,config:{...data.config,reference}};
+  }
+  const patch=(fields:Partial<CanvasNodeData>)=>actions.patch(id,fields);
+  const useImage=(image:ImageRef)=>actions.fromImage(id,image);
+  const shared=(data.video || data.config) && promptFor(actions.project,id);
+  const board=type==='storyboard', text=type==='prompt', merging=type==='video-merge';
+  return <>
     {(board || data.config || type==='video-generation') && <CastPicker project={actions.project} id={id} board={board}
       prompt={[shared,data.config?.prompt || data.video?.prompt].filter(Boolean).join('\n')}
       add={source=>actions.connect({source,target:id,sourceHandle:'cast',targetHandle:'cast'})}
@@ -143,7 +185,7 @@ function CanvasCard({ id, type, data }: NodeProps<CanvasNode>) {
         generate={() => actions.prepare(id)} resume={() => actions.resume(id)}
         upload={files => actions.upload(files.slice(0,1), undefined, id)} choose={() => actions.choose(id)}
         preview={actions.preview} useImage={useImage} />}
-  </article>;
+  </>;
 }
 const motionKey='metaontic-video.canvas.link-motion';
 const nodeTypes = { character:CanvasCard, 'video-extend':CanvasCard, 'video-merge':CanvasCard, 'video-generation':CanvasCard, prompt:CanvasCard, storyboard:CanvasCard, 'image-generation':CanvasCard, 'image-asset':CanvasCard };
@@ -153,6 +195,22 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
 }) {
   const [project, setProject] = useState(initial);
   const current = useRef(initial);
+  const root=useRef<HTMLDivElement>(null);
+  const [immersive,setImmersive]=useState(false);
+  const [inspecting,inspect]=useState('');
+  const inspectedNode=project.nodes.find(n=>n.id===inspecting);
+  const stale=useMemo(()=>revisions(project),[project.nodes,project.edges]);
+  useEffect(()=>{
+    function sync() { setImmersive(document.fullscreenElement===root.current); }
+    document.addEventListener('fullscreenchange',sync);
+    return ()=>document.removeEventListener('fullscreenchange',sync);
+  },[]);
+  function toggleScreen() {
+    if (document.fullscreenElement===root.current) {void document.exitFullscreen();return;}
+    if (immersive) {setImmersive(false);return;}
+    if (root.current?.requestFullscreen) void root.current.requestFullscreen().catch(()=>setImmersive(true));
+    else setImmersive(true);
+  }
   const flow = useReactFlow<CanvasNode>();
   const surface = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -177,7 +235,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
   const [choices,setChoices]=useState<ReturnType<typeof quickLinks>>([]);
   const {steps,missing,incomplete}=useMemo(()=>creationSteps(project),[project.nodes,project.edges]);
   const progress=attention?'核对异常任务':active?'查看生成进度':project.execution?'查看工作流':
-    !steps.length?'添加分镜':missing ? (steps.length-incomplete)+' / '+steps.length+' · '+(missing.type==='video-merge'?'合并成片':missing.data.video?'检查视频':'检查图片'):'预览成果';
+    !steps.length?'添加分镜':missing ? (steps.length-incomplete)+' / '+steps.length+' · '+(missing.type==='video-merge'?'合并成片':missing.data.video?'检查视频':'检查图片'):stale.size?'检查待更新结果':'预览成果';
   const selectedCount=project.nodes.filter(n=>n.selected && (n.data.config || n.data.video)).length;
   const [focus, setFocus] = useState('');
   const [error, setError] = useState('');
@@ -211,10 +269,14 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
   const bypass=useRef(false);
   function mediaFor(node:CanvasNode):PreviewItem[] {
     const {asset,results,clips,exports:cuts}=node.data;
-    return [...(asset?[asset]:[]),...(results || []).map(v=>v.image),
+    const items:PreviewItem[]=[...(asset?[asset]:[]),...(results || []).map(v=>v.image),
       ...(clips || []).map(v=>({name:v.config.prompt,url:v.url,video:true})),
       ...(cuts || []).filter(v=>v.localPath).map(v=>({name:'成片 · '+v.id.slice(0,8),video:true,
         url:new URL('api/file?path='+encodeURIComponent(v.localPath),document.baseURI).href}))];
+    const chosen=displayedVersion(node.data)?.image.url || selectedVideo(node)?.url;
+    const index=items.findIndex(item=>item.url===chosen);
+    if (index>0) items.unshift(...items.splice(index,1));
+    return items;
   }
   function previewSelection() {
     const node=current.current.nodes.find(n=>n.selected);
@@ -286,8 +348,9 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
     // Save the step ID and recovery handle together before submitting.
     const execution=workflowId ? recordAttempt(current.current,id,workflowId) : current.current.execution;
     const firstClip=fields.clips?.[0]?.id;
+    const refresh=firstClip && execution?.steps.some(s=>s.node===id && s.attempt===firstClip) ? execution.refreshEdges : undefined;
     return change(old => ({ ...old, execution,
-      edges:firstClip ? old.edges.map(e=>e.source===id && e.sourceHandle==='video' && !e.data?.clipId
+      edges:firstClip ? old.edges.map(e=>e.source===id && e.sourceHandle==='video' && (!e.data?.clipId || refresh?.includes(e.id))
         ? {...e,data:{...e.data,clipId:firstClip}} : e) : old.edges,
       nodes:old.nodes.map(node => node.id === id && (!attempt || node.data.pending?.id === attempt)
       ? { ...node, data:{ ...node.data, ...fields } } : node) }));
@@ -636,6 +699,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
   }
   function locate(id:string) {
     setTasks(false);
+    inspect('');
     browse(false);
     change(old=>({...old,nodes:old.nodes.map(n=>({...n,selected:n.id===id})),
       edges:old.edges.map(e=>e.selected?{...e,selected:false}:e)}),false);
@@ -662,7 +726,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
     fitAfterEdit();
   }
   const linked = useMemo(() => new Set(project.edges.filter(edge=>edge.targetHandle==='reference' || !edge.targetHandle).map(edge => edge.target)),[project.edges]);
-  const actions = useMemo<CanvasActions>(() => ({ project,video,
+  const actions = useMemo<CanvasActions>(() => ({ project,video,stale,inspect,inspecting,
         derive:(id,merge)=>{
           const node=project.nodes.find(n=>n.id===id);
           if (node) derive(adjacent(node),merge,id);
@@ -691,7 +755,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
           const source = current.current.nodes.find(node => node.id === id);
           if (source) newImage(adjacent(source),id);
         },
-      }), [project,hints,video,models,model,modelMessage,focus,confirmation?.node,linked,workspace,request]);
+      }), [project,stale,inspecting,hints,video,models,model,modelMessage,focus,confirmation?.node,linked,workspace,request]);
 
   const focusKey=edgeFocus(project.nodes);
   const styledEdges=useMemo<CanvasProject['edges']>(()=>
@@ -702,7 +766,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
     })),[project.edges,focusKey]);
   const selectedEdges=project.edges.filter(e=>e.selected);
   const inspected=selectedEdges.length===1 && !project.nodes.some(n=>n.selected) ? selectedEdges[0] : undefined;
-  return <div className="mov-canvas mov-wb-theme" onKeyDown={event => {
+  return <div ref={root} data-immersive={immersive} className="mov-canvas mov-wb-theme" onKeyDown={event => {
     if (library!==undefined || batch || runner || planning || templatesOpen || video.offer) return;
     if (event.nativeEvent.isComposing || (event.target as HTMLElement).closest('input,textarea,select,button,video,dialog,[contenteditable]')) return;
     if (!picker && !confirmation && !preview && !menu && !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat) {
@@ -719,7 +783,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
       const node = current.current.nodes.find(item => item.selected);
       if (node) { event.preventDefault(); edit(duplicateSelection); fitAfterEdit(); }
     }
-    if (event.key === 'Escape') { setHints(new Map()); setTasks(false); setMenu(undefined); setPreview(undefined); setPicker(undefined); if (!busy) cancelImage(); }
+    if (event.key === 'Escape') { inspect(''); if (immersive && !document.fullscreenElement) setImmersive(false); setHints(new Map()); setTasks(false); setMenu(undefined); setPreview(undefined); setPicker(undefined); if (!busy) cancelImage(); }
   }} onPaste={event => {
     if ((event.target as HTMLElement).closest('input,textarea,[contenteditable]')) return;
     const files = Array.from<File>(event.clipboardData.files).filter(file => file.type.startsWith('image/'));
@@ -729,6 +793,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
       if (attention || active) return setTasks(true);
       if (project.execution) {setReviewSelection(false); setRunner(true); return;}
       if (missing) return locate(missing.id);
+      if (stale.size) return locate(stale.keys().next().value!);
       if (!steps.length) {setPlanning(true);return;}
       const result=[...steps].reverse().flatMap(mediaFor)[0];
       if (result) setPreview(result); else setTasks(true);
@@ -742,7 +807,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
         return setError('连接条件已变化，请重新连线。');
       connect(link);
     }}/>}
-    <CanvasSidebar browse={()=>browse(true)} motion={motion} reduced={reduced} toggle={toggleMotion} add={element => { const rect=element.getBoundingClientRect(); showMenu(rect.right+6,rect.top,center()); }} upload={() => openFiles()} />
+    <CanvasSidebar immersive={immersive} toggleScreen={toggleScreen} browse={()=>browse(true)} motion={motion} reduced={reduced} toggle={toggleMotion} add={element => { const rect=element.getBoundingClientRect(); showMenu(rect.right+6,rect.top,center()); }} upload={() => openFiles()} />
     <div className="mov-canvas-surface" data-motion={motion && !reduced} ref={surface} tabIndex={0}
       onMouseDownCapture={e=>{bypass.current=e.altKey;}}
       onMouseMoveCapture={e=>{bypass.current=e.altKey;}} onDragOver={event => event.preventDefault()}
@@ -862,6 +927,12 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
             copy={()=>{edit(duplicateSelection);fitAfterEdit();}}/>
           <Background gap={24} size={1.2} color="var(--canvas-dot)" />
         </ReactFlow>
+        {inspectedNode && <NodeInspector key={inspectedNode.id} node={inspectedNode} close={()=>inspect('')}
+          locked={locked(inspecting) || !!project.execution} patch={fields=>patch(inspecting,fields)}
+          downstream={project.edges.filter(e=>e.source===inspecting && ['clip','previous'].includes(e.targetHandle)).length}
+          sync={clip=>change(old=>adoptClip(old,inspecting,clip))}>
+          <NodeFields id={inspecting} type={inspectedNode.type} data={inspectedNode.data}/>
+        </NodeInspector>}
       </Actions.Provider>
       <AlignmentLines guides={guides}/>
       {!project.nodes.length && <CanvasEmptyState plan={()=>setPlanning(true)} roles={()=>setLibrary('')} browse={()=>setTemplatesOpen(true)} create={initialNode} template={startTemplate} />}
@@ -873,7 +944,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
         <button title="快捷键 V" onClick={()=>quick('video')}>＋ 视频</button>
 
         <button className="mov-canvas-primary" disabled={busy || !!video.preparing || !!confirmation || !!video.offer}
-          onClick={()=>{setReviewSelection(false);setRunner(true);}}>{project.execution?'查看工作流':'运行工作流'}</button>
+          onClick={()=>{setReviewSelection(false);setRunner(true);}}>{project.execution?'查看工作流':stale.size?'运行工作流 · '+stale.size+' 待更新':'运行工作流'}</button>
         <button onClick={()=>choose('')}>素材库</button>
         <button aria-pressed={tasks} onClick={()=>setTasks(!tasks)}>任务 · {attention ? activity.filter(item=>item.state==='failed'||item.state==='unknown').length+' 需处理' : active+' 进行中'}</button>
         <details className="mov-more-tools" onBlur={e=>{if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open=false;}}
