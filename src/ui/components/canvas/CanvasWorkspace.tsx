@@ -145,8 +145,8 @@ function CanvasCard({ id, type, data }: NodeProps<CanvasNode>) {
 const motionKey='metaontic-video.canvas.link-motion';
 const nodeTypes = { character:CanvasCard, 'video-extend':CanvasCard, 'video-merge':CanvasCard, 'video-generation':CanvasCard, prompt:CanvasCard, storyboard:CanvasCard, 'image-generation':CanvasCard, 'image-asset':CanvasCard };
 
-export function CanvasWorkspace({ initial, back, workspace, projectId, request = imageRequest }: {
-  initial: CanvasProject; back:()=>void; workspace:string; projectId?:string; request?:typeof imageRequest;
+export function CanvasWorkspace({ initial, back, workspace, projectId, openCharacters, request = imageRequest }: {
+  initial: CanvasProject; openCharacters?:boolean; back:()=>void; workspace:string; projectId?:string; request?:typeof imageRequest;
 }) {
   const [project, setProject] = useState(initial);
   const current = useRef(initial);
@@ -155,7 +155,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
   const input = useRef<HTMLInputElement>(null);
   const uploadPosition = useRef<XYPosition | undefined>(undefined);
   const [menu, setMenu] = useState<{ x:number; y:number; point:XYPosition; source?:string; node?:string }>();
-  const [library,setLibrary]=useState<string>();
+  const [library,setLibrary]=useState<string>(openCharacters ? '' : undefined);
   const [planning,setPlanning]=useState(false);
   const [templatesOpen,setTemplatesOpen]=useState(false);
   const [reviewSelection,setReviewSelection]=useState(false);

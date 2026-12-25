@@ -48,7 +48,7 @@ export function createProjectLibrary({ h, t }: any) {
   }
 
   return function ProjectLibrary({ rows, search, setSearch, library, setLibrary, selected, selectProject,
-    openConversation, showCreate, failed, loading, retry }: any) {
+    openConversation, showCreate, failed, loading, retry, heading, description }: any) {
     const options = (key: string) => [...new Set<string>(rows.map(row => row[key]).filter(Boolean))];
     const types = options('workType').sort((a,b) => workType(a).localeCompare(workType(b)));
     const statuses = options('status').sort((a,b) => stateTitle(a).localeCompare(stateTitle(b)));
@@ -71,9 +71,9 @@ export function createProjectLibrary({ h, t }: any) {
     const empty = (glyph: string, heading: string, detail: string, button: any) => h('div', { className:'mov-ws-empty', role:'status' },
       h('span', { className:'mov-ws-placeholder' }, icon(glyph)), h('h3', null, heading), h('p', null, detail), button);
 
-    return h('div', { className:'mov-panel-home mov-project-library', 'data-workbench-projects':'' },
+    return h('div', { className:'mov-project-library', 'data-workbench-projects':'' },
       h('header', { className:'mov-ws-section-header mov-project-heading' },
-        h('div', null, h('h2', null, t('panelAllProjects')), h('p', null, t('projectLibraryDescription'))),
+        h('div', null, h('h2', null, heading || t('panelAllProjects')), h('p', null, description || t('projectLibraryDescription'))),
         h('button', { type:'button', className:'mov-wb-button mov-ws-primary', 'data-primary':'', onClick:showCreate },
           icon('plus'), t('panelNewCreation'))),
       rows.length ? h('div', { className:'mov-project-toolbar' },
@@ -110,7 +110,8 @@ export function createProjectLibrary({ h, t }: any) {
 }
 
 export const PROJECT_LIBRARY_CSS = `
-.mov-project-library{container:mov-projects / inline-size}
+.mov-project-library{container:mov-projects / inline-size;max-width:var(--ws-width);padding:36px var(--ws-inline-padding) 40px;margin:0 auto}
+.mov-project-library h2{font-size:var(--ws-font-title);font-weight:600;line-height:1.3;letter-spacing:-.02em;margin:4px 0 0}
 .mov-project-heading{margin-bottom:var(--ws-space-6)}
 .mov-project-heading h2{margin:0}
 .mov-project-heading p{margin:var(--ws-space-2) 0 0;color:var(--home-secondary);font-size:var(--ws-font-body)}
