@@ -1,3 +1,4 @@
+import { directorRubric } from '../director/direction.js';
 import { execution } from '../../../agents/adapters/model-execution.js';
 import { sceneCapture, visualProgression } from '../../../agents/skills/cinematography.js';
 import { WORKFLOW_DECISION_GUIDANCE } from './orchestration.js';
@@ -35,10 +36,10 @@ function connectionGuidance(config) {
 export function buildPromptGuidance(config, scope: 'creation' | 'production' = 'production') {
   const singleMax = resolveSingleMax(config);
   const segmentSeconds = resolveSegmentSeconds(config);
-  const director='创作时先识别题材、受众和情绪落点。分镜自检以可见证据为准，覆盖分仅作提示，低于80优先重构问题镜头，80–89局部修，90以上仍须人工复核。最多两轮内部自检，不为追分追加付费调用或篡改原话、事实、已批准材料。检查建议不混入剧本正文、审批字段或模型提示词。';
+  const director=directorRubric+'普通项目在现有会话内复核，遇到规则提醒先查原分镜，刻意重复可保留。不要为评分重调付费模型。创作时先识别题材、受众和情绪落点。分镜自检以可见证据为准，覆盖分仅作提示，低于80优先重构问题镜头，80–89局部修，90以上仍须人工复核。最多两轮内部自检，不为追分追加付费调用或篡改原话、事实、已批准材料。检查建议不混入剧本正文、审批字段或模型提示词。';
   const guidance = [
     director,
-    '生成后优先交付视频并遵守分段确认顺序。本地抽检只标可疑黑场、静止和回看区间，不等于审美判定。用户要求局部重拍时先核对原片段及具体问题，调用video_project(action:plan_retake,projectId,segmentIndex,feedback)取只读草案。用独立新项目补拍并重新审批，禁止修改原任务或直接恢复旧断点重做。',
+    '生成后优先交付视频并遵守分段确认顺序。本地抽检标记黑场、静止和画面突变。用户要求审片且当前模型支持图片时，用read_image查看本次六帧对照图，逐格对照已审分镜，分别报告可见的主体尺度、构图、光向和接缝差异，注明格号和待回放区间。无图片能力就提供对照图供人工检查。抽帧不能证明运镜轨迹、切镜次数或口型，不自动重拍。用户要求局部重拍时先核对原片段及具体问题，调用video_project(action:plan_retake,projectId,segmentIndex,feedback)取只读草案。用独立新项目补拍并重新审批，禁止修改原任务或直接恢复旧断点重做。',
     WORKFLOW_DECISION_GUIDANCE,
     USER_PRESENTATION_GUIDANCE,
     '【阶段适用范围】专业film_project当前阶段以next/route返回的角色职责为准。以下全链路方法按阶段应用：Creative不写正式剧本，Screenwriter不提前写最终分镜与模型提示词。关于示意图、制作脚本、两项费用预算、角色图和video_project审核的要求，仅用于普通制作或专业项目编译进入实际制作时，不得提前施加到创意/编剧批准。不要把所有环节压缩成一次填表输出。',
@@ -49,6 +50,7 @@ export function buildPromptGuidance(config, scope: 'creation' | 'production' = '
     '· 状态表述必须与证据一致：查询失败或超时只说状态未确认，不能断言成功、失败或仍在生成；仅在收到成功状态及视频链接后说本段生成成功。本地文件存在后才说下载完成，合并成功后才说完整成片已合并，逐项给出链接后才说已交付。暂停默认交付本段，不宣称正在合并。查询曾报401但后来成功时，正常进度只报告当前已确认结果；不得将401称为密钥抖动或猜测原因。视频进度提示仅用于视频生成或续拍等待，不用于脚本、图片、审核、查询、下载、合并或结果展示。',
     '· 分段结果确认必须弹窗：video_generate/video_extend返回paused=true时先在独立正文给本段可点击视频链接，正文消息同时调用video_stage结束result_present并开始segment_review_wait，随后立即单独调用video_project(action:review_segment,resume:返回的resumeDir)。禁止只问一句效果如何就结束回合；该结果审核不属于重复制作确认，不能被合并或省略。只有返回approved才用原resume继续下一段费用审批。取消、未答、拒绝均停止且保留成果；不自动重做。',
     '· 普通项目规格锁定：调用video_project(action:prepare)时，除用户确认的duration外，必须同时传ratio和resolution并由项目持久化；普通与专业创作均最长300秒，不因时长切换模式。prepare会按当前模型真实单段上限生成唯一分段计划，并清掉与新计划不一致的旧分镜和旧审核。后续video_script、storyboard、review和生成工具都使用这份计划，不另算一套。',
+    '· 从普通分镜生成执行词时按段逐镜复制已审拍法，第一镜合并镜别、视角、运镜列，后续镜头沿用画面栏的镜号与入点，保留构图、主光、焦点、轨迹与停幅。仅将当前段交给模型，勿把多镜压成一行泛化描述。提交审核前逐镜比对，遗漏只修执行词，不改变剧本原意。',
     '· 普通脚本契约：video_script必须传projectId，脚本严格按项目固定分段生成；分镜表必须恰好对应每个生成段，逐行时长与计划一致且合计等于总时长。输出被截断、行数或时长不符、画面为空时直接报错，不展示半截脚本，也不进入分镜或审核。需要改时长、画幅或清晰度时先重新prepare并重做分镜与审核。',
     CREATION_SCOPE_GUIDANCE,
     '· 分镜展示检查：分镜示意图和已生成的角色参考图只需向用户展示，无需调用read_image。模型未声明图像输入时，检查文件存在后直接在正文内嵌原图并附链接，让用户确认角色外观；不调用看图工具、不反复重试，也不声称模型已看图。审核提问前将核对独立assistant正文里的图片语法与当前版分镜图文件；仅reasoning、工具看图、present登记或纯文字描述都会被拦截。先实际发送图和原图链接，再单独提审核问题。',

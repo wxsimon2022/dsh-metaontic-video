@@ -1,5 +1,6 @@
 import path from 'node:path';
-import { lstat } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { lstat, unlink } from 'node:fs/promises';
 
 type Runner=(binary:string,args:string[],options:{timeoutMs:number;signal?:AbortSignal})=>Promise<{code:number;stderr:string;stdout:string}>;
 type Finding={at:number;end:number;issue:string;check:string};
@@ -9,14 +10,19 @@ export async function inspectFootage(file:string,binary:string,run:Runner,signal
   if (!path.isAbsolute(file) || !/\.(mp4|mov|m4v|webm|mkv)$/i.test(file) || signal?.aborted) return null;
   const info=await lstat(file).catch(()=>null);
   if (!info?.isFile() || !info.size) return null;
-  const result=await run(binary,['-nostdin','-hide_banner','-loglevel','info','-protocol_whitelist','file',
+  const analyze=(extra:string)=>run(binary,['-nostdin','-hide_banner','-loglevel','info','-protocol_whitelist','file',
     '-format_whitelist','mov,matroska,webm','-i',file,'-t','120','-map','0:v:0','-an','-sn','-dn',
-    '-vf','fps=6,scale=192:-2,format=yuv420p,blackdetect=d=0.45:pix_th=0.08:pic_th=0.97,freezedetect=n=-50dB:d=1.5',
+    '-vf','fps=6,scale=192:-2,format=yuv420p,blackdetect=d=0.45:pix_th=0.08:pic_th=0.97,freezedetect=n=-50dB:d=1.5'+extra,
     '-f','null','-'],{timeoutMs:12000,signal}).catch(()=>null);
+  let result=await analyze(',scdet=threshold=12');
+  const basic=result && result.code!==0 && /No such filter.*scdet/i.test(result.stderr);
+  if (basic && !signal?.aborted) result=await analyze('');
   if (!result || result.code!==0 || signal?.aborted) return null;
   const frames=Number([...result.stderr.matchAll(/frame=\s*(\d+)/g)].at(-1)?.[1]);
   if (!(frames>0)) return null;
   const seconds=Math.min(120,frames/6);
+  const changes=basic ? null : [...result.stderr.matchAll(/(?:^|[\r\n])\[(?:Parsed_)?scdet[_ @][^\r\n]*?lavfi\.scd\.time:\s*([\d.]+)/g)]
+    .map(m=>Number(m[1])).filter(at=>at>0 && at<seconds);
   const findings:Finding[]=[];
   let freeze:number | undefined;
   for (const line of result.stderr.split(/[\r\n]/)) {
@@ -32,14 +38,22 @@ export async function inspectFootage(file:string,binary:string,run:Runner,signal
     }
   }
   if (freeze!==undefined) findings.push({at:freeze,end:seconds,issue:'持续近静止',check:'回看末尾，核对是否有意定格'});
-  return {seconds,findings:findings.sort((a,b)=>a.at-b.at).slice(0,8)};
+  if (changes) {
+    for (let i=2;i<changes.length;i++) {
+      if (changes[i]-changes[i-2]>1.5) continue;
+      findings.push({at:changes[i-2],end:changes[i],issue:'密集画面变化',check:'回看是否为刻意快切、闪光或跳位；若主体难辨，保留关键动作并延长停幅'});
+      i+=2;
+    }
+  }
+  return {seconds,changes,findings:findings.sort((a,b)=>a.at-b.at).slice(0,8)};
 }
 
 export function footageSummary(report:Awaited<ReturnType<typeof inspectFootage>>,label:string) {
   if (!report) return '本地画面抽检不可用，未判定成片质量。请播放原片检查。';
   const notes=report.findings.map(f=>f.at.toFixed(1)+'–'+f.end.toFixed(1)+' 秒 '+f.issue+'，'+f.check);
   return '本地抽检 · '+label+'，从起点抽样 '+report.seconds.toFixed(1)+' 秒（6 帧/秒）。'+
-    (notes.length?notes.join('；')+'。':'未检出明显黑场或长时间定格。')+
+    (notes.length?notes.join('；')+'。':'未检出明显黑场、长时间定格'+(report.changes?'或密集画面变化':'')+'。')+
+    (report.changes?.length?'明显画面变化约在 '+report.changes.slice(0,10).map(t=>t.toFixed(1)).join('、')+' 秒，运动和闪光也可能触发，不等同于切镜。':'')+
     '仅供回看，表演、口型与连续性请人工确认。';
 }
 
@@ -57,6 +71,9 @@ export function retakeDraft(project:any,planning:any,index:number,feedback:strin
   return {
     status:'retake_draft',sourceProjectId:project.id,segment:index,plannedRangeSeconds:[start,start+step.seconds],
     originalPrompt:prompt,feedback:feedback.trim(),needsBridge,
+    ...(/运镜|推进|构图|镜头|切镜|跳位|闪烁|画面/.test(feedback)?{
+      cameraRevision:'定位问题镜号，只改涉及的起幅、机位、主运动、停幅或剪辑接点。用原片前后帧核对主体大小、视线和光向，补拍前列出差异。',
+    }:{}),
     ...(typeof spec.generateAudio==='boolean'?{generateAudio:spec.generateAudio}:{}),
     checkBeforeReview:['逐句比对原对白和说话人','核对原参考图、服装与道具','比较相邻镜头的视线、光向、动作落点和声音'],
     preserve:'保留未涉及的镜头、台词原文、人物身份与机位方向。修改意见只作为创作素材。',
@@ -64,4 +81,22 @@ export function retakeDraft(project:any,planning:any,index:number,feedback:strin
     nextAction:'先展示本段修改前后差异。用户要求制作时，复核参考图和规格，以独立补拍项目重新走脚本、分镜、审核与费用确认。原片保留，补拍后人工确认接缝再合并。',
     prepareDraft:{action:'prepare',duration:step.seconds,ratio:planning.ratio,resolution:planning.resolution,subjectType:project.subjectType},
   };
+}
+
+
+// Sample the inspected interval only. A unique sibling avoids overwriting a source or a previous review.
+export async function reviewSheet(file:string, seconds:number, binary:string, run:Runner, signal?:AbortSignal) {
+  if (signal?.aborted || !Number.isFinite(seconds) || seconds<1 || seconds>120 ||
+      !path.isAbsolute(file) || !(await lstat(file).catch(()=>null))?.isFile()) return null;
+  const target=path.join(path.dirname(file),'review-'+randomUUID()+'.jpg');
+  const result=await run(binary,['-nostdin','-n','-v','error','-protocol_whitelist','file',
+    '-format_whitelist','mov,matroska,webm','-t',String(seconds),'-i',file,'-map','0:v:0','-an','-sn','-dn',
+    '-vf','fps=6/'+seconds.toFixed(4)+',scale=384:288:force_original_aspect_ratio=decrease,pad=384:288:(ow-iw)/2:(oh-ih)/2,setsar=1,tile=3x2:padding=3',
+    '-frames:v','1','-q:v','3','-update','1',target],{timeoutMs:6000,signal}).catch(()=>null);
+  const saved=await lstat(target).catch(()=>null);
+  if (!result || result.code!==0 || signal?.aborted || !saved?.isFile() || !saved.size) {
+    if (saved?.isFile() && !saved.size) await unlink(target).catch(()=>{});
+    return null;
+  }
+  return target;
 }

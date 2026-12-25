@@ -1,3 +1,4 @@
+import { cameraSequence, repeatedMoves } from '../director/direction.js';
 import { dictionReview } from '../director/diction.js';
 import { AUDIO_MARKER } from '../../../agents/audio/audio-timeline.js';
 import { resolveAudioStrategy } from '../../../agents/audio/audio-strategy-resolver.js';
@@ -131,9 +132,8 @@ export function compileSeedancePrompt(spec: VideoPromptSpecification) {
   let shotNumber = 0;
   const authored = markers.length ? creativeIntent.split(/\r?\n/).filter(line => !markers.some(([, marker]) => marker === line)).join('\n') : creativeIntent;
   // Review motion per shot, never strip or rewrite the approved material or dialogue.
-  const motions=timeline.map(t=>t.body.match(/(?:【(?:镜头运动|运镜)】|运镜[：:])\s*(缓慢推进|推进|推近|跟拍|横移|环绕|拉远)/)?.[1]);
-  if (motions.some((m,i)=>m && i>=2 && m===motions[i-1] && m===motions[i-2]))
-    report('WARNING','REPEATED_CAMERA_MOVE','连续三镜使用相同运动，请核对运动动机；保留有意重复。');
+  const motionNote=repeatedMoves(cameraSequence(authored));
+  if (motionNote) report('WARNING','REPEATED_CAMERA_MOVE',motionNote);
   const plot = capability.seedance_family === '2.0' && timeline.length && !issues.some(issue => issue.code === 'SEEDANCE_TIMELINE')
     ? authored.replace(/^(【执行内容】)?\[\d+[–-]\d+ms\](?=\s|$)/gm, (_match, prefix) => `${prefix || ''}镜头${++shotNumber}：`)
     : authored;

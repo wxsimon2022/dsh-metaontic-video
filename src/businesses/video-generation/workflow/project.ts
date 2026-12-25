@@ -1,4 +1,4 @@
-import { inspectFootage, footageSummary } from '../director/footage.js';
+import { inspectFootage, footageSummary, reviewSheet } from '../director/footage.js';
 import { resolveBinary, runProcess } from '../media/ffmpeg.js';
 import path from 'node:path';
 import { dshHome } from '../../../shared/paths/index.js';
@@ -175,8 +175,13 @@ export function withProjectApproval(tool, config) {
           const file=result.merged ? result.videoPath : last?.localPath || result.previewPath || result.videoPath;
           if (!file || (result.status!=='succeeded' && !result.paused)) return result;
           const label=last?.localPath===file?'第'+last.index+'段（段内时间）':'本次交付文件';
-          const report=await inspectFootage(file,resolveBinary(config,'ffmpegBinary','ffmpeg'),runProcess,exec?.signal);
+          const binary=resolveBinary(config,'ffmpegBinary','ffmpeg');
+          const report=await inspectFootage(file,binary,runProcess,exec?.signal);
           result.note=[result.note,footageSummary(report,label)].filter(Boolean).join('\n');
+          if (report) {
+            const sheet=await reviewSheet(file,report.seconds,binary,runProcess,exec?.signal);
+            if (sheet) result.note+='\n本地六帧对照图（抽检区间内从左到右、从上到下）仅供回看，不是成片：'+sheet;
+          }
         } catch { /* Preserve delivery and billing state. */ }
       }
       return result;
