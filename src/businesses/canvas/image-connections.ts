@@ -7,12 +7,21 @@ export function outputImage(project: CanvasProject, id: string) {
   return data?.asset || (data && displayedVersion(data)?.image);
 }
 
-export function connectionError(project: CanvasProject, link: Pick<Connection, 'source' | 'target'>, models: string[]) {
+export function connectionError(project: CanvasProject, link: Pick<Connection, 'source' | 'target'> & Partial<Pick<Connection,'sourceHandle'|'targetHandle'>>, models: string[]) {
   if (link.source === link.target) return '节点不能引用自己的图片。';
-  if (!outputImage(project, link.source)) return '来源节点还没有可引用的图片。';
+  const source = project.nodes.find(node => node.id === link.source);
   const target = project.nodes.find(node => node.id === link.target);
-  if (!target?.data.config || !models.includes(target.data.config.model)) return '目标节点需先选择支持参考图的图片模型。';
+  if (!source || !target) return '找不到节点。';
+  const text = source.type === 'prompt';
+  const board = target.type === 'storyboard';
+  const port = board ? 'shot' : text ? 'prompt' : 'reference';
+  if ((link.targetHandle && link.targetHandle !== port) || (text && board)) return '请连接相同类型的端口。';
   if (project.edges.some(edge => edge.source === link.source && edge.target === link.target)) return '这两个节点已经连接。';
+  if (board) return source.data.asset || source.data.config ? '' : '请选择图片节点。';
+  if (!target.data.config) return '请选择图片生成节点。';
+  if (text) return '';
+  if (!outputImage(project, link.source)) return '来源节点还没有可引用的图片。';
+  if (!models.includes(target.data.config.model)) return '目标节点需先选择支持参考图的图片模型。';
 
   const seen = new Set<string>();
   const visit = [link.target];
@@ -29,14 +38,14 @@ export function connectionError(project: CanvasProject, link: Pick<Connection, '
 export function replaceImageReference(project: CanvasProject, target: string, image?: ImageRef, edge?: Edge): CanvasProject {
   return {
     ...project,
-    edges:[...project.edges.filter(item => item.target !== target), ...(edge ? [edge] : [])],
+    edges:[...project.edges.filter(item => item.target !== target || item.targetHandle === 'prompt'), ...(edge ? [edge] : [])],
     nodes:project.nodes.map(node => node.id === target && node.data.config
       ? { ...node, data:{ ...node.data, config:{ ...node.data.config, reference:image } } } : node),
   };
 }
 
 export function removeImageLinks(project: CanvasProject, edges: Edge[]) {
-  const targets = new Set(edges.map(edge => edge.target));
+  const targets = new Set(edges.filter(edge => !edge.targetHandle || edge.targetHandle === 'reference').map(edge => edge.target));
   const removed = new Set(edges.map(edge => edge.id));
   return {
     ...project,
