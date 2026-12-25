@@ -1,0 +1,98 @@
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { videoRequest, type CanvasProject } from '../../../businesses/canvas/canvas-store.js';
+import { videoConfig, applyVideoRun, taskLocked } from '../../../businesses/canvas/video-flow.js';
+import type { CanvasNodeData, VideoInput, VideoRun } from '../../../businesses/canvas/types.js';
+
+export interface VideoOffer {
+  id:string; node:string; config:VideoInput; cny:number; priceDate:string; notes:string[];
+}
+
+export function useCanvasVideo(current:MutableRefObject<CanvasProject>,
+  patch:(id:string,fields:Partial<CanvasNodeData>)=>boolean, report:(error:string)=>void,
+  request=videoRequest) {
+  const [models,setModels]=useState<string[]>([]);
+  const [offer,setOffer]=useState<VideoOffer>();
+  const [preparing,setPreparing]=useState('');
+  const busy=useRef(new Set<string>());
+  const opening=useRef(false);
+  const mounted=useRef(false);
+  const find=(id:string)=>current.current.nodes.find(node=>node.id===id)?.data;
+  function apply(node:string,run:VideoRun) {
+    const data=find(node);
+    if (!data || data.videoPending?.id!==run.id || JSON.stringify(data.videoPending.run)===JSON.stringify(run)) return;
+    patch(node,applyVideoRun(data,run));
+  }
+  async function query(node:string, resume=false) {
+    const pending=find(node)?.videoPending;
+    if (!pending || busy.current.has(pending.id)) return;
+    busy.current.add(pending.id);
+    try {
+      const run=await request(resume?'resume':'status',{id:pending.id});
+      if (mounted.current) apply(node,run);
+    } catch {
+      if (mounted.current) apply(node,{...pending.run,id:pending.id,state:'unknown',message:'查询中断，请查原任务。'});
+    } finally { busy.current.delete(pending.id); }
+  }
+  useEffect(()=>{
+    mounted.current=true;
+    const poll=()=>{
+      for(const node of current.current.nodes) {
+        const pending=node.data.videoPending;
+        if (pending && (!pending.run || pending.run.state==='running')) void query(node.id);
+      }
+    };
+    poll();
+    const timer=window.setInterval(poll,3500);
+    return ()=>{ mounted.current=false; window.clearInterval(timer); };
+  },[request]);
+  async function reload() {
+    try {
+      const response=await request('models');
+      if (mounted.current) setModels(response.models || []);
+    } catch { if (mounted.current) report('视频模型读取失败，请检查插件设置并重试。'); }
+  }
+  const hasVideo=current.current.nodes.some(n=>n.data.video);
+  useEffect(()=>{ if (hasVideo) void reload(); },[request,hasVideo]);
+  useEffect(()=>{
+    if (models.length) for (const node of current.current.nodes) {
+      if (node.data.video && !node.data.video.model) patch(node.id,{video:{...node.data.video,model:models[0]}});
+    }
+  },[models,hasVideo]);
+  async function prepare(node:string) {
+    const data=find(node);
+    if (opening.current || offer || !data || taskLocked(data)) return;
+    opening.current=true;
+    setPreparing(node);
+    report('');
+    try {
+      const config=videoConfig(current.current,node);
+      const result=await request('prepare',{config});
+      if (mounted.current && find(node)) setOffer({...result,node,config});
+    } catch (error) { if (mounted.current) report(error.message); }
+    finally { opening.current=false; if (mounted.current) setPreparing(''); }
+  }
+  function cancel() {
+    if (offer) void request('cancel',{id:offer.id}).catch(()=>{});
+    setOffer(undefined);
+  }
+  async function submit() {
+    if (!offer || busy.current.has(offer.id)) return;
+    const {id,node,config}=offer;
+    const data=find(node);
+    if (!data || taskLocked(data)) return;
+    // Persist the recovery handle before any paid request can leave the browser.
+    if (!patch(node,{videoPending:{id,config}})) { cancel(); return; }
+    busy.current.add(id);
+    setOffer(undefined);
+    try { await request('submit',{id,confirmed:true}); }
+    catch (error) {
+      if (mounted.current && error.rejected) apply(node,{id,state:'failed',message:error.message});
+      else if (mounted.current) report('提交回执未收到，正在核对原视频任务。');
+    } finally { busy.current.delete(id); }
+  }
+  async function download(id:string) {
+    const result=await request('download',{id});
+    return result.localPath as string;
+  }
+  return {models,offer,preparing,reload,prepare,submit,cancel,query,download};
+}

@@ -13,6 +13,17 @@ export function connectionError(project: CanvasProject, link: Pick<Connection, '
   const target = project.nodes.find(node => node.id === link.target);
   if (!source || !target) return '找不到节点。';
   const text = source.type === 'prompt';
+  if (target.data.video) {
+    const port=link.targetHandle;
+    if (text) return port==='prompt' ? '' : '请接入视频节点的文字端口。';
+    if ((!source.data.asset && !source.data.config) || !['first','last','references'].includes(port))
+      return '请将图片连至首帧、尾帧或多图参考端口。';
+    const images=project.edges.filter(edge=>edge.target===link.target && edge.targetHandle!=='prompt');
+    if (images.some(edge=>(edge.targetHandle==='references') !== (port==='references')))
+      return '多图参考与首尾帧不能混用，请先移除原有连线。';
+    if (images.some(edge=>edge.source===link.source && edge.targetHandle===port)) return '素材已连接。';
+    return '';
+  }
   const board = target.type === 'storyboard';
   const port = board ? 'shot' : text ? 'prompt' : 'reference';
   if ((link.targetHandle && link.targetHandle !== port) || (text && board)) return '请连接相同类型的端口。';

@@ -29,7 +29,38 @@ export interface CanvasRun {
   image?: ImageRef;
   completedAt?: string;
 }
+export type VideoRole = 'first' | 'last' | 'references';
+export interface VideoSettings {
+  model: string;
+  prompt: string;
+  ratio: '16:9' | '9:16';
+  resolution: '480p' | '720p';
+  duration: number;
+  generateAudio: boolean;
+}
+export interface VideoInput extends VideoSettings {
+  images: { role: VideoRole; image: ImageRef }[];
+}
+export interface VideoRun {
+  id: string;
+  state: CanvasRun['state'];
+  taskId?: string;
+  url?: string;
+  completedAt?: string;
+  message?: string;
+}
+export interface VideoVersion {
+  id: string;
+  taskId: string;
+  url: string;
+  completedAt: string;
+  config: VideoInput;
+}
 export interface CanvasNodeData {
+  video?: VideoSettings;
+  videoPending?: { id: string; config: VideoInput; run?: VideoRun };
+  clips?: VideoVersion[];
+  selectedClip?: string;
   text?: string;
   config?: ImageConfig;
   asset?: ImageRef;

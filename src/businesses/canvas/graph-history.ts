@@ -1,3 +1,4 @@
+import { taskLocked } from './video-flow.js';
 import type { CanvasProject } from './canvas-store.js';
 
 export type GraphEdit = { before: CanvasProject; after: CanvasProject };
@@ -7,7 +8,7 @@ export function restoreGraph(current: CanvasProject, from: CanvasProject, to: Ca
   const fromNodes = new Map(from.nodes.map(node => [node.id,node]));
   const toNodes = new Map(to.nodes.map(node => [node.id,node]));
   const removed = (id: string) => fromNodes.has(id) && !toNodes.has(id);
-  if (current.nodes.some(node => removed(node.id) && node.data.pending && node.data.pending.run?.state !== 'failed')) return null;
+  if (current.nodes.some(node => removed(node.id) && taskLocked(node.data))) return null;
   const nodes = current.nodes.filter(node => !removed(node.id)).map(node => {
     const start = fromNodes.get(node.id);
     const end = toNodes.get(node.id);

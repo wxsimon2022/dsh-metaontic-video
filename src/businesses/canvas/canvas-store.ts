@@ -1,7 +1,7 @@
 import type { Edge, Node, Viewport } from '@xyflow/react';
 import type { CanvasNodeData } from './types.js';
 
-export type CanvasNode = Node<CanvasNodeData & Record<string, unknown>, 'image-generation' | 'image-asset' | 'prompt' | 'storyboard'>;
+export type CanvasNode = Node<CanvasNodeData & Record<string, unknown>, 'image-generation' | 'image-asset' | 'prompt' | 'storyboard' | 'video-generation'>;
 export interface CanvasProject {
   id: string;
   name: string;
@@ -39,15 +39,18 @@ export function saveCanvas(project: CanvasProject, projectId?: string) {
   localStorage.setItem(canvasKey(projectId), JSON.stringify({ ...project, nodes, edges, updatedAt:Date.now() }));
 }
 
-export async function imageRequest(action: string, fields = {}) {
-  const response = await fetch(new URL('/metaontic-video/canvas-image', document.baseURI), {
+export function imageRequest(action: string, fields = {}) { return mediaRequest('image',action,fields); }
+export function videoRequest(action: string, fields = {}) { return mediaRequest('video',action,fields); }
+
+async function mediaRequest(kind:'image'|'video',action:string,fields:object) {
+  const response = await fetch(new URL('/metaontic-video/canvas-' + kind, document.baseURI), {
     method:'POST', headers:{ 'Content-Type':'application/json' },
     body:JSON.stringify({ action, ...fields }),
   });
   const data = await response.json().catch(() => {
-    throw new Error(response.ok ? '图片服务返回空响应，请重新检查模型。' :
-      `Harness 图片服务未就绪（HTTP ${response.status}），请重新检查模型。`);
+    throw new Error(response.ok ? '画布服务返回空响应，请重新检查模型。' :
+      `Harness 画布服务未就绪（HTTP ${response.status}），请重新检查模型。`);
   });
-  if (!response.ok) throw Object.assign(new Error(data.message || '图片服务暂不可用'), { rejected:data.rejected });
+  if (!response.ok) throw Object.assign(new Error(data.message || '画布服务暂不可用'), { rejected:data.rejected });
   return data;
 }
