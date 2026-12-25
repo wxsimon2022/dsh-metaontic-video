@@ -558,7 +558,6 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       key:canvasProject.id, projectId:canvasProject.id, projectName:canvasProject.title,
       workspace:sessionSnapshot.byId?.[canvasProject.sessionId]?.cwd || '', back:() => setView('project'),
     });
-    if (CanvasPage && view === 'legacy-canvas') return h(CanvasPage, { workspace:'', back:() => setView('projects') });
 
     return h('section', { className:'mov-panel mov-wb-theme', 'data-metaontic-sidebar-workbench':'', 'data-rail':rail, 'data-layout':active ? 'project' : 'workspace' }, [
       workspaces?.list ? h(WorkspaceChoice, {key:'workspace-'+workspaceRequest, React, h, t, list:workspaces.list, modal:true}) : null,
@@ -596,9 +595,6 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
               } catch { setCanvasError(t('canvasStorageError')); }
             },
           }, t(hasCanvas(active.id) ? 'canvasOpen' : 'canvasCreate')),
-          CanvasPage && view === 'projects' && hasCanvas() && h('button', {
-            key:'legacy-canvas', type:'button', className:'mov-wb-button', onClick:() => setView('legacy-canvas'),
-          }, t('canvasLegacy')),
           active ? null : h('a', { key:'guide', className:'mov-wb-button', href:GUIDE_URL, target:'_blank', rel:'noopener noreferrer' }, [icon('book'), t('panelGuide')]),
         ]),
       ]),
