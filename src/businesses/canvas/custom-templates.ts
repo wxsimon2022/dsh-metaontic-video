@@ -92,7 +92,7 @@ export function parseTemplate(raw:string):CustomTemplate {
 }
 
 export function captureTemplate(project:CanvasProject,name:string,selected:boolean):CustomTemplate {
-  const chosen=project.nodes.filter(n=>!selected || n.selected);
+  const chosen=project.nodes.filter(n=>n.type!=='character' && (!selected || n.selected));
   check(chosen.length,'请先添加或选中节点。');
   const indices=new Map(chosen.map((n,i)=>[n.id,i]));
   const nodes=chosen.map(n=>cleanNode({type:n.type,x:n.position.x,y:n.position.y,data:n.data}));

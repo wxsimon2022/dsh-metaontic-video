@@ -12,6 +12,7 @@ export function connectionError(project: CanvasProject, link: Pick<Connection, '
   const source = project.nodes.find(node => node.id === link.source);
   const target = project.nodes.find(node => node.id === link.target);
   if (!source || !target) return '找不到节点。';
+  if (source.type==='character' || target.type==='character') return '角色设计节点暂不支持连线。';
   const text = source.type === 'prompt';
   if (source.data.video) {
     if (target.type==='video-merge' && link.targetHandle==='clip') {

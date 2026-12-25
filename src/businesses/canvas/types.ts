@@ -1,3 +1,4 @@
+import type { Character } from './characters.js';
 import type { ImageRatio, ImageQuality } from '../image-spec.js';
 export interface ImageRef {
   name: string;
@@ -66,6 +67,7 @@ export interface ExportRun {
   seconds?:number;
 }
 export interface CanvasNodeData {
+  character?:Character;
   group?: {id:string;name:string};
   exportRun?:ExportRun;
   exports?:ExportRun[];

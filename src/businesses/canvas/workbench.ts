@@ -26,7 +26,7 @@ export function activities(project:CanvasProject) {
     const run=pending?.run || data.exportRun;
     const last=data.results?.[0] || data.clips?.[0];
     if (!pending && !run && !last) return [];
-    const kind=data.video?'视频':data.config?'图片':'导出';
+    const kind=data.character?'角色':data.video?'视频':data.config?'图片':'导出';
     return [{id,label:kind+' · 节点 '+(index+1),state:run?.state || (pending?'running':'complete'),
       detail:run?.message || pending?.config.prompt || last?.config.prompt || ''}];
   });
