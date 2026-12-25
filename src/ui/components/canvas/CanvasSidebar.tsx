@@ -1,4 +1,18 @@
-export function CanvasSidebar({ add, upload }: { add: (element: HTMLElement) => void; upload: () => void }) {
-  return <aside><button onClick={event => add(event.currentTarget)}>＋<small>添加节点</small></button>
-    <button onClick={upload}>▧<small>导入图片</small></button></aside>;
+export function CanvasSidebar({add,upload,motion,toggle,reduced}:{
+  add:(element:HTMLElement)=>void;upload:()=>void;motion:boolean;toggle:()=>void;reduced:boolean;
+}) {
+  return <aside>
+    <button onClick={event=>add(event.currentTarget)} title="添加节点，也可双击画布空白处">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><small>添加节点</small>
+    </button>
+    <button onClick={upload} title="导入图片，也可拖入或粘贴图片">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/>
+        <circle cx="9" cy="10" r="1.5"/><path d="m4 18 5-4 3 2 5-5 4 4"/></svg><small>导入图片</small>
+    </button>
+    <button onClick={toggle} disabled={reduced} aria-pressed={motion && !reduced} aria-label="连线动效"
+      title={reduced?'系统已开启减少动态效果':motion?'暂停连线动效':'开启连线动效'}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16h4c5 0 5-8 10-8h5m-4-4 4 4-4 4"/>
+        <path d={motion && !reduced?'M15 15v5m5-5v5':'m15 15 5 3-5 3z'}/></svg><small>连线动效</small>
+    </button>
+  </aside>;
 }

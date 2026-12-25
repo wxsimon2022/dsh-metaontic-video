@@ -1,3 +1,5 @@
+import { edgeAppearance, edgeFocus, edgeTheme } from './edge-state.js';
+import { edgeTypes } from './FlowEdge.js';
 import { CastPicker } from './CastPicker.js';
 import { imageInputs } from '../../../businesses/canvas/image-inputs.js';
 import { CharacterLibrary } from './CharacterLibrary.js';
@@ -20,7 +22,7 @@ import { StoryboardNode } from './nodes/StoryboardNode.js';
 import { arrange, generationConfig, moveShot, promptFor, shotsFor, starter } from '../../../businesses/canvas/workflow.js';
 import { canvasSpec } from '../../../businesses/image-spec.js';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Background, MiniMap, ReactFlow, Handle, Position, applyEdgeChanges, applyNodeChanges, useReactFlow, useStore, type NodeProps, type XYPosition, type Connection } from '@xyflow/react';
+import { Background, MiniMap, ReactFlow, MarkerType, Handle, Position, applyEdgeChanges, applyNodeChanges, useReactFlow, useStore, type NodeProps, type XYPosition, type Connection } from '@xyflow/react';
 import { imageRequest, saveCanvas, type CanvasNode, type CanvasProject } from '../../../businesses/canvas/canvas-store.js';
 import { displayedVersion, type CanvasNodeData, type CanvasRun, type ImageConfig, type ImageRef } from '../../../businesses/canvas/types.js';
 import { connectionError, outputImage, removeImageLinks, replaceImageReference } from '../../../businesses/canvas/image-connections.js';
@@ -140,6 +142,7 @@ function CanvasCard({ id, type, data }: NodeProps<CanvasNode>) {
         preview={actions.preview} useImage={useImage} />}
   </article>;
 }
+const motionKey='metaontic-video.canvas.link-motion';
 const nodeTypes = { character:CanvasCard, 'video-extend':CanvasCard, 'video-merge':CanvasCard, 'video-generation':CanvasCard, prompt:CanvasCard, storyboard:CanvasCard, 'image-generation':CanvasCard, 'image-asset':CanvasCard };
 
 export function CanvasWorkspace({ initial, back, workspace, projectId, request = imageRequest }: {
@@ -167,6 +170,22 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
   const [focus, setFocus] = useState('');
   const [error, setError] = useState('');
   const [selecting,setSelecting]=useState(false);
+  const [motion,setMotion]=useState(()=>{
+    try {return localStorage.getItem(motionKey)!=='off';} catch {return true;}
+  });
+  const [reduced,setReduced]=useState(false);
+  useEffect(()=>{
+    if (!window.matchMedia) return;
+    const media=window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync=()=>setReduced(media.matches);
+    sync();
+    media.addEventListener('change',sync);
+    return ()=>media.removeEventListener('change',sync);
+  },[]);
+  function toggleMotion() {
+    setMotion(!motion);
+    try {localStorage.setItem(motionKey,motion?'off':'on');} catch { /* Session-only preference. */ }
+  }
   const [mapOpen,setMapOpen]=useState(true);
   const video=useCanvasVideo(current,patch,setError);
   const [model, setModel] = useState('');
@@ -653,10 +672,15 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
         },
       }), [project,video,models,model,modelMessage,focus,confirmation?.node,linked,workspace,request]);
 
-  const styledEdges=useMemo<CanvasProject['edges']>(()=>project.edges.map(edge=>({...edge,style:{
-    stroke:edge.selected?'var(--canvas-brand)':edge.targetHandle==='cast'?'#c05c82':edge.targetHandle==='prompt'?'#139e88':edge.targetHandle==='shot'?'#cb8530':
-      ['first','last','references','previous','clip'].includes(edge.targetHandle)?'#9164dc':'#4785df',strokeWidth:edge.selected?3:1.8,
-  }})),[project.edges]);
+  const focusKey=edgeFocus(project.nodes);
+  const styledEdges=useMemo<CanvasProject['edges']>(()=>
+    edgeAppearance(project.edges,focusKey).map(({edge,color,label,classes})=>({
+      ...edge,type:'flow',className:classes,ariaLabel:label+'连线',
+      markerEnd:{type:MarkerType.ArrowClosed,color,width:6,height:6},
+      style:{stroke:color},
+    })),[project.edges,focusKey]);
+  const selectedEdges=project.edges.filter(e=>e.selected);
+  const inspected=selectedEdges.length===1 && !project.nodes.some(n=>n.selected) ? selectedEdges[0] : undefined;
   return <div className="mov-canvas mov-wb-theme" onKeyDown={event => {
     if (library!==undefined || batch || runner || planning || templatesOpen || video.offer) return;
     if (event.nativeEvent.isComposing || (event.target as HTMLElement).closest('input,textarea,select,button,video,dialog,[contenteditable]')) return;
@@ -680,8 +704,8 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
     if (files.length) { event.preventDefault(); void upload(files); }
   }}>
     <CanvasHeader projectCanvas={Boolean(projectId)} name={project.name} rename={name => change(old => ({...old,name}))} back={back} />
-    <CanvasSidebar add={element => { const rect=element.getBoundingClientRect(); showMenu(rect.right+6,rect.top,center()); }} upload={() => openFiles()} />
-    <div className="mov-canvas-surface" ref={surface} tabIndex={0}
+    <CanvasSidebar motion={motion} reduced={reduced} toggle={toggleMotion} add={element => { const rect=element.getBoundingClientRect(); showMenu(rect.right+6,rect.top,center()); }} upload={() => openFiles()} />
+    <div className="mov-canvas-surface" data-motion={motion && !reduced} ref={surface} tabIndex={0}
       onMouseDownCapture={e=>{bypass.current=e.altKey;}}
       onMouseMoveCapture={e=>{bypass.current=e.altKey;}} onDragOver={event => event.preventDefault()}
       onDrop={event => {
@@ -690,8 +714,8 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
         void upload(Array.from(event.dataTransfer.files),point);
       }}>
       <Actions.Provider value={actions}>
-        <ReactFlow nodes={project.nodes} edges={styledEdges} nodeTypes={nodeTypes}
-          defaultEdgeOptions={{type:'default'}} edgesReconnectable={false} minZoom={.2} maxZoom={2.5}
+        <ReactFlow nodes={project.nodes} edges={styledEdges} edgeTypes={edgeTypes} nodeTypes={nodeTypes}
+          edgesReconnectable={false} minZoom={.2} maxZoom={2.5}
           selectionOnDrag={selecting} selectionKeyCode="Shift" multiSelectionKeyCode={['Meta','Control','Shift']}
           isValidConnection={link => !connectionError(current.current, link, models)}
           onConnect={connect}
@@ -814,7 +838,14 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
           <strong>{item.label} · {{running:'进行中',complete:'已完成',failed:'失败',unknown:'待核对'}[item.state]}</strong>
           <small>{item.detail}</small></button>)}
       </section>}
-      <CanvasControls arrange={()=>{ edit(arrange); fitAfterEdit(); }} undo={() => travel(true)} redo={() => travel(false)} canUndo={Boolean(undo.current.length)} canRedo={Boolean(redo.current.length)} />
+      {inspected && <section className="mov-edge-inspector" aria-label="选中连线">
+        <strong style={{borderColor:edgeTheme(inspected.targetHandle).color}}>{edgeTheme(inspected.targetHandle).label}</strong>
+        <button onClick={()=>locate(inspected.source)}>定位上游</button>
+        <span aria-hidden="true">→</span>
+        <button onClick={()=>locate(inspected.target)}>定位下游</button>
+        <button title="断开后可撤销" onClick={()=>edit(old=>removeImageLinks(old,[inspected]))}>断开连线</button>
+      </section>}
+      <CanvasControls reduced={reduced} arrange={()=>{ edit(arrange); fitAfterEdit(); }} undo={() => travel(true)} redo={() => travel(false)} canUndo={Boolean(undo.current.length)} canRedo={Boolean(redo.current.length)} />
       {menu && <NodeMenu {...menu} videoSource={Boolean(project.nodes.find(n=>n.id===menu.source)?.data.video)}
         derive={merge=>derive(menu.point,merge,menu.source)} video={()=>newVideo(menu.point,menu.source)} textSource={project.nodes.find(n=>n.id===menu.source)?.type==='prompt'}
         prompt={()=>create('prompt',menu.point,{text:''})}
