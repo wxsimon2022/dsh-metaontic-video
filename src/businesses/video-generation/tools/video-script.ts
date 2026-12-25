@@ -103,9 +103,12 @@ export function scriptTool(config: any) {
           creativeProfile.styles=[...new Set(creativeProfile.styles.flatMap((style:string)=>
             style===args.styleProfile ? styleAliases : [style]))];
         }
-        const commercial=isCommercialRequest({idea:args.idea,productInfo:args.productInfo,creative_profile:creativeProfile});
+        const commercial=isCommercialRequest({work_type:planning.workType,idea:args.idea,productInfo:args.productInfo,creative_profile:creativeProfile});
         const result = await writeScript(live, {
           idea: args.idea,
+          work_type: planning.workType,
+          subjectType: project.subjectType,
+          choice: project.choice,
           revisionFeedback: project.reviewFeedback?.text,
           characterFeedback: project.choice==='no_characters' || project.subjectType==='scenery'
             ? '画面不安排人物或角色，不生成角色图。用户要求的旁白可保留，不为旁白添加出镜人物。'
