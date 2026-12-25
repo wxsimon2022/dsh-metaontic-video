@@ -1,3 +1,5 @@
+import { AiPlanner } from './AiPlanner.js';
+import { compilePlan } from '../../../businesses/canvas/ai-graph.js';
 import { applyCustomTemplate, type CustomInput } from '../../../businesses/canvas/custom-templates.js';
 import { insertTemplate, type TemplateInput } from '../../../businesses/canvas/templates.js';
 import { TemplateCenter } from './TemplateCenter.js';
@@ -130,6 +132,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
   const input = useRef<HTMLInputElement>(null);
   const uploadPosition = useRef<XYPosition | undefined>(undefined);
   const [menu, setMenu] = useState<{ x:number; y:number; point:XYPosition; source?:string; node?:string }>();
+  const [planning,setPlanning]=useState(false);
   const [templatesOpen,setTemplatesOpen]=useState(false);
   const [reviewSelection,setReviewSelection]=useState(false);
   const [runner,setRunner]=useState(false);
@@ -580,7 +583,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
       ['first','last','references','previous','clip'].includes(edge.targetHandle)?'#9164dc':'#4785df',strokeWidth:edge.selected?3:1.8,
   }})),[project.edges]);
   return <div className="mov-canvas mov-wb-theme" onKeyDown={event => {
-    if (batch || runner || templatesOpen || video.offer) return;
+    if (batch || runner || planning || templatesOpen || video.offer) return;
     if (event.nativeEvent.isComposing || (event.target as HTMLElement).closest('input,textarea,select,button,video,dialog,[contenteditable]')) return;
     if (!picker && !confirmation && !preview && !menu && !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat) {
       const kind=({i:'image',v:'video',t:'prompt'} as const)[event.key.toLowerCase()];
@@ -696,6 +699,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
       <AlignmentLines guides={guides}/>
       {!project.nodes.length && <CanvasEmptyState browse={()=>setTemplatesOpen(true)} create={initialNode} template={startTemplate} />}
       <div className="mov-flow-tools">
+        <button disabled={busy || !!video.preparing} onClick={()=>setPlanning(true)}>AI 智能编排</button>
         <button onClick={()=>setTemplatesOpen(true)}>模板中心</button>
         <button title="快捷键 I" onClick={()=>quick('image')}>＋ 图片</button>
         <button title="快捷键 V" onClick={()=>quick('video')}>＋ 视频</button>
@@ -736,6 +740,11 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
       void upload(Array.from(event.target.files || []),uploadPosition.current);
       event.target.value='';
     }} />
+    {planning && <AiPlanner hasRun={Boolean(project.execution)} close={()=>setPlanning(false)}
+      apply={(plan,review)=>{
+        applyTemplate(compilePlan(plan,models.includes(model)?model:models[0] || '',video.models[0] || ''),review);
+        setPlanning(false);
+      }}/>}
     {templatesOpen && <TemplateCenter project={project} workspace={workspace} upload={uploadAsset}
       apply={applyTemplate} close={()=>setTemplatesOpen(false)}/>}
     {runner && <ExecutionDialog selectedInitially={reviewSelection} project={project} request={request} close={()=>setRunner(false)}

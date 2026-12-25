@@ -159,3 +159,49 @@ test('same-name saves use distinct keys and damaged entries do not hide intact t
   storage.setItem(first,'bad json');
   assert.equal(listTemplates(storage)[0].key,second);
 });
+
+const {readPlan}=await import(base+'ai-plan.ts');
+const {compilePlan}=await import(base+'ai-graph.ts');
+for (const [mode,count,images] of [['image',1,1],['story',1,1],['story',6,6],['continuous',3,1]]) {
+  test('AI '+mode+' '+count+' shots compile locally into an isolated executable group',()=>{
+    const shots=Array.from({length:count},(_,i)=>({frame:'画面'+i,motion:'运动'+i}));
+    const plan={mode,title:'瓜田',style:'晨光',ratio:'16:9',shots};
+    const original=insert(blank,'image');
+    const project=applyCustomTemplate(original,compilePlan(plan,'image-model',videoModel));
+    project.execution=planExecution(project,true);
+    const seen=[];
+    for (const e of project.edges) {
+      assert.equal(connectionError({...project,edges:seen},e,['image-model']),'');
+      seen.push(e);
+    }
+    const steps=project.execution.steps;
+    assert.equal(steps.filter(s=>s.kind==='image').length,images);
+    assert.equal(steps.filter(s=>s.kind==='video').length,mode==='image'?0:count);
+    assert.equal(steps.filter(s=>s.kind==='export').length,count>1?1:0);
+    const clips=[];
+    while (currentStep(project,project.execution)) {
+      const action=nextAction(project,project.execution);
+      const data=project.nodes.find(n=>n.id===action.node).data;
+      const attempt='id-'+action.node;
+      project.execution=recordAttempt(project,action.node,attempt);
+      if (action.kind==='image') data.results=[{id:attempt,image:{runId:attempt,url:'mock'}}];
+      if (action.kind==='video') {
+        assert.equal(action.config.prompt,'晨光\n\n运动'+clips.length);
+        if (mode==='continuous' && clips.length) assert.equal(action.config.previousId,clips.at(-1));
+        else assert.equal(action.config.images.length,1);
+        data.clips=[{id:attempt,config:action.config}];clips.push(attempt);
+      }
+      if (action.kind==='export') {
+        assert.deepEqual(action.clips,clips);
+        data.exports=[{id:attempt,state:'complete'}];
+      }
+    }
+    assert.equal(original.nodes.length,2);
+  });
+}
+test('AI rejects empty edits, unexpected shot counts and missing motion',()=>{
+  const draft={title:'片名',style:'统一风格',mode:'story',ratio:'16:9',shots:[{frame:'天空',motion:'推近'}]};
+  assert.throws(()=>readPlan({...draft,title:' '}));
+  assert.throws(()=>readPlan({...draft,shots:[{frame:'a'}]}));
+  assert.throws(()=>readPlan(draft,{mode:'auto',count:2,ratio:'auto'}));
+});

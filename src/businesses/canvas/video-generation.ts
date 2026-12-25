@@ -1,3 +1,4 @@
+import { createPlanner } from './ai-planner.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -56,6 +57,7 @@ export function createCanvasVideoService(ctx,liveConfig) {
     if (!downloads.has(id)) downloads.set(id,download(id).finally(()=>downloads.delete(id)));
     return downloads.get(id)!;
   }
+  const planner=createPlanner(ctx,liveConfig);
   const exportVideo=createVideoExports(root,outputFolder,liveConfig,localClip);
   const guard=createVersionGuard();
   const expire=()=>{ for (const [id,item] of offers) if (item.expires<=Date.now()) offers.delete(id); };
@@ -164,7 +166,7 @@ export function createCanvasVideoService(ctx,liveConfig) {
   }
 
   return {
-    dispose() { clearInterval(timer); offers.clear(); },
+    dispose() { clearInterval(timer); offers.clear(); planner.dispose(); },
     async fetch(request:Request) {
       try {
         const origin=request.headers.get('origin');
@@ -173,6 +175,7 @@ export function createCanvasVideoService(ctx,liveConfig) {
           return reject('请从工作台打开视频画布。',403);
         const input=await request.json();
         const {id,action}=input;
+        if (action==='plan-info' || action==='plan-submit') return await planner.handle(input);
         if (action==='models') return reply({models:models()});
         if (action==='prepare') {
           if (ctx.get?.('approval')?.config?.policy==='never') return reject('当前权限策略无法确认视频费用。',403);

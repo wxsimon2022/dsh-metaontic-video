@@ -15,8 +15,14 @@ const originalFetch=globalThis.fetch;
 process.env.DSH_HOME=home;
 const posts=[];
 let interrupt=false;
+const planningCalls=[];
+let planningReply;
 globalThis.fetch=async (url,options={})=>{
   assert.equal(new URL(url).hostname,'mock.invalid');
+  if (new URL(url).pathname==='/v1/chat/completions') {
+    planningCalls.push(JSON.parse(options.body));
+    return Response.json({choices:[{message:{content:JSON.stringify(planningReply)},finish_reason:'stop'}]});
+  }
   if (options.method==='POST') {
     posts.push(JSON.parse(options.body));
     return Response.json({data:{task_id:'task-'+posts.length}});
@@ -235,6 +241,7 @@ test('extension measures input before approval and local export preserves order 
   const id=randomUUID();
   assert.equal((await call('export',{id,clips:[first,'../../bad']})).status,400);
   let job=await call('export',{id,clips:[first,second]});
+  assert.equal((await call('export',{id,clips:[second,first]})).status,409);
   for(let i=0;i<300 && job.state==='running';i++){
     await new Promise(resolve=>setTimeout(resolve,50));
     job=await call('export-status',{id});
@@ -310,4 +317,65 @@ test('video policy changes reject unused offers but preserve accepted task recov
   assert.equal(denied.rejected,true);
   assert.equal((await finish(id,api)).state,'complete');
   assert.equal(posts.length,before+1);
+});
+
+test('AI planning consumes one confirmation, forwards only the brief and never submits media',async()=>{
+  const before=posts.length;
+  const count=planningCalls.length;
+  const {id,model}=await call('plan-info');
+  assert.ok(id && model);
+  assert.equal(planningCalls.length,count);
+  const brief={idea:'民勤白兰瓜',mode:'auto',ratio:'auto',count:0,workspace:'PRIVATE'};
+  planningReply={title:'从沙漠到瓜田',style:'纪实',mode:'story',ratio:'16:9',
+    shots:[{frame:'瓜田',motion:'俯拍',path:'PRIVATE'}],nodes:['PRIVATE']};
+  assert.equal((await call('plan-submit',{id,brief})).status,409);
+  const replies=await Promise.all([1,2].map(()=>call('plan-submit',{id,brief,confirmed:true})));
+  assert.deepEqual(replies.map(r=>r.status).sort(),[200,409]);
+  assert.equal(replies.find(r=>r.plan).plan.shots[0].motion,'俯拍');
+  assert.doesNotMatch(JSON.stringify(replies),/PRIVATE/);
+  assert.equal(planningCalls.length,count+1);
+  assert.equal(planningCalls.at(-1).model,model);
+  assert.doesNotMatch(JSON.stringify(planningCalls.at(-1)),/PRIVATE/);
+  assert.equal(posts.length,before);
+});
+
+test('AI planning refuses changed credentials, blocked policy and invalid or mismatched plans',async t=>{
+  const policy={policy:'ask'};
+  const live={...settings};
+  const api=createCanvasVideoService({get:()=>({config:policy})},live);
+  t.after(()=>api.dispose());
+  const count=planningCalls.length;
+  const brief={idea:'沙漠',mode:'story',ratio:'9:16',count:3};
+  const ticket=async()=> (await call('plan-info',{},api)).id;
+  const submit=(id,value=brief)=>call('plan-submit',{id,brief:value,confirmed:true},api);
+  const old=await ticket();
+  live.metaonticApiKey='rotated';
+  assert.equal((await submit(old)).status,409);
+  const unused=await ticket();
+  policy.policy='never';
+  assert.equal((await submit(unused)).status,403);
+  assert.equal((await call('plan-info',{},api)).status,403);
+  policy.policy='ask';
+  assert.equal((await submit(await ticket(),{...brief,count:100})).status,400);
+  assert.equal(planningCalls.length,count);
+  planningReply={title:'荒漠',mode:'story',ratio:'16:9',style:'纪实',shots:[{frame:'沙丘',motion:'横移'}]};
+  assert.equal((await submit(await ticket())).status,422);
+  planningReply='invalid';
+  assert.equal((await submit(await ticket())).status,422);
+  assert.equal(planningCalls.length,count+2);
+});
+
+test('planner uses the independent text connection and invalidates its approval on key rotation',async t=>{
+  const live={...settings,imageUseVideoKey:false,textApiKey:''};
+  const api=createCanvasVideoService({},live);
+  t.after(()=>api.dispose());
+  const before=planningCalls.length;
+  assert.equal((await call('plan-info',{},api)).status,400);
+  live.textApiKey='text-only';
+  const {id}=await call('plan-info',{},api);
+  assert.ok(id);
+  live.textApiKey='changed';
+  const brief={idea:'一张主视觉',mode:'image',ratio:'16:9',count:0};
+  assert.equal((await call('plan-submit',{id,brief,confirmed:true},api)).status,409);
+  assert.equal(planningCalls.length,before);
 });

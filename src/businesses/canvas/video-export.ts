@@ -67,7 +67,12 @@ export function createVideoExports(root:string, output:()=>string, config:any, d
     }
     if (!Array.isArray(clips) || clips.length<2 || clips.length>30 || !clips.every(validId))
       return Response.json({rejected:true,message:'请按顺序连接 2–30 段已完成的视频。'},{status:400});
-    if (jobs.has(id)) return Response.json(jobs.get(id));
+    const existing=jobs.get(id);
+    if (existing) {
+      if (existing.clips.length!==clips.length || existing.clips.some((clip,i)=>clip!==clips[i]))
+        return Response.json({rejected:true,message:'导出编号已用于其他片段或顺序。'},{status:409});
+      return Response.json(existing);
+    }
     if (jobs.size>=2) return Response.json({rejected:true,message:'已有两个导出任务，请稍后重试。'},{status:429});
     const run:ExportRun={id,clips,state:'running',message:'正在准备本地文件…'};
     jobs.set(id,run);
