@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { videoRequest, type CanvasProject } from '../../../businesses/canvas/canvas-store.js';
 import { videoConfig, applyVideoRun, taskLocked } from '../../../businesses/canvas/video-flow.js';
-import type { CanvasNodeData, VideoInput, VideoRun } from '../../../businesses/canvas/types.js';
+import type { CanvasNodeData, VideoInput, VideoRun, ExportRun } from '../../../businesses/canvas/types.js';
 
 export interface VideoOffer {
-  id:string; node:string; config:VideoInput; cny:number; priceDate:string; notes:string[];
+  inputSeconds?:number; id:string; node:string; config:VideoInput; cny:number; priceDate:string; notes:string[];
 }
 
 export function useCanvasVideo(current:MutableRefObject<CanvasProject>,
@@ -33,10 +33,35 @@ export function useCanvasVideo(current:MutableRefObject<CanvasProject>,
       if (mounted.current) apply(node,{...pending.run,id:pending.id,state:'unknown',message:'查询中断，请查原任务。'});
     } finally { busy.current.delete(pending.id); }
   }
+  async function exportClips(node:string, clips?:string[]) {
+    const id=clips ? crypto.randomUUID() : find(node)?.exportRun?.id;
+    if (!id || busy.current.has(id)) return;
+    if (clips) {
+      const data=find(node);
+      if (!data || taskLocked(data) || !patch(node,{exportRun:{id,clips,state:'running',message:'正在准备导出…'}})) return;
+    }
+    busy.current.add(id);
+    try {
+      const run:ExportRun=await request(clips?'export':'export-status',{id,clips});
+      const data=find(node);
+      if (!mounted.current || data?.exportRun?.id!==id || run.id!==id) return;
+      if (run.state==='complete') {
+        patch(node,{exportRun:run,exports:[run,...(data.exports||[]).filter(v=>v.id!==id)]});
+      } else if (data.exportRun.message!==run.message || data.exportRun.state!==run.state) {
+        patch(node,{exportRun:run});
+      }
+    } catch (error) {
+      const run=find(node)?.exportRun;
+      if (!mounted.current || run?.id!==id) return;
+      if (error.rejected) patch(node,{exportRun:{...run,state:'failed',message:error.message}});
+      else report('暂时无法核对导出进度，画布会继续查询。');
+    } finally { busy.current.delete(id); }
+  }
   useEffect(()=>{
     mounted.current=true;
     const poll=()=>{
       for(const node of current.current.nodes) {
+        if (node.data.exportRun?.state==='running') void exportClips(node.id);
         const pending=node.data.videoPending;
         if (pending && (!pending.run || pending.run.state==='running')) void query(node.id);
       }
@@ -94,5 +119,5 @@ export function useCanvasVideo(current:MutableRefObject<CanvasProject>,
     const result=await request('download',{id});
     return result.localPath as string;
   }
-  return {models,offer,preparing,reload,prepare,submit,cancel,query,download};
+  return {models,offer,preparing,reload,prepare,submit,cancel,query,download,exportClips};
 }

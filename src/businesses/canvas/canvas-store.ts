@@ -1,7 +1,7 @@
 import type { Edge, Node, Viewport } from '@xyflow/react';
 import type { CanvasNodeData } from './types.js';
 
-export type CanvasNode = Node<CanvasNodeData & Record<string, unknown>, 'image-generation' | 'image-asset' | 'prompt' | 'storyboard' | 'video-generation'>;
+export type CanvasNode = Node<CanvasNodeData & Record<string, unknown>, 'image-generation' | 'image-asset' | 'prompt' | 'storyboard' | 'video-generation' | 'video-extend' | 'video-merge'>;
 export interface CanvasProject {
   id: string;
   name: string;

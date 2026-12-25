@@ -8,14 +8,32 @@ export function outputImage(project: CanvasProject, id: string) {
 }
 
 export function connectionError(project: CanvasProject, link: Pick<Connection, 'source' | 'target'> & Partial<Pick<Connection,'sourceHandle'|'targetHandle'>>, models: string[]) {
-  if (link.source === link.target) return '节点不能引用自己的图片。';
+  if (link.source === link.target) return '节点不能连接自身。';
   const source = project.nodes.find(node => node.id === link.source);
   const target = project.nodes.find(node => node.id === link.target);
   if (!source || !target) return '找不到节点。';
   const text = source.type === 'prompt';
+  if (source.data.video) {
+    if (!source.data.clips?.length) return '请先完成视频生成。';
+    if (target.type==='video-merge' && link.targetHandle==='clip') {
+      return project.edges.filter(e=>e.target===target.id).length>=30 ? '单次最多合并 30 个片段。' : '';
+    }
+    if (target.type!=='video-extend' || link.targetHandle!=='previous') return '视频输出只能连接到续拍或合并节点。';
+    const queue=[target.id];
+    const seen=new Set<string>();
+    for (const id of queue) {
+      if (id===source.id) return '不能形成循环续拍。';
+      if (seen.has(id)) continue;
+      seen.add(id);
+      for (const edge of project.edges) if (edge.source===id) queue.push(edge.target);
+    }
+    return '';
+  }
+  if (target.type==='video-merge') return '请连接视频节点右侧的视频输出。';
   if (target.data.video) {
     const port=link.targetHandle;
     if (text) return port==='prompt' ? '' : '请接入视频节点的文字端口。';
+    if (target.type==='video-extend') return '续拍只接受原视频和提示词。';
     if ((!source.data.asset && !source.data.config) || !['first','last','references'].includes(port))
       return '请将图片连至首帧、尾帧或多图参考端口。';
     const images=project.edges.filter(edge=>edge.target===link.target && edge.targetHandle!=='prompt');

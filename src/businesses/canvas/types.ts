@@ -39,6 +39,7 @@ export interface VideoSettings {
   generateAudio: boolean;
 }
 export interface VideoInput extends VideoSettings {
+  previousId?: string;
   images: { role: VideoRole; image: ImageRef }[];
 }
 export interface VideoRun {
@@ -56,7 +57,17 @@ export interface VideoVersion {
   completedAt: string;
   config: VideoInput;
 }
+export interface ExportRun {
+  id:string;
+  clips:string[];
+  state:'running'|'complete'|'failed';
+  message:string;
+  localPath?:string;
+  seconds?:number;
+}
 export interface CanvasNodeData {
+  exportRun?:ExportRun;
+  exports?:ExportRun[];
   video?: VideoSettings;
   videoPending?: { id: string; config: VideoInput; run?: VideoRun };
   clips?: VideoVersion[];

@@ -1,6 +1,6 @@
 import { useCanvasVideo } from './useCanvasVideo.js';
 import { VideoApproval, VideoGenerationNode } from './nodes/VideoGenerationNode.js';
-import { duplicateSelection, taskLocked, videoDefaults } from '../../../businesses/canvas/video-flow.js';
+import { duplicateSelection, selectedVideo, videoEdges, taskLocked, videoDefaults } from '../../../businesses/canvas/video-flow.js';
 import { StoryboardNode } from './nodes/StoryboardNode.js';
 import { arrange, generationConfig, moveShot, promptFor, shotsFor, starter } from '../../../businesses/canvas/workflow.js';
 import { canvasSpec } from '../../../businesses/image-spec.js';
@@ -15,11 +15,13 @@ import { CanvasHeader } from './CanvasHeader.js';
 import { CanvasSidebar } from './CanvasSidebar.js';
 import { CanvasControls } from './CanvasControls.js';
 import { CanvasEmptyState } from './CanvasEmptyState.js';
+import { VideoMergeNode } from './nodes/VideoMergeNode.js';
 import { NodeMenu } from './NodeMenu.js';
 import { ImageAssetNode } from './nodes/ImageAssetNode.js';
 import { ImageGenerationNode, imageModelLabel } from './nodes/ImageGenerationNode.js';
 
 interface CanvasActions {
+  derive:(id:string,merge:boolean)=>void;
   video: ReturnType<typeof useCanvasVideo>;
   project:CanvasProject;
   updateShot:(id:string,fields:Record<string,unknown>)=>void;
@@ -57,10 +59,14 @@ function CanvasCard({ id, type, data }: NodeProps<CanvasNode>) {
   const accepts = Boolean(data.config && actions.models.includes(data.config.model));
   const shared = (data.video || data.config) && promptFor(actions.project,id);
   const text = type === 'prompt';
+  const extending=type==='video-extend';
+  const merging=type==='video-merge';
   const board = type === 'storyboard';
   return <article className="mov-canvas-card" data-kind={type}>
-    {data.video && ['prompt','first','last','references'].map((port,index)=>
-      <Handle key={port} type="target" id={port} position={Position.Left} style={{top:70+index*42}} title={['共享提示词','首帧','尾帧','多张参考图'][index]}/>)}
+    {merging && <Handle type="target" id="clip" position={Position.Left} title="接入视频片段"/>}
+    {data.video && <Handle type="source" id="video" position={Position.Right} isConnectable={Boolean(data.clips?.length)} title="续拍或合并"/>}
+    {data.video && (extending?['prompt','previous']:['prompt','first','last','references']).map((port,index)=>
+      <Handle key={port} type="target" id={port} position={Position.Left} style={{top:70+index*42}} title={port==='previous'?'原片':['共享提示词','首帧','尾帧','多张参考图'][index]}/>)}
     {data.config && <Handle type="target" id="prompt"  position={Position.Left} style={{top:44}} title="共享提示词输入" />}
     {text && <Handle type="source" id="text" position={Position.Right} title="提示词输出" />}
     {board && <Handle type="target" id="shot" position={Position.Left} title="接入镜头" />}
@@ -70,7 +76,7 @@ function CanvasCard({ id, type, data }: NodeProps<CanvasNode>) {
       if ((event.target as HTMLElement).closest('details')) return;
       event.stopPropagation();
       void flow.fitView({nodes:[{id}],maxZoom:1.1,padding:.15,duration:200});
-    }}><strong>{data.video ? '视频生成' : text ? '共享提示词' : board ? '视频分镜' : data.asset?.name || '图片生成'}</strong>
+    }}><strong>{merging?'合并导出':extending?'视频续拍':data.video ? '视频生成' : text ? '共享提示词' : board ? '视频分镜' : data.asset?.name || '图片生成'}</strong>
       <details className="nodrag nopan" onBlur={event=>{
         if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open=false;
       }} onKeyDown={event=>{
@@ -84,7 +90,8 @@ function CanvasCard({ id, type, data }: NodeProps<CanvasNode>) {
           <button disabled={actions.locked(id)} onClick={() => actions.remove(id)}>删除节点</button>
         </div>
       </details></header>
-    {data.video ? <VideoGenerationNode id={id} data={data} patch={patch} project={actions.project} shared={shared}
+    {merging ? <VideoMergeNode id={id} data={data} project={actions.project} video={actions.video}
+      move={actions.moveShot} remove={actions.unlink}/> : data.video ? <VideoGenerationNode derive={actions.derive} id={id} data={data} patch={patch} project={actions.project} shared={shared}
       video={actions.video} unlink={actions.unlink}/> : text ? <>
       <textarea className="nodrag nopan nowheel" aria-label="共享提示词" maxLength={4000} placeholder="写下所有镜头共用的主体、场景与风格…" value={data.text ?? ''}
         onChange={event=>patch({text:event.target.value})}/>
@@ -100,7 +107,7 @@ function CanvasCard({ id, type, data }: NodeProps<CanvasNode>) {
         preview={actions.preview} useImage={useImage} />}
   </article>;
 }
-const nodeTypes = { 'video-generation':CanvasCard, prompt:CanvasCard, storyboard:CanvasCard, 'image-generation':CanvasCard, 'image-asset':CanvasCard };
+const nodeTypes = { 'video-extend':CanvasCard, 'video-merge':CanvasCard, 'video-generation':CanvasCard, prompt:CanvasCard, storyboard:CanvasCard, 'image-generation':CanvasCard, 'image-asset':CanvasCard };
 
 export function CanvasWorkspace({ initial, back, workspace, projectId, request = imageRequest }: {
   initial: CanvasProject; back:()=>void; workspace:string; projectId?:string; request?:typeof imageRequest;
@@ -235,6 +242,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
     const before = current.current;
     const text = source && before.nodes.find(item=>item.id===source)?.type === 'prompt';
     const incoming = duplicate ? before.edges.filter(edge=>edge.target===duplicate).map(edge=>({...edge,id:crypto.randomUUID(),target:id,selected:false}))
+      : source && (type==='video-merge' || type==='video-extend') ? videoEdges(before,source,id,type==='video-merge')
       : source ? [{id:crypto.randomUUID(),source,target:id,sourceHandle:text ? 'text' : 'image',
           targetHandle:type === 'storyboard' ? 'shot' : text ? 'prompt' : type === 'video-generation' ? 'first' : 'reference'}] : [];
     if (change(old => ({ ...old, edges:[...old.edges,...incoming],
@@ -270,10 +278,24 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
     create('image-generation',position,{config:{prompt:'',ratio:version?.config.ratio || '1:1',quality:'preview',model:compatible,reference}},source);
   }
 
+  function derive(position:XYPosition,merge:boolean,source?:string) {
+    if (merge) return create('video-merge',position,{},source);
+    const clip=selectedVideo(current.current.nodes.find(n=>n.id===source));
+    if (!clip) return setError('请先生成视频。');
+    const {model,ratio,resolution,duration,generateAudio}=clip.config;
+    create('video-extend',position,{video:{model,ratio,resolution,duration,generateAudio,prompt:''}},source);
+  }
+
   function connect(link:Connection) {
     const project = current.current;
     const error = connectionError(project, link, models);
     if (error) { setError(error); return; }
+    if (project.nodes.find(n=>n.id===link.source)?.data.video) {
+      const [edge]=videoEdges(project,link.source,link.target,false);
+      if (edge) edit(old=>({...old,edges:[...old.edges.filter(e=>link.targetHandle!=='previous' || e.target!==link.target || e.targetHandle!=='previous'),
+        {...edge,targetHandle:link.targetHandle}]}));
+      return;
+    }
     if (project.nodes.find(n=>n.id===link.target)?.data.video) {
       edit(old=>({...old,edges:[...old.edges.filter(e=>link.targetHandle==='references' || e.target!==link.target || e.targetHandle!==link.targetHandle),
         {...link,id:crypto.randomUUID()}]}));
@@ -302,7 +324,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
 
   function showMenu(x: number, y: number, point:XYPosition, context: { source?:string; node?:string } = {}) {
     const rect = surface.current!.getBoundingClientRect();
-    setMenu({ x:Math.max(4,Math.min(x-rect.left,rect.width-145)), y:Math.max(4,Math.min(y-rect.top,rect.height-230)), point, ...context });
+    setMenu({ x:Math.max(4,Math.min(x-rect.left,rect.width-145)), y:Math.max(4,Math.min(y-rect.top,rect.height-274)), point, ...context });
   }
   function openFiles(position?:XYPosition) {
     setMenu(undefined);
@@ -434,6 +456,10 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
   }
   const linked = useMemo(() => new Set(project.edges.filter(edge=>edge.targetHandle==='reference' || !edge.targetHandle).map(edge => edge.target)),[project.edges]);
   const actions = useMemo<CanvasActions>(() => ({ project,video,
+        derive:(id,merge)=>{
+          const node=project.nodes.find(n=>n.id===id);
+          if (node) derive(adjacent(node),merge,id);
+        },
         updateShot:(id,fields)=>change(old=>({...old,edges:old.edges.map(edge=>edge.id===id ? {...edge,data:{...edge.data,...fields}} : edge)})),
         moveShot:(id,delta)=>edit(old=>moveShot(old,id,delta)),
         unlink:id=>edit(old=>removeImageLinks(old,old.edges.filter(edge=>edge.id===id))),
@@ -453,7 +479,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
 
   const styledEdges=useMemo<CanvasProject['edges']>(()=>project.edges.map(edge=>({...edge,style:{
     stroke:edge.selected?'var(--canvas-brand)':edge.targetHandle==='prompt'?'#139e88':edge.targetHandle==='shot'?'#cb8530':
-      ['first','last','references'].includes(edge.targetHandle)?'#9164dc':'#4785df',strokeWidth:edge.selected?3:1.8,
+      ['first','last','references','previous','clip'].includes(edge.targetHandle)?'#9164dc':'#4785df',strokeWidth:edge.selected?3:1.8,
   }})),[project.edges]);
   return <div className="mov-canvas mov-wb-theme" onKeyDown={event => {
     if (event.nativeEvent.isComposing || (event.target as HTMLElement).closest('input,textarea,select,button,video,dialog,[contenteditable]')) return;
@@ -545,7 +571,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
           }}
           onMoveEnd={(_,viewport) => change(old => ({...old,viewport}))}>
           {mapOpen && project.nodes.length>1 && <MiniMap position="top-right" pannable zoomable nodeColor={node=>
-            node.type==='prompt'?'#139e88':node.type==='video-generation'?'#9164dc':node.type==='storyboard'?'#cb8530':'#4785df'}
+            node.type==='prompt'?'#139e88':node.type?.startsWith('video-')?'#9164dc':node.type==='storyboard'?'#cb8530':'#4785df'}
             style={{width:144,height:92}}/>}
           <Background gap={24} size={1.2} color="var(--canvas-dot)" />
         </ReactFlow>
@@ -558,7 +584,8 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
         <button aria-pressed={mapOpen} onClick={()=>setMapOpen(!mapOpen)}>导航图</button>
       </div>
       <CanvasControls arrange={()=>{ edit(arrange); fitAfterEdit(); }} undo={() => travel(true)} redo={() => travel(false)} canUndo={Boolean(undo.current.length)} canRedo={Boolean(redo.current.length)} />
-      {menu && <NodeMenu {...menu} video={()=>newVideo(menu.point,menu.source)} textSource={project.nodes.find(n=>n.id===menu.source)?.type==='prompt'}
+      {menu && <NodeMenu {...menu} videoSource={Boolean(project.nodes.find(n=>n.id===menu.source)?.data.video)}
+        derive={merge=>derive(menu.point,merge,menu.source)} video={()=>newVideo(menu.point,menu.source)} textSource={project.nodes.find(n=>n.id===menu.source)?.type==='prompt'}
         prompt={()=>create('prompt',menu.point,{text:''})}
         board={()=>create('storyboard',menu.point,{},menu.source)} generate={() => newImage(menu.point,menu.source)} upload={() => openFiles(menu.point)}
         copy={() => {copy(menu.node);setMenu(undefined);}} remove={() => {remove([menu.node]);setMenu(undefined);}}

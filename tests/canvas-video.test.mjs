@@ -1,4 +1,5 @@
 // node --test tests/canvas-video.test.mjs
+import { execFileSync } from 'node:child_process';
 import { build } from 'esbuild';
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -36,6 +37,7 @@ await build({
   stdin:{contents:`
     export * from './src/businesses/canvas/video-generation.ts';
     export * from './src/businesses/canvas/video-flow.ts';
+    export { moveShot } from './src/businesses/canvas/workflow.ts';
     export * from './src/businesses/canvas/graph-history.ts';
     export * from './src/businesses/canvas/image-connections.ts';
     export { DATA_DIR, VIDEO_MODEL } from './src/shared/constants/plugin.ts';
@@ -50,7 +52,7 @@ await build({
   }}],
 });
 const { createCanvasVideoService,videoConfig,videoDefaults,connectionError,restoreGraph,
-  applyVideoRun,duplicateSelection,DATA_DIR,VIDEO_MODEL }=await import(pathToFileURL(outfile));
+  applyVideoRun,duplicateSelection,videoEdges,connectedClips,moveShot,taskLocked,DATA_DIR,VIDEO_MODEL }=await import(pathToFileURL(outfile));
 const settings={metaonticApiKey:'test-only',model:VIDEO_MODEL,connectionMode:'metaontic',baseUrl:'https://mock.invalid'};
 const input={...videoDefaults(VIDEO_MODEL),prompt:'海浪缓缓拍打岸边，固定镜头。',images:[]};
 const service=createCanvasVideoService({},settings);
@@ -182,4 +184,65 @@ test('approval disabled or changed connection cancels the prepared operation',as
   assert.equal(outcome.status,409);
   assert.equal(outcome.rejected,true);
   assert.equal(posts.length,before);
+});
+
+test('cuts pin accepted versions, follow ancestry, reorder and reject circular extensions',()=>{
+  const a={id:randomUUID(),config:input};
+  const b={id:randomUUID(),config:{...input,previousId:a.id}};
+  const graph={nodes:[
+    {id:'a',type:'video-extend',data:{video:input,clips:[a]}},
+    {id:'b',type:'video-extend',data:{video:input,clips:[b]}},
+  ],edges:[]};
+  graph.edges=videoEdges(graph,'a','b',false);
+  graph.nodes[0].data.clips.unshift({...a,id:randomUUID()});
+  assert.equal(videoConfig(graph,'b').previousId,a.id);
+  assert.match(connectionError(graph,{source:'b',target:'a',targetHandle:'previous'},[]),/循环/);
+  graph.edges.push(...videoEdges(graph,'b','cut',true));
+  const order=g=>connectedClips(g,'cut').map(item=>item.clip.id);
+  assert.deepEqual(order(graph),[a.id,b.id]);
+  assert.deepEqual(order(moveShot(graph,graph.edges.at(-1).id,-1)),[b.id,a.id]);
+  assert.ok(taskLocked({exportRun:{state:'running'}}));
+});
+
+test('extension measures input before approval and local export preserves order and mixed audio',async t=>{
+  for (const binary of ['ffmpeg','ffprobe']) {
+    try { execFileSync(binary,['-version']); } catch { return t.skip(binary+' unavailable'); }
+  }
+  const folder=join(home,DATA_DIR,'videos');
+  await mkdir(folder,{recursive:true});
+  async function generate(config,color,size,audio) {
+    const offer=await call('prepare',{config});
+    assert.equal(offer.status,200,JSON.stringify(offer));
+    if (config.previousId) assert.equal(offer.inputSeconds,4);
+    const {id}=offer;
+    await call('submit',{id,confirmed:true});
+    assert.equal((await finish(id)).state,'complete');
+    execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color='+color+':s='+size+':r=24',
+      ...(audio?['-f','lavfi','-i','anullsrc=r=48000:cl=stereo']:[]),
+      '-t','4','-c:v','libx264','-threads','1',join(folder,'canvas-'+id+'.mp4')]);
+    return id;
+  }
+  const first=await generate({...input,prompt:'第一段'},'red','320x180',false);
+  const before=posts.length;
+  const config={...input,prompt:'镜头继续向前推进',previousId:first};
+  assert.equal((await call('prepare',{config:{...config,images:[{role:'first',image:await source()}]}})).status,400);
+  assert.equal((await call('prepare',{config:{...config,previousId:randomUUID()}})).status,400);
+  const second=await generate(config,'blue','180x320',true);
+  assert.ok(posts.at(-1).content.some(part=>part.role==='reference_video'));
+  const id=randomUUID();
+  assert.equal((await call('export',{id,clips:[first,'../../bad']})).status,400);
+  let job=await call('export',{id,clips:[first,second]});
+  for(let i=0;i<300 && job.state==='running';i++){
+    await new Promise(resolve=>setTimeout(resolve,50));
+    job=await call('export-status',{id});
+  }
+  assert.equal(job.state,'complete',JSON.stringify(job));
+  assert.ok(Math.abs(job.seconds-8)<.2);
+  const info=JSON.parse(execFileSync('ffprobe',['-v','error','-of','json','-show_streams',job.localPath]));
+  assert.ok(info.streams.some(s=>s.codec_type==='audio'));
+  const pixel=time=>execFileSync('ffmpeg',['-loglevel','error','-ss',time,'-i',job.localPath,
+    '-vf','crop=2:2','-frames:v','1','-pix_fmt','rgb24','-f','rawvideo','-']);
+  assert.ok(pixel('1')[0]>200 && pixel('6')[2]>200);
+  assert.equal((await call('export',{id,clips:[second,first]})).status,409);
+  assert.equal(posts.length,before+1);
 });
