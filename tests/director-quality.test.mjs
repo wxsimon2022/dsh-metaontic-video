@@ -108,3 +108,50 @@ test('民勤读作 mín qín，发音说明与台词字幕分离',async()=>{
   for(const line of ['字幕：“民勤”','画面：民勤县街景','无对白，航拍民勤','甲：{你好}〖民勤〗','旁白：你好。画面是民勤。'])
     assert.equal(placeNameCue(line),'');
 });
+
+test('三连推进不被高覆盖度掩盖，支持中文分镜、毫秒轴和跨段审查',async()=>{
+  const {cameraSequence,repeatedMoves,transferNotes}=await directorModule('direction');
+  const actions=['掀开叶片，露出瓜皮','手指落在果梗','手停在瓜旁'];
+  const camera='中景，平视，缓慢推进';
+  for(const head of ['镜头N（0至5秒）','[0–5000ms] ','[0–5000ms] 【运镜】']){
+    const prompt=actions.map((a,i)=>head.replace('N',String(i+1))+camera+a).join('；');
+    assert.match(repeatedMoves(cameraSequence(prompt)),/连续推进，景别和视角也相同/);
+  }
+  const takes=actions.map((visual,i)=>({id:String(i),visual:'瓜农抬眼看向右侧，晨光下'+visual,camera,seconds:5,sound:'风声'}));
+  assert.equal(reviewTakes(takes).action,'核对重复运镜');
+  assert.equal(reviewTakes(takes.map(t=>({...t,camera:'固定机位'}))).motionNote,'');
+  assert.equal(repeatedMoves(cameraSequence('甲：{镜头1 推进，镜头2 推进，镜头3 推进}')),'');
+  const row={camera,visual:'镜头1（0至2秒）前景瓜叶；镜头2（2至5秒）特写，侧光，转焦至果梗'};
+  assert.match(transferNotes([row],['只拍瓜叶'])[0],/分镜标记有2镜/);
+  assert.match(transferNotes([row],[row.visual])[0],/中景、平视、推进/);
+  assert.deepEqual(transferNotes([row],['[0–2000ms] 中景平视推近前景瓜叶\n[2000–5000ms] 特写侧光移焦至果梗']),[]);
+});
+
+test('导演建议区分题材、摄影与审核职责',()=>{
+  assert.match(direction('风景航拍'),/视差/);
+  assert.match(direction('短剧','','storyboard'),/180度轴线/);
+  assert.match(direction('商品广告','','scene'),/曝光重点/);
+  assert.match(direction('故事','','reviewer'),/证据不足不打总分/);
+  assert.doesNotMatch(direction('故事','','prompt-engineer'),/百分制/);
+});
+
+test('本地抽检定位密集突变，生成可解码的六帧图，不覆盖原片',async t=>{
+  const {reviewSheet}=await directorModule('footage');
+  const exec=promisify(execFile);
+  try { await exec('ffmpeg',['-version']); } catch(e) {
+    if(e.code==='ENOENT') return t.skip('缺少 FFmpeg');
+    throw e;
+  }
+  const dir=await mkdtemp(path.join(tmpdir(),'抽检 文件-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const run=async(bin,args,{timeoutMs})=>({code:0,...await exec(bin,args,{timeout:timeoutMs})});
+  const file=path.join(dir,'竖屏.mp4');
+  await exec('ffmpeg',['-v','error','-f','lavfi','-i',"color=gray:s=180x320:r=12:d=3,geq=lum='if(mod(floor(N/6),2),210,45)':cb=128:cr=128",'-c:v','mpeg4',file]);
+  const report=await inspectFootage(file,'ffmpeg',run);
+  assert.ok(report.changes.length>=3);
+  assert.match(footageSummary(report,'本段'),/密集画面变化/);
+  const sheet=await reviewSheet(file,report.seconds,'ffmpeg',run);
+  assert.ok(sheet && sheet!==file);
+  await exec('ffmpeg',['-v','error','-i',sheet,'-f','null','-']);
+  assert.equal(await reviewSheet(file,3,'ffmpeg',run,AbortSignal.abort()),null);
+});

@@ -31,7 +31,7 @@ export function direction(idea:string, kind='', role='quick', scenery=false) {
     'prompt-engineer':'用主体与起始构图、动作变化、机位与落点、光线、声音的顺序写当前镜头。逐字保留台词、说话人和约束，删除策划解释及重复修饰，禁止把审核意见写进画面。'+sound,
     director:premise+audit,quick:premise+shot+acting+sound,
   };
-  return '【导演建议 · '+label+'】仅在符合原需求时采用，已确认的事实、风格、声音和对白优先。'+(rules[role] || premise);
+  return '【导演建议 · '+label+'】仅在符合原需求时采用，已确认的事实、风格、声音和对白优先。'+(rules[role] || premise)+cinematography(label,role);
 }
 
 export interface Take {
@@ -79,9 +79,16 @@ export function reviewTakes(takes:Take[],scenery=false) {
       targets:gaps.slice(0,6).map(s=>s.id),advice};
   });
   const score=Math.round(100*dimensions.reduce((n,d)=>n+d.weight*d.coverage,0)/dimensions.reduce((n,d)=>n+d.weight,0));
-  const action=score<80?'重构问题镜头':score<90?'局部优化':'进入人工复核';
+  const sequence=takes.flatMap(t=>{
+    const shots=cameraSequence(t.visual);
+    const first=cues(t.camera || '');
+    shots[0]=shots[0].map((v,k)=>v || first[k]);
+    return shots;
+  });
+  const motionNote=repeatedMoves(sequence);
+  const action=motionNote?'核对重复运镜':score<80?'重构问题镜头':score<90?'局部优化':'进入人工复核';
   const gaps=dimensions.filter(d=>d.targets.length).map(d=>d.name+'（'+d.targets.join('、')+'）'+d.advice);
-  return {score,action,dimensions,summary:'分镜描述覆盖度 '+score+'/100，建议'+action+'。仅为规则提示，不代表成片质量或审批。'+gaps.join('；')};
+  return {score,action,dimensions,motionNote,summary:motionNote+'分镜描述覆盖度 '+score+'/100，建议'+action+'。仅为规则提示，不代表成片质量或审批。'+gaps.join('；')};
 }
 
 
@@ -89,11 +96,111 @@ export function reviewTakes(takes:Take[],scenery=false) {
 export function reviewShots(shots:any[], prompts:any[] = []) {
   if (!Array.isArray(shots) || !Array.isArray(prompts)) return null;
   const byId = new Map(prompts.map(p => [p.shot_id, p.prompt]));
-  return reviewTakes(shots.map(s => ({
+  const review=reviewTakes(shots.map(s => ({
     id:s.shot_id, seconds:(s.end_ms-s.start_ms)/1000,
     visual:[s.subject_action,s.action,s.description,byId.get(s.shot_id)].filter(v=>typeof v==='string').join(' '),
-    camera:[s.shot_size,s.camera_movement].filter(Boolean).join(' '),
+    camera:[s.shot_size,s.camera_angle,s.camera_movement].filter(Boolean).join(' '),
     hasPeople:!!s.character_ids?.length,
     sound:typeof s.sound==='string' ? s.sound : s.audio?.mode,
   })));
+  if (review && prompts.length) {
+    const notes=transferNotes(shots.map(s=>({
+      visual:[s.subject_action,s.action,s.description].filter(Boolean).join(' '),
+      camera:[s.shot_size,s.camera_angle,s.camera_movement].filter(Boolean).join(' '),
+    })), shots.map(s=>String(byId.get(s.shot_id) || '')));
+    review.summary+=notes.map(n=>n.replace(/第(\d+)段第1镜/,(_,i)=>String(shots[Number(i)-1].shot_id))).join('');
+  }
+  return review;
+}
+
+// These checks describe the text. They never rewrite an approved prompt or infer creative merit.
+const lensProfiles:Record<string,string>={
+  '喜剧':'双人中景先建立误会，包袱落地再看听者；用停机留出反应，不在笑点中途换轴。',
+  '真人口播':'平视稳定中近景，焦点留在眼睛，背景压低对比。只在完整语义结束后插入相关实物细节。',
+  '音乐影像':'按已有节奏组织动静，形状或运动方向接下一镜，副段回收同一视觉母题。',
+  '商品广告':'用侧逆光勾出轮廓，微距呈现接触点，焦点从操作位置转到结果，保留包装方向。',
+  '美食':'侧光显质地，低机位见热气或汁液；从环境切到关键手部动作，用接触声接切。',
+  '乡村纪实':'自然侧光保留肤色，贴近劳动高度，用前景遮挡揭示手上细节，保留现场声桥。',
+  '城市宣传':'借近处门框或道路形成引导线，由局部揭示空间尺度，用同向运动接地标和生活细节。',
+  '旅行风景':'广角前景作尺度参照，侧移产生视差，地平线稳定；必要时以长焦压缩远处层次。',
+  '情感故事':'利用负空间留出视线方向，浅景深从旧物转到眼神，情绪落点停机，给沉默时间。',
+  '剧情短剧':'先交代双方站位，过肩正反打守住180度轴线，视线匹配；按情绪选择听者反应或道具插入。',
+  '观察记录':'保持观察距离，主体离开构图时再跟随，动作匹配剪辑，现场声可先于画面进入。',
+};
+
+export const directorRubric='导演判断与描述覆盖度分开。逐项依据可见动作和镜号评估：创意与记忆点10、故事情绪10、景别组合15、运镜动机15、构图空间10、光影色彩10、人物表演10、剪辑连续性10、声音对白5、执行可行性5。不适用项剔除后按比例折算百分制，证据不足不打总分。优先指出最影响观感的一处和可直接替换的拍法；仅在原审核格式允许时呈现，禁止把分数写进脚本或执行词。';
+
+function cinematography(label:string,role:string) {
+  const style=lensProfiles[label] || '以主体与环境的关系决定距离，给动作方向留出空间。';
+  const visual='统一主光方向、冷暖关系和曝光重点。按需要选广角纵深或长焦压缩，用前景、主体、背景分层，明确焦点落在何处。';
+  const move='先决定观众要发现什么。移动镜头写出起幅和机位高度、触发动作、相对主体的路径、速度变化、揭示内容和停幅。固定机位让人物、光影或焦点变化推动画面。';
+  const cut='一个生成段可有多个叙事镜头，不为凑数切镜。按信息变化安排建立、细节、反应或空间揭示。切点靠动作、视线、形状或声音接续，保持轴线。连续同向推进需有动机。固定拍摄、一镜到底和用户指定节奏优先。';
+  if(role==='reviewer') return directorRubric;
+  if(role==='prompt-engineer') return '逐镜核对并保留已审景别、机位、焦点、光向、运动路径、停幅与接点。用可见变化表达动机，不带评语。';
+  if(role==='scene') return visual;
+  if(role==='creative'||role==='director') return style;
+  return role==='quick'||role==='storyboard' ? style+visual+move+cut : '';
+}
+
+const cuePatterns=[
+  /大特写|特写|微距|中近景|近景|中全景|中景|大全景|全景|大远景|远景/,
+  /平视|过肩|仰视|俯视|仰拍|俯拍|贴地|低机位|高机位|航拍|主观/,
+  /固定机位|固定镜头|锁定机位|固定|推进|推近|推镜|拉远|后拉|横移|侧移|环绕|跟拍|跟随|摇镜|升起|下降/,
+  /逆光|侧光|顶光|柔光|轮廓光|窗光|自然光/,
+  /前景|引导线|留白|负空间|框架构图|三分法|对称构图/,
+  /转焦|移焦|焦点|对焦|景深/,
+  /向左横移|向右横移|从左向右|从右向左|由左向右|由右向左/,
+  /减速停稳|停稳|停幅|停在|停住/,
+];
+const aliases:Record<string,string>={
+  推近:'推进',推镜:'推进',后拉:'拉远',侧移:'横移',固定机位:'固定',固定镜头:'固定',锁定机位:'固定',跟随:'跟拍',
+  仰视:'仰拍',俯视:'俯拍',移焦:'转焦',由左向右:'从左向右',由右向左:'从右向左',
+  减速停稳:'停稳',停住:'停稳',
+};
+
+function cues(body:string) {
+  const clean=body.replace(/(?:不要|禁止|避免|取消|不做|不再|不)[^，。；、\n]{0,6}(?:推进|推近|横移|跟拍|环绕)/g,'');
+  return cuePatterns.map(re=>{
+    const word=clean.match(re)?.[0] || '';
+    return aliases[word] || word;
+  });
+}
+
+export function cameraSequence(text:string) {
+  const clean=text.replace(/\{[^{}]*\}|“[^”]*”|「[^」]*」|〖[^〗]*〗|"[^"]*"/g,'');
+  const ranges=[...clean.matchAll(/\[\d+\s*[-–]\s*\d+ms\]/g)];
+  const markers=ranges.length ? ranges : [...clean.matchAll(/(?:镜头\s*[一二三四五六七八九十\d]+|第[一二三四五六七八九十\d]+镜)(?=\s|[（(:：、，.。】]|$)/g)];
+  if (!markers.length) {
+    const lines=clean.split(/[\n；。]+/).map(cues).filter(s=>s[0] && s[2]);
+    return lines.length>=3 ? lines : [cues(clean)];
+  }
+  return markers.map((m,i)=>cues(clean.slice(i===0 ? 0 : m.index!+m[0].length,markers[i+1]?.index)));
+}
+
+export function repeatedMoves(sequence:string[][]) {
+  const start=sequence.findIndex(([, ,move],i)=>i>=2 && move && move!=='固定' &&
+    sequence[i-1][2]===move && sequence[i-2][2]===move);
+  if (start<0) return '';
+  const [size,angle,move]=sequence[start];
+  const same=size && angle && sequence.slice(start-2,start).every(s=>s[0]===size && s[1]===angle);
+  return '第'+(start-1)+'至'+(start+1)+'镜连续'+move+(same?'，景别和视角也相同':'')+'。核对是否刻意重复；可让中间一镜停稳观察细节，末镜再揭示新关系。';
+}
+
+export function transferNotes(rows:{visual:string;camera:string}[],prompts:string[]) {
+  const notes:string[]=[];
+  for (const [i,row] of rows.entries()) {
+    const source=cameraSequence(row.visual);
+    const first=cues(row.camera);
+    source[0]=source[0].map((v,k)=>v || first[k]);
+    const target=cameraSequence(prompts[i] || '');
+    if (target.length!==source.length) {
+      notes.push('第'+(i+1)+'段分镜标记有'+source.length+'镜，执行词识别到'+target.length+'镜，核对切点。');
+      continue;
+    }
+    source.forEach((shot,j)=>{
+      const missing=shot.filter((v,k)=>v && v!==target[j][k]);
+      if(missing.length) notes.push('第'+(i+1)+'段第'+(j+1)+'镜请核对执行词是否保留'+missing.join('、')+'。');
+    });
+  }
+  return notes.slice(0,5);
 }
