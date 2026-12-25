@@ -1,3 +1,4 @@
+import { IMAGE_RATIOS, canvasSpec, type ImageRatio, type ImageQuality } from '../../../../businesses/image-spec.js';
 import { useEffect, useRef, useState } from 'react';
 import type { CanvasNodeData, ImageConfig, ImageRef } from '../../../../businesses/canvas/types.js';
 import { displayedVersion } from '../../../../businesses/canvas/types.js';
@@ -85,7 +86,12 @@ export function ImageGenerationNode({ data, models, modelMessage, reloadModels, 
     <div className="mov-canvas-settings nodrag nopan">
       <CanvasSelect label="图片模型" value={config.model} options={models.map(value=>({value,label:imageModelLabel(value)}))}
         placeholder={config.model ? '所选模型不可用' : '选择图片模型'} onChange={model=>update({model})} />
-      <span className="mov-canvas-muted">1:1 · 2048 × 2048 · 1 张</span>
+      <CanvasSelect label="图片比例" value={config.ratio ?? '1:1'} placeholder="选择比例"
+        options={IMAGE_RATIOS.map(value => ({value,label:value}))} onChange={ratio => update({ratio:ratio as ImageRatio})} />
+      <CanvasSelect label="图片规格" value={config.quality ?? 'high'} placeholder="选择规格"
+        options={[{value:'preview',label:'1K 预览'},{value:'high',label:'2K 高清'}]}
+        onChange={quality => update({quality:quality as ImageQuality})} />
+      <span className="mov-canvas-muted">{canvasSpec(config)?.size.replace('x', ' × ')} · 1 张</span>
       <details className="mov-canvas-parameters"><summary>模型详情</summary><div>{config.model || '未选择模型'}</div></details>
     </div>
     {(!models.length || modelMessage || run?.state === 'failed') && <footer className="nodrag nopan">

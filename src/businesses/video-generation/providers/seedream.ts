@@ -23,9 +23,31 @@ async function generateSeedreamImageCore(liveConfig, body, signal, existingTaskI
   const deadline = Date.now() + timeoutMs;
   const budgetSignal = AbortSignal.timeout(timeoutMs);
   const waitSignal = signal ? AbortSignal.any([signal, budgetSignal]) : budgetSignal;
+  // Retry only idempotent reads within the original deadline. Never replay a paid POST.
+  async function readTask(path: string, artifacts = false) {
+    for (let attempt = 0; ; attempt++) {
+      waitSignal.throwIfAborted();
+      try {
+        const response = await relayRequest(config, path, { signal: waitSignal });
+        if (!artifacts) return response;
+        const image = Array.isArray(response?.artifacts) && response.artifacts.find(item =>
+          /image/i.test(String(item?.type || '')) && /^https?:\/\//i.test(String(item?.content_url || '')));
+        if (image) return image;
+        throw Object.assign(new Error('任务已完成但没有可用图片产物'), { code: 'provider_bad_response', requestPhase: 'retrieve' });
+      } catch (error) {
+        const retryable = error.code === 'provider_network_error' || [408, 429].includes(error.status)
+          || (error.status >= 500 && error.status < 600)
+          || (artifacts && (error.status === 404 || error.code === 'provider_bad_response'));
+        if (waitSignal.aborted || !retryable || attempt >= 3) throw error;
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) throw Object.assign(new Error('图片生成等待超时'), { code: 'TIMEOUT' });
+        await sleep(Math.min(1000 * 2 ** attempt, remaining), waitSignal);
+      }
+    }
+  }
   try {
     for (;;) {
-      const task = await relayRequest(config, taskPath, { signal: waitSignal });
+      const task = await readTask(taskPath);
       const status = extractStatus(task) || '';
       if (FAILED_STATES.has(status)) {
         if (body) await finishSubmission(config, `${prefix}/tasks/doubao`, body);
@@ -36,9 +58,7 @@ async function generateSeedreamImageCore(liveConfig, body, signal, existingTaskI
       if (Date.now() >= deadline) throw Object.assign(new Error('图片生成等待超时'), { code: 'TIMEOUT' });
       await sleep(Math.min(3000, deadline - Date.now()), waitSignal);
     }
-    const result = await relayRequest(config, `${taskPath}/artifacts`, { signal: waitSignal });
-    const item = (result?.artifacts || []).find((item) => /image/i.test(String(item?.type || '')) && /^https?:\/\//i.test(String(item?.content_url || '')));
-    if (!item) throw Object.assign(new Error('任务已完成但没有可用图片产物'), { code: 'provider_bad_response', requestPhase: 'retrieve' });
+    const item = await readTask(`${taskPath}/artifacts`, true);
     const completed = { imageUrl: String(item.content_url), taskId };
     await progress.onCompleted?.(completed);
     // 有业务断点时，先保存图片结果再释放防重；独立工具保留记录，重复调用只查询原任务。
@@ -50,7 +70,7 @@ async function generateSeedreamImageCore(liveConfig, body, signal, existingTaskI
   } catch (error) {
     throw Object.assign(new Error(`${error?.message || error}（图片 task_id=${taskId}）。${error?.terminal ? '任务已失败，未重试。' : '已停止等待，不重复提交；可用 video_prepare_image 的 taskId 查询此图片任务。'}`), {
       taskId, status: error?.status, requestPhase: error?.requestPhase, terminal: Boolean(error?.terminal),
-      code: error?.code || (error?.name === 'AbortError' ? 'ABORTED' : 'IMAGE_TASK_ERROR'),
+      code: signal?.aborted ? 'ABORTED' : budgetSignal.aborted ? 'TIMEOUT' : error?.code || 'IMAGE_TASK_ERROR',
     });
   }
 }

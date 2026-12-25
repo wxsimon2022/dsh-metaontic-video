@@ -1,3 +1,4 @@
+import type { ImageRatio, ImageQuality } from '../image-spec.js';
 export interface ImageRef {
   name: string;
   url: string;
@@ -6,6 +7,8 @@ export interface ImageRef {
   runId?: string;
 }
 export interface ImageConfig {
+  ratio?: ImageRatio;
+  quality?: ImageQuality;
   prompt: string;
   model: string;
   reference?: ImageRef;

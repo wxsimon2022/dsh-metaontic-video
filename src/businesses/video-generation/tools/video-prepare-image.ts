@@ -1,3 +1,5 @@
+import { IMAGE_RATIOS, imageSize, type ImageRatio } from '../../image-spec.js';
+export { IMAGE_RATIOS, imageSize };
 import { artifactLink } from './results.js';
 /** 对话图片生成、参考图编辑及视频角色图。 */
 import { ref } from '../config.js';
@@ -24,6 +26,7 @@ type ImageVersionRecord = {
   quality: string;
   seed?: number;
   subjectKind?: string;
+  referenceHash?: string;
   model: string;
   createdAt: string;
 };
@@ -191,21 +194,25 @@ async function saveGeneratedImage(imageUrl: string, taskId: string, outputDir: s
   } finally { await rm(temporary, { force: true }).catch(() => {}); }
 }
 
-export const IMAGE_RATIOS = ['1:1', '4:3', '3:2', '16:9', '3:4', '2:3', '9:16'] as const;
-type ImageRatio = typeof IMAGE_RATIOS[number];
-type ImageQuality = 'preview' | 'high';
-const IMAGE_1K: Record<ImageRatio, [number, number]> = {
-  '1:1': [1024, 1024], '4:3': [1152, 864], '3:2': [1248, 832],
-  '16:9': [1424, 800], '3:4': [864, 1152], '2:3': [832, 1248],
-  '9:16': [800, 1424],
-};
-const IMAGE_2K: Record<ImageRatio, [number, number]> = {
-  '1:1': [2048, 2048], '4:3': [2368, 1776], '3:2': [2496, 1664],
-  '16:9': [2816, 1584], '3:4': [1776, 2368], '2:3': [1664, 2496],
-  '9:16': [1584, 2816],
-};
-export function imageSize(ratio: ImageRatio, quality: ImageQuality = 'preview') {
-  return (quality === 'high' ? IMAGE_2K[ratio] : IMAGE_1K[ratio]).join('x');
+// Persist only a fingerprint of external reference data, never inline image bytes.
+function referenceHash(url?: string) {
+  return url ? createHash('sha256').update(url).digest('hex') : undefined;
+}
+
+export async function resolveHighPreview(exec: DshToolExec, args) {
+  const fail = (message: string): never => { throw Object.assign(new Error(message), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'sourceTaskId' }); };
+  if (Object.keys(args).some(key => args[key] !== undefined && !['operation', 'sourceTaskId', 'image'].includes(key)))
+    fail('高清生成只接受原预览 sourceTaskId 和必要时的原始底图，不能覆盖创作参数。');
+  const id = typeof args.sourceTaskId === 'string' ? args.sourceTaskId.trim() : '';
+  const preview = id ? await findImageVersion(exec, id) : undefined;
+  if (!preview || preview.quality !== 'preview' || !['create_image', 'edit_image'].includes(preview.operation)
+      || !Number.isSafeInteger(preview.seed) || !SEEDREAM_MODELS.includes(preview.model) || !IMAGE_RATIOS.includes(preview.ratio as ImageRatio))
+    fail('请选择本会话中参数完整且已成功的预览图。');
+  const external = preview.operation === 'edit_image' && !preview.parentTaskId;
+  if (external && (!preview.referenceHash || typeof args.image !== 'string' || !args.image.trim()))
+    fail('请提供原预览使用的外部底图。旧版缺少底图记录时请重新预览。');
+  if (!external && args.image !== undefined) fail('该预览无需另传底图。');
+  return preview;
 }
 
 export function prepareImageTool(liveConfig, progress: Parameters<typeof generateSeedreamImage>[4] = {}, outputDirectory?: (exec: DshToolExec) => Promise<string>) {
@@ -218,11 +225,11 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
       return { ...result, localSaveError: error instanceof Error ? error.message : '图片本地副本保存失败。' };
     }
   }
-  async function saveHistory(exec, result, operation, prompt, ratio, quality, model, parentTaskId?, seed?: number, subjectKind?: string) {
+  async function saveHistory(exec, result, operation, prompt, ratio, quality, model, parentTaskId?, seed?: number, subjectKind?: string, fingerprint?: string) {
     try {
       const saved = await saveImageVersion(exec, {
         taskId: result.taskId, ...(parentTaskId ? { parentTaskId } : {}), imageUrl: result.imageUrl,
-        ...(result.localPath ? { localPath: result.localPath } : {}), prompt, operation, ratio, quality, model, seed, subjectKind,
+        ...(result.localPath ? { localPath: result.localPath } : {}), prompt, operation, ratio, quality, model, seed, subjectKind, referenceHash: fingerprint,
         createdAt: new Date().toISOString(),
       });
       if (!saved) return '本次图片已生成，但宿主未提供会话标识，连续创作索引未保存；后续请重新选择或提供这张图片。';
@@ -233,16 +240,16 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
   }
   return {
     name: 'video_prepare_image',
-    description: 'MetaOnticVideo 图片工具。每次调用只执行一种意图：list_history 只读当前会话历史；填写 taskId 只查询既有任务，不能同时传新建/编辑参数；create_image 新建；edit_image 修改且必须指定一个底图。提及、上传或分析图片不等于授权生成。比例须由用户确认；支持1:1、4:3、3:2、16:9、3:4、2:3、9:16。quality 默认 preview（约1K）；用户确认预览后须另行询问是否付费生成 high（约2K）。人物角色定妆图使用 create_character。convert_reference 仅在用户明确同意后转换真人照片为非真人艺术风格。',
+    description: 'MetaOnticVideo 图片工具。每次调用只执行一种意图：list_history 只读当前会话历史；填写 taskId 只查询既有任务，不能同时传新建/编辑参数；create_image 新建；edit_image 修改且必须指定一个底图。提及、上传或分析图片不等于授权生成。比例须由用户确认；支持1:1、4:3、3:2、16:9、3:4、2:3、9:16。quality 默认 preview（约1K）；用户确认预览后须另行询问是否付费调用 generate_high（约2K），sourceTaskId 指向原预览。人物角色定妆图使用 create_character。convert_reference 仅在用户明确同意后转换真人照片为非真人艺术风格。',
     parameters: {
       type: 'object',
       properties: {
-        operation: { type: 'string', enum: ['convert_reference', 'create_character', 'create_image', 'edit_image', 'list_history'], description: '必须显式指定：list_history只读列出当前会话成功版本；create_image生成商品/场景/道具等图片；edit_image修改指定原图；create_character仅生成视频人物角色图；convert_reference仅按用户明确授权转换其真人参考照片，无默认值。' },
+        operation: { type: 'string', enum: ['convert_reference', 'create_character', 'create_image', 'edit_image', 'generate_high', 'list_history'], description: 'generate_high仅在确认另付费后按sourceTaskId复用预览参数生成高清。必须显式指定：list_history只读列出当前会话成功版本；create_image生成商品/场景/道具等图片；edit_image修改指定原图；create_character仅生成视频人物角色图；convert_reference仅按用户明确授权转换其真人参考照片，无默认值。' },
         subjectKind: { type: 'string', enum: ['person', 'product', 'scene', 'prop'], description: '说明图片主体类别。create_character和convert_reference必须为person；商品参考图用product并配create_image/edit_image。' },
         prompt: { type: 'string', description: 'create_image填写画面描述，适用于商品/场景/道具等；edit_image填写要修改和保留的内容；create_character仅用于人物，填写已审核的人物外形、服饰与稳定特征。不要用create_character生成商品或道具参考图。' },
         approvalSummary: { type: 'string', description: 'create_image/edit_image 用于费用确认卡的一句话中文摘要，最多60字，概括用户诉求的主体、用途和核心要求；不要复制完整视觉提示词。只用于展示，不参与图片模型请求。' },
         taskId: { type: 'string', description: '查询已提交图片任务并取件，不重新提交或扣取新的生成费用。填写时 operation 仅可作为结果类型提示；不得同时传 prompt、image、sourceTaskId、ratio、quality、style 或 seed。' },
-        sourceTaskId: { type: 'string', description: 'edit_image 可选：从当前会话已成功生成的图片版本中明确选择底图 taskId。与 image 二选一；不会跨会话查找。' },
+        sourceTaskId: { type: 'string', description: 'generate_high必填原预览编号；edit_image 可选：从当前会话已成功生成的图片版本中明确选择底图 taskId。与 image 二选一；不会跨会话查找。' },
         seed: { type: 'integer', description: '可选随机种子。用户要求重新出图时使用不同 seed 并确认费用；相同参数的重复调用会复用已提交任务。' },
         ratio: { type: 'string', enum: [...IMAGE_RATIOS], description: '图片比例。图片创作/改图必须先取得用户确认；未指定时先询问并展示常用选项。视频参考图沿用项目已确认的画幅。' },
         quality: { type: 'string', enum: ['preview', 'high'], description: 'preview为约1K低分辨率预览；high为约2K高清图。图片创作助手先用preview，用户看过并确认后再询问是否另行付费出high。未提供时为high以保持既有视频参考图行为。' },
@@ -295,7 +302,12 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
       const taskProgress=progress;
       if (isVolcengine(config)) throw Object.assign(new Error('对话作图、改图与角色参考图生成使用 MetaOntic AI 图片接入，火山直连暂不提供此图片通道。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'connectionMode' });
       assertConfigured(config, resolveApiKey(config));
-      const model = String(ref(config, 'imageModel', IMAGE_MODEL));
+      const preview = args?.operation === 'generate_high' ? await resolveHighPreview(exec, args) : undefined;
+      if (preview) {
+        args = { operation: preview.operation, prompt: preview.prompt, ratio: preview.ratio, quality: 'high',
+          subjectKind: preview.subjectKind, seed: preview.seed, sourceTaskId: preview.parentTaskId, image: args.image };
+      }
+      const model = preview?.model ?? String(ref(config, 'imageModel', IMAGE_MODEL));
       if (!SEEDREAM_MODELS.includes(model)) throw Object.assign(new Error('请选择受支持的 Seedream 图片模型。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'imageModel' });
       if (args?.taskId !== undefined && !String(args.taskId).trim()) throw Object.assign(new Error('图片 taskId 不能为空白。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'taskId' });
       if (args?.taskId) {
@@ -371,6 +383,9 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
         input = await resolveImageInput(args?.image, '真人参考图');
         prompt = `将参考照片中的真人转换为明显的非真人艺术角色，风格：${style}。保留服装、发型、姿态、构图和场景关系，使用清晰的绘画或动画材质与造型，不要输出摄影、写实皮肤或看起来仍是真人照片的画面。不添加文字。`;
       }
+      const fingerprint = referenceHash(input?.url);
+      if (preview?.referenceHash && fingerprint !== preview.referenceHash)
+        throw imageInputError('image', '底图与预览时不一致，请使用同一原图或重新预览。');
       const seed = args?.seed ?? (standalone && quality === 'preview' ? randomInt(0, 2147483647) : undefined);
       const result = await generateSeedreamImage(config, {
         ...(seed !== undefined ? { seed } : {}),
@@ -380,13 +395,13 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
         ...taskProgress,
         async onCreated(taskId) {
           // Empty URL marks a checkpoint, never a usable image or an edit source.
-          await saveHistory(exec, { taskId, imageUrl: '' }, operation, prompt, ratio, quality, model, parentTaskId || undefined, seed, args?.subjectKind);
+          await saveHistory(exec, { taskId, imageUrl: '' }, operation, prompt, ratio, quality, model, parentTaskId || undefined, seed, args?.subjectKind, fingerprint);
           await taskProgress.onCreated?.(taskId);
         },
       });
       const output = await withLocalCopy(result, exec);
-      const contextWarning = await saveHistory(exec, output, operation, prompt, ratio, quality, model, parentTaskId || undefined, seed, args?.subjectKind);
-      return { ...output, model, ratio, quality, ...(seed !== undefined ? { seed } : {}), ...(parentTaskId ? { parentTaskId } : {}), ...(contextWarning ? { contextWarning } : {}), reviewRequired: !standalone || args?.subjectKind === 'product' };
+      const contextWarning = await saveHistory(exec, output, operation, prompt, ratio, quality, model, parentTaskId || undefined, seed, args?.subjectKind, fingerprint);
+      return { ...output, operation, subjectKind: args?.subjectKind, model, ratio, quality, ...(seed !== undefined ? { seed } : {}), ...(parentTaskId ? { parentTaskId } : {}), ...(contextWarning ? { contextWarning } : {}), reviewRequired: !standalone || args?.subjectKind === 'product' };
     },
   };
 }
