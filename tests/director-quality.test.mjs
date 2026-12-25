@@ -96,3 +96,15 @@ test('朗读校对区分数字语义，保持重复台词和字幕原文',async(
   assert.equal(dictionReview('编号123456元',15),null);
   assert.equal(dictionReview('暗号ABCDEF',1).crowded,true);
 });
+
+test('民勤读作 mín qín，发音说明与台词字幕分离',async()=>{
+  const {placeNameCue,dictionReview}=await directorModule('diction');
+  for(const phrase of ['民勤','民勤县','民勤人','民勤瓜二代']){
+    assert.match(dictionReview(phrase,5).summary,/mín qín/);
+    for (const line of ['甲：{我是'+phrase+'。}','旁白：欢迎来到'+phrase,'乙：“'+phrase+'！”']){
+      assert.match(placeNameCue(line),/勤同“琴”/);
+    }
+  }
+  for(const line of ['字幕：“民勤”','画面：民勤县街景','无对白，航拍民勤','甲：{你好}〖民勤〗','旁白：你好。画面是民勤。'])
+    assert.equal(placeNameCue(line),'');
+});

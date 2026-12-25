@@ -1,3 +1,4 @@
+import { placeNameCue } from '../director/diction.js';
 /** prompts/generation：从宿主入口拆出的独立职责模块。 */
 import { FORWARD_TRANSITION, CLOSEUP_TRANSITION, CONTINUOUS_TRANSITION } from '../config.js';
 import { isOmniExtendModel } from '../providers/connection.js';
@@ -91,7 +92,8 @@ function speechExecution(prompt: string, generateAudio: boolean) {
   const noSpeech = /无对白|无台词|无人声|空镜|仅环境声|\bno (?:dialogue|speech|voices?)\b/i.test(prompt);
   if (noSpeech && !explicitSpeech) return '仅执行已审核的声音安排；无对白时不新增人声，环境声与配乐按原方案。';
   // 未标注的自然语言对白仍保留完整契约，不把没识别到格式当成没有对白。
-  return SPEECH_EXECUTION;
+  const cue=placeNameCue(prompt);
+  return cue ? SPEECH_EXECUTION+'\n'+cue : SPEECH_EXECUTION;
 }
 
 /** 把用户给的剧情描述接成完整句子时补个句号，避免两句粘在一起。 */

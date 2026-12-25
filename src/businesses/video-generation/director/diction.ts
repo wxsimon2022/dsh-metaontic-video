@@ -1,5 +1,6 @@
 /** Review hints only. Never replace locked dialogue, user-selected dialect or display text. */
 const readings = new Map([
+  ['民勤','mín qín，勤与琴同音，两字均为第二声'],
   ['重庆','chóng qìng'],['重新','chóng xīn'],['重量','zhòng liàng'],
   ['银行','yín háng'],['行长','háng zhǎng'],['行业','háng yè'],['行走','xíng zǒu'],
   ['还款','huán kuǎn'],['音乐','yīn yuè'],['快乐','kuài lè'],['角色','jué sè'],
@@ -49,4 +50,17 @@ export function dictionReview(source:string,seconds:number) {
   const advice=[...hints].slice(0,8);
   if (crowded) advice.push('含停顿约需'+duration.toFixed(1)+'秒，当前'+seconds+'秒。优先调整句间切点，勿抢读、删词');
   return {crowded,summary:'朗读复核（普通话参考，原文不变）'+advice.join('；')};
+}
+
+// Keep the approved spelling in both dialogue and captions. Only cue the voice track.
+export function placeNameCue(prompt:string) {
+  if (!prompt.includes('民勤')) return '';
+  const lines=prompt.replace(/〖[^〗]*〗/g,'').split(/\r?\n|[；;]/);
+  const voiced=lines.some(line=>{
+    if (/^\s*【?(?:字幕|标题|画面文字|屏幕文字|招牌)】?\s*[：:]?/.test(line)) return false;
+    return /[｛{][^{}｛｝]*民勤[^{}｛｝]*[}｝]/.test(line)
+      || /(?<![无没])(?:旁白|口播|对白|台词|配音|解说|说|问|回答)\s*(?:】\s*[：:]?|[：:])\s*[^。！？〖】{}]{0,300}民勤/.test(line)
+      || /[：:]\s*[“「"]([^”」"]*民勤[^”」"]*)[”」"]/.test(line);
+  });
+  return voiced ? '【读音指导，不朗读此说明】普通话地名“民勤”两字均读第二声，民同“民众”的民，勤同“琴”，收前鼻音。只按原句发声，字幕保留原字。' : '';
 }
