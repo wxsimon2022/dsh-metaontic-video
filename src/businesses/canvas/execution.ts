@@ -1,6 +1,8 @@
 import type { CanvasNode, CanvasProject } from './canvas-store.js';
 import { displayedVersion, versionKey } from './types.js';
 import { connectedClips, selectedVideo, taskLocked, videoConfig } from './video-flow.js';
+import { castPrompt } from './cast.js';
+import { videoCapabilities } from '../video-generation/providers/capabilities.js';
 import { generationConfig } from './workflow.js';
 import type { Job } from './workbench.js';
 
@@ -83,6 +85,15 @@ export function planExecution(project:CanvasProject,selectedOnly=false):Executio
     const prompt=[shared && nodes.get(shared.source)?.data.text?.trim(),settings?.prompt?.trim()].filter(Boolean).join('\n\n');
     if (!settings?.model || !prompt || prompt.length>5000)
       throw Error('请检查节点 '+(project.nodes.indexOf(node)+1)+' 的模型和描述（1–5000 字）。');
+    if (node.data.config) generationConfig(project,node.id);
+    else {
+      const {images}=castPrompt(project,node.id,prompt,[],true);
+      const edges=inputs.get(node.id) || [];
+      if (images.length && edges.some(e=>['first','last','previous'].includes(e.targetHandle)))
+        throw Error('角色图不能与首尾帧或续拍混用，请改接多图参考。');
+      if (images.length+edges.filter(e=>e.targetHandle==='references').length>videoCapabilities(settings.model).reference_image_limit && images.length)
+        throw Error('参考图数量超过视频模型上限，请减少角色或素材。');
+    }
   }
   return {steps,topology:topology(project,steps,nodes)};
 }
@@ -131,14 +142,14 @@ export function nextAction(project:CanvasProject,run:Execution):Action {
     return {node,kind,clips};
   }
   if (kind==='video') return {node,kind,config:videoConfig(snapshot,node)};
-  const config=generationConfig(snapshot,node);
-  if (!config?.prompt.trim() || !config.model) throw Error('请填写图片描述并选择模型。');
   const edge=snapshot.edges.find(e=>e.target===node && e.targetHandle==='reference');
-  if (!edge) return {node,kind,config};
-  const upstream=snapshot.nodes.find(n=>n.id===edge.source)?.data;
+  const upstream=edge && snapshot.nodes.find(n=>n.id===edge.source)?.data;
   const reference=upstream && (upstream.asset || displayedVersion(upstream)?.image);
-  if (!reference) throw Error('未取得上游参考图。');
-  return {node,kind,config:{...config,reference}};
+  if (edge && !reference) throw Error('未取得上游参考图。');
+  // Number cast references only after resolving the actual upstream attempt.
+  const config=generationConfig(snapshot,node,reference);
+  if (!config?.prompt.trim() || !config.model) throw Error('请填写图片描述并选择模型。');
+  return {node,kind,config};
 }
 
 export function recordAttempt(project:CanvasProject,node:string,id:string):Execution {

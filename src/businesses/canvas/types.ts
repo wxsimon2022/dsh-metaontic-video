@@ -13,6 +13,8 @@ export interface ImageConfig {
   prompt: string;
   model: string;
   reference?: ImageRef;
+  castImages?: ImageRef[];
+  sourcePrompt?: string;
 }
 export interface ImageVersion {
   image: ImageRef;

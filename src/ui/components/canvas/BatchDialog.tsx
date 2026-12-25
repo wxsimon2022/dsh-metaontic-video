@@ -1,3 +1,4 @@
+import { imageInputs } from '../../../businesses/canvas/image-inputs.js';
 import { useEffect, useRef, useState } from 'react';
 import { videoRequest, type imageRequest } from '../../../businesses/canvas/canvas-store.js';
 import type { Job, Offer } from '../../../businesses/canvas/workbench.js';
@@ -66,7 +67,7 @@ export function BatchDialog({jobs,request,send,close}:{
         offers[i]?.inputSeconds?'原片 '+offers[i].inputSeconds+' 秒':'',...config.images.map(v=>v.image.name)].filter(Boolean).join(' · ')
         : [config.quality==='preview'?'1K 预览':'2K 高清',config.reference?.name].filter(Boolean).join(' · ')}</p>
       {'previousId' in config && config.previousId && <small>原片版本 · {config.previousId.slice(0,8)}</small>}
-      <div className="mov-video-images">{('images' in config ? config.images.map(v=>v.image) : config.reference?[config.reference]:[])
+      <div className="mov-video-images">{('images' in config ? config.images.map(v=>v.image) : imageInputs(config))
         .map((image,k)=><img key={k} src={image.url} alt={image.name}/>)}</div>
       <blockquote>{config.prompt}</blockquote>
       {offers[i]?.notes?.map((note,k)=><small key={k}>{note}</small>)}

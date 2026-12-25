@@ -12,7 +12,13 @@ export function connectionError(project: CanvasProject, link: Pick<Connection, '
   const source = project.nodes.find(node => node.id === link.source);
   const target = project.nodes.find(node => node.id === link.target);
   if (!source || !target) return '找不到节点。';
-  if (source.type==='character' || target.type==='character') return '角色设计节点暂不支持连线。';
+  if (source.type==='character') {
+    if (link.targetHandle!=='cast' || !['storyboard','image-generation','video-generation'].includes(target.type))
+      return '请将角色接到分镜、图片或视频的粉色角色端口。';
+    if (project.edges.some(e=>e.source===source.id && e.target===target.id)) return '角色已加入。';
+    return '';
+  }
+  if (target.type==='character' || link.targetHandle==='cast') return '请从角色节点连到粉色角色端口。';
   const text = source.type === 'prompt';
   if (source.data.video) {
     if (target.type==='video-merge' && link.targetHandle==='clip') {
@@ -36,7 +42,7 @@ export function connectionError(project: CanvasProject, link: Pick<Connection, '
     if (target.type==='video-extend') return '续拍只接受原视频和提示词。';
     if ((!source.data.asset && !source.data.config) || !['first','last','references'].includes(port))
       return '请将图片连至首帧、尾帧或多图参考端口。';
-    const images=project.edges.filter(edge=>edge.target===link.target && edge.targetHandle!=='prompt');
+    const images=project.edges.filter(edge=>edge.target===link.target && edge.targetHandle!=='prompt' && edge.targetHandle!=='cast');
     if (images.some(edge=>(edge.targetHandle==='references') !== (port==='references')))
       return '多图参考与首尾帧不能混用，请先移除原有连线。';
     if (images.some(edge=>edge.source===link.source && edge.targetHandle===port)) return '素材已连接。';
@@ -67,7 +73,7 @@ export function connectionError(project: CanvasProject, link: Pick<Connection, '
 export function replaceImageReference(project: CanvasProject, target: string, image?: ImageRef, edge?: Edge): CanvasProject {
   return {
     ...project,
-    edges:[...project.edges.filter(item => item.target !== target || item.targetHandle === 'prompt'), ...(edge ? [edge] : [])],
+    edges:[...project.edges.filter(item => item.target !== target || item.targetHandle === 'prompt' || item.targetHandle==='cast'), ...(edge ? [edge] : [])],
     nodes:project.nodes.map(node => node.id === target && node.data.config
       ? { ...node, data:{ ...node.data, config:{ ...node.data.config, reference:image } } } : node),
   };

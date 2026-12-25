@@ -106,3 +106,101 @@ test('copies have independent library identity and roles stay outside billing an
   assert.deepEqual(quickLinks(graph,node,models),[]);
   assert.doesNotMatch(JSON.stringify(captureTemplate(graph,'demo',false)),/林知夏/);
 });
+
+const {generationConfig,shotsFor,scriptFor}=await import(base+'workflow.ts');
+const {nextAction}=await import(base+'execution.ts');
+const {videoConfig,videoDefaults}=await import(base+'video-flow.ts');
+const {connectionError,replaceImageReference}=await import(base+'image-connections.ts');
+const {imageInputs}=await import(base+'image-inputs.ts');
+const edge=(source,target,targetHandle)=>({id:source+'-'+target,source,target,targetHandle});
+function scene(){
+  const a=role(),b=role();
+  b.character.profile.name='林知';
+  Object.assign(a,addCharacterImage(a,first));
+  a.character.lockedId=a.displayVersion;
+  Object.assign(a,addCharacterImage(a,second));
+  Object.assign(b,addCharacterImage(b,second));
+  return {nodes:[
+    {id:'a',type:'character',data:a},{id:'b',type:'character',data:b},
+    {id:'i',selected:true,type:'image-generation',data:{config:{prompt:'@林知夏看向@林知',model:models[1]}}},
+    {id:'v',type:'video-generation',data:{video:{...videoDefaults('doubao-seedance-2-0-mini-260615'),prompt:'两人说话'}}},
+    {id:'board',type:'storyboard',data:{}},
+  ],edges:[edge('a','i','cast'),edge('i','board','shot')]};
+}
+
+test('multi-cast locks and deduplicates names across manual, batch and workflow snapshots',()=>{
+  const g=scene();
+  const config=generationConfig(g,'i');
+  assert.deepEqual(imageInputs(config),[first,second]);
+  assert.match(config.prompt,/林知夏看向林知/);
+  assert.match(config.prompt,/林知夏（参考图1）/);
+  assert.match(config.prompt,/林知（参考图2）/);
+  assert.doesNotMatch(config.prompt,/声线/);
+  assert.equal(g.nodes[2].data.config.prompt,'@林知夏看向@林知');
+  assert.deepEqual(batchJobs(g)[0].config,config);
+  assert.deepEqual(nextAction(g,planExecution(g,true)).config,config);
+  const replaced=replaceImageReference(g,'i',second);
+  assert.equal(replaced.edges.length,2);
+  assert.deepEqual(imageInputs(generationConfig(replaced,'i')),[second,first]);
+});
+
+test('board casting applies across shots, shot mentions are scoped and script contains no links',()=>{
+  const g=scene();
+  g.nodes[2].data.config.prompt='远景';
+  g.nodes.push({id:'other',type:'image-generation',data:{config:{model:models[0],prompt:'近景'}}});
+  g.edges=[edge('a','board','cast'),edge('i','board','shot'),{...edge('other','board','shot'),data:{note:'与@林知 对话'}}];
+  assert.deepEqual(imageInputs(generationConfig(g,'i')),[first]);
+  assert.deepEqual(imageInputs(generationConfig(g,'other')),[first,second]);
+  const script=scriptFor('第一幕',shotsFor(g,'board'));
+  assert.match(script,/出镜角色：林知夏、林知/);
+  assert.doesNotMatch(script,/https/);
+});
+
+test('video cast uses reference mode and blocks incompatible first frames before billing',()=>{
+  const g=scene();
+  g.edges.push(edge('a','v','cast'),edge('b','v','cast'));
+  const config=videoConfig(g,'v');
+  assert.deepEqual(config.images,[first,second].map(image=>({role:'references',image})));
+  assert.match(config.prompt,/温柔低沉/);
+  g.nodes.push({id:'asset',data:{asset:{url:'third'}}});
+  g.edges.push(edge('asset','v','first'));
+  assert.throws(()=>videoConfig(g,'v'),/多图参考/);
+  assert.throws(()=>planExecution(g),/多图参考/);
+});
+
+test('role picker exposes valid destinations, rejects stale, missing or ambiguous roles',()=>{
+  const g=scene();
+  assert.deepEqual(quickLinks(g,g.nodes[0],models).map(o=>o.link.target),['v','board']);
+  assert.ok(connectionError(g,edge('a','i','cast'),models));
+  assert.ok(connectionError(g,edge('a','v','first'),models));
+  g.nodes[0].data.character.lockedId='gone';
+  assert.throws(()=>generationConfig(g,'i'),/丢失/);
+  assert.doesNotThrow(()=>shotsFor(g,'board'));
+  g.nodes[0].data.character.lockedId=undefined;
+  g.nodes[1].data.character.profile.name='林知夏';
+  assert.throws(()=>generationConfig(g,'i'),/多个角色/);
+  g.nodes[2].data.config.prompt='@未加入 走过';
+  assert.throws(()=>planExecution(g),/找不到角色/);
+});
+
+test('conversion keeps images and is reversible, reusable templates strip cast edges and profiles',async()=>{
+  const {framesAsReferences}=await import(base+'video-flow.ts');
+  const {restoreGraph}=await import(base+'graph-history.ts');
+  const g=scene();
+  for (const n of g.nodes) n.position={x:1,y:2};
+  g.edges.push(edge('a','v','cast'),edge('i','v','first'));
+  const converted=framesAsReferences(g,'v');
+  assert.equal(converted.edges.at(-1).targetHandle,'references');
+  assert.equal(restoreGraph(converted,converted,g).edges.at(-1).targetHandle,'first');
+  assert.doesNotMatch(JSON.stringify(captureTemplate(converted,'双人',false)),/米白色西装|温柔低沉|castImages/);
+});
+
+test('workflow numbers cast references after the actual upstream frame',()=>{
+  const g=scene();
+  const background={name:'背景',assetId:'bg',url:'https://mock.invalid/bg'};
+  g.nodes.push({id:'bg',type:'image-asset',data:{asset:background}});
+  g.edges.push(edge('bg','i','reference'));
+  const config=nextAction(g,planExecution(g,true)).config;
+  assert.deepEqual(imageInputs(config),[background,first,second]);
+  assert.match(config.prompt,/林知夏（参考图2）/);
+});

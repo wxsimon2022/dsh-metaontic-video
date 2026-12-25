@@ -8,6 +8,7 @@ import { CanvasSelect } from '../CanvasSelect.js';
 import { ImageHistory } from '../ImageHistory.js';
 
 interface Props {
+  animate:()=>void;
   shared?: string;
   data: CanvasNodeData;
   models: string[];
@@ -31,7 +32,7 @@ export function imageModelLabel(model: string) {
   return model === 'doubao-seedream-5-5-261028' ? 'Seedream 5.5' : 'Seedream 5.0 Pro';
 }
 
-export function ImageGenerationNode({ shared, data, models, modelMessage, reloadModels, focus, linked, waiting, restore, clearReference, patch, generate, resume, upload, choose, preview, useImage }: Props) {
+export function ImageGenerationNode({ animate, shared, data, models, modelMessage, reloadModels, focus, linked, waiting, restore, clearReference, patch, generate, resume, upload, choose, preview, useImage }: Props) {
   const promptInput = useRef<HTMLTextAreaElement>(null);
   const focused = useRef(false);
   const composing = useRef(false);
@@ -57,13 +58,13 @@ export function ImageGenerationNode({ shared, data, models, modelMessage, reload
     : run?.state === 'failed' ? '图片生成失败'
     : run?.state === 'unknown' ? '需要核对原任务'
     : pending ? '正在核对提交结果…'
-    : image ? '图片已生成' : '生成后将在此显示图片';
+    : image ? '图片已生成' : '写下图片描述，再点下方「生成图片」查看费用确认';
   return <>
     {image ? <ImagePreview image={image} preview={preview} />
       : <div className="mov-canvas-preview mov-canvas-preview-status" role="status">{status}</div>}
     {image && <footer className="nodrag">
       <ImageDownload image={image} />
-      <button onClick={() => useImage(image)}>继续创作</button>
+      <button onClick={() => useImage(image)}>继续改图</button><button onClick={animate}>做成视频</button>
     </footer>}
     {shared && <div className="mov-shared nodrag nowheel" title={shared}><strong>共享提示词</strong> {shared}</div>}
     <textarea className="nodrag nopan nowheel" aria-label="图片描述" ref={promptInput} maxLength={5000}

@@ -41,19 +41,19 @@ export function alignDrag(before:CanvasProject,nodes:CanvasNode[],anchor:string,
   })};
 }
 
-const ports={prompt:'共享提示词',reference:'参考图',first:'首帧',last:'尾帧',references:'多图参考',shot:'分镜',previous:'续拍原片',clip:'合并片段'};
+const ports={cast:'出镜角色',prompt:'共享提示词',reference:'参考图',first:'首帧',last:'尾帧',references:'多图参考',shot:'分镜',previous:'续拍原片',clip:'合并片段'};
 export function quickLinks(project:CanvasProject,source:CanvasNode,models:string[]) {
-  const sourceHandle=source.type==='prompt'?'text':source.data.video?'video':'image';
-  if (source.type==='character' || source.type==='storyboard' || source.type==='video-merge') return [];
+  const sourceHandle=source.type==='character'?'cast':source.type==='prompt'?'text':source.data.video?'video':'image';
+  if (source.type==='storyboard' || source.type==='video-merge') return [];
   return project.nodes.flatMap((target,index)=>{
-    const handles=target.type==='storyboard'?['shot']:target.type==='video-merge'?['clip']:
+    const handles=source.type==='character'?['cast']:target.type==='storyboard'?['shot']:target.type==='video-merge'?['clip']:
       target.type==='video-extend'?['prompt','previous']:target.data.video?['prompt','first','last','references']:
       target.data.config?['prompt','reference']:[];
     return handles.flatMap(targetHandle=>{
       const link:Connection={source:source.id,target:target.id,sourceHandle,targetHandle};
       if (targetHandle==='reference' && target.data.config?.reference) return [];
       const incoming=project.edges.filter(e=>e.target===target.id);
-      if (!['references','shot','clip'].includes(targetHandle) && incoming.some(e=>e.targetHandle===targetHandle)) return [];
+      if (!['cast','references','shot','clip'].includes(targetHandle) && incoming.some(e=>e.targetHandle===targetHandle)) return [];
       if (targetHandle==='last' && !incoming.some(e=>e.targetHandle==='first')) return [];
       if (connectionError(project,link,models)) return [];
       const hint=target.data.video?.prompt || target.data.config?.prompt || target.data.group?.name || '';

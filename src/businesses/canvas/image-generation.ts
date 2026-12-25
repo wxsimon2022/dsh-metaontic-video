@@ -1,3 +1,4 @@
+import { imageInputs, maxImageInputs } from './image-inputs.js';
 import { registerCanvasEndpoint } from './endpoint.js';
 import { canvasSpec } from '../image-spec.js';
 import { randomUUID } from 'node:crypto';
@@ -27,7 +28,7 @@ export function createCanvasImageService(ctx, liveConfig) {
   const load = async (id: string): Promise<Record> => JSON.parse(await readFile(file(id), 'utf8'));
   const accepting = new Set<string>();
   const active = new Set<string>();
-  const offers = new Map<string, { config: ImageConfig; connection: ReturnType<typeof imageConfig>; image?: string; expires: number }>();
+  const offers = new Map<string, { config: ImageConfig; connection: ReturnType<typeof imageConfig>; images: string[]; expires: number }>();
 
   function connection() {
     const config = imageConfig(liveConfig);
@@ -143,25 +144,32 @@ export function createCanvasImageService(ctx, liveConfig) {
             (verified && !verified.includes(config.model))) {
             return reply({message:'当前图片 API 密钥未授权所选模型。请选择可用型号或在插件设置更换密钥。'},403);
           }
-          let image: string | undefined;
-          try {
-            if (config.reference?.assetId) {
-              const workspace = await resolveAssetWorkspace(ctx, config.reference.workspace || '');
-              const asset = await findLibraryUpload(workspace, config.reference.assetId);
-              if (asset?.kind !== 'image') throw new Error();
-              const reference = await resolveImageInput(asset.localPath, '参考图');
-              if (typeof reference.url !== 'string') throw new Error();
-              image = reference.url;
-            } else if (config.reference) {
-              if (!validId(config.reference.runId)) throw new Error();
-              image = (await load(config.reference.runId)).image?.url;
-              if (!image) throw new Error();
-            }
-          } catch { return reply({ message:'参考图不可用，请更换或解除引用。' }, 400); }
+          if (config.castImages!==undefined && !Array.isArray(config.castImages))
+            return reply({message:'角色图列表无效。'},400);
+          const refs=imageInputs(config);
+          if (refs.length>maxImageInputs) return reply({message:'请将参考图减少到 6 张以内。'},400);
+          const images:string[]=[];
+          for (const ref of refs) {
+            try {
+              if (ref.assetId && !ref.runId) {
+                const workspace=await resolveAssetWorkspace(ctx,ref.workspace || '');
+                const asset=await findLibraryUpload(workspace,ref.assetId);
+                if (asset?.kind!=='image') throw Error();
+                const reference=await resolveImageInput(asset.localPath,'参考图');
+                if (typeof reference.url!=='string') throw Error();
+                images.push(reference.url);
+              } else {
+                if (!validId(ref.runId) || ref.assetId) throw Error();
+                const url=(await load(ref.runId)).image?.url;
+                if (!url) throw Error();
+                images.push(url);
+              }
+            } catch { return reply({message:'第 '+(images.length+1)+' 张参考图不可用，请更换或解除引用。'},400); }
+          }
           for (const [id, offer] of offers) if (offer.expires <= Date.now()) offers.delete(id);
           if (offers.size >= 20) return reply({ message:'待确认数量过多，请稍后再试。' }, 429);
           const id = randomUUID();
-          offers.set(id, { config, connection:snapshot, image, expires:Date.now()+120000 });
+          offers.set(id, { config, connection:snapshot, images, expires:Date.now()+120000 });
           return reply({ id });
         }
         if (!validId(input.id)) return reply({}, 400);
@@ -182,7 +190,7 @@ export function createCanvasImageService(ctx, liveConfig) {
           offers.delete(input.id);
           if (ctx.get?.('approval')?.config?.policy==='never')
             return reply({rejected:true,message:'当前权限策略无法确认图片费用。'},403);
-          const { config, connection: snapshot, image } = offer;
+          const { config, connection: snapshot, images } = offer;
           try {
             if (submissionIdentity(connection())!==submissionIdentity(snapshot)) throw Error();
           } catch {
@@ -192,7 +200,7 @@ export function createCanvasImageService(ctx, liveConfig) {
           try {
             await mkdir(root, { recursive:true, mode:0o700 });
             const body = { model:config.model, prompt:config.prompt, size:canvasSpec(config)!.size, n:1,
-              response_format:'url', watermark:false, ...(image ? { image:[image] } : {}) };
+              response_format:'url', watermark:false, ...(images.length ? { image:images } : {}) };
             const requestPath = /\/v1$/i.test(resolveBaseUrl(snapshot)) ? '/tasks/doubao' : '/v1/tasks/doubao';
             const run: Record = { id:input.id, state:'running', connection:submissionIdentity(snapshot),
               submissionId:submissionRecordId(snapshot, requestPath, body) };
