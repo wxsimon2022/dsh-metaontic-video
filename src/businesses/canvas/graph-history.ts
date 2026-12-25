@@ -18,6 +18,9 @@ export function restoreGraph(current: CanvasProject, from: CanvasProject, to: Ca
     const live = node.data.config;
     // Explicit restore-config edits can be undone without overwriting later typing.
     const config = original && desired && live ? {
+      ...live,
+      ratio:live.ratio === original.ratio ? desired.ratio : live.ratio,
+      quality:live.quality === original.quality ? desired.quality : live.quality,
       prompt:live.prompt === original.prompt ? desired.prompt : live.prompt,
       model:live.model === original.model ? desired.model : live.model,
       reference:original.reference !== desired.reference ? desired.reference : live.reference,
@@ -30,9 +33,14 @@ export function restoreGraph(current: CanvasProject, from: CanvasProject, to: Ca
   });
   const liveIds = new Set(nodes.map(node => node.id));
   for (const node of to.nodes) if (!fromNodes.has(node.id) && !liveIds.has(node.id)) nodes.push(node);
-  const oldEdges = new Set(from.edges.map(edge => edge.id));
-  const desired = new Set(to.edges.map(edge => edge.id));
-  const edges = [...current.edges.filter(edge => !oldEdges.has(edge.id) || desired.has(edge.id)),
-    ...to.edges.filter(edge => !oldEdges.has(edge.id) && !current.edges.some(item => item.id === edge.id))];
+  // Restore edge order for storyboard cuts while retaining notes edited after the move.
+  const liveEdges = new Map(current.edges.map(edge => [edge.id,edge]));
+  const previous = new Map(from.edges.map(edge => [edge.id,edge]));
+  const edges = to.edges.map(edge => {
+    const live = liveEdges.get(edge.id);
+    const start = previous.get(edge.id);
+    if (!live || !start) return edge;
+    return start.data !== edge.data && live.data === start.data ? {...live,data:edge.data} : live;
+  });
   return { ...current, nodes, edges };
 }

@@ -8,6 +8,7 @@ import { CanvasSelect } from '../CanvasSelect.js';
 import { ImageHistory } from '../ImageHistory.js';
 
 interface Props {
+  shared?: string;
   data: CanvasNodeData;
   models: string[];
   modelMessage: string;
@@ -30,7 +31,7 @@ export function imageModelLabel(model: string) {
   return model === 'doubao-seedream-5-5-261028' ? 'Seedream 5.5' : 'Seedream 5.0 Pro';
 }
 
-export function ImageGenerationNode({ data, models, modelMessage, reloadModels, focus, linked, waiting, restore, clearReference, patch, generate, resume, upload, choose, preview, useImage }: Props) {
+export function ImageGenerationNode({ shared, data, models, modelMessage, reloadModels, focus, linked, waiting, restore, clearReference, patch, generate, resume, upload, choose, preview, useImage }: Props) {
   const promptInput = useRef<HTMLTextAreaElement>(null);
   const focused = useRef(false);
   const composing = useRef(false);
@@ -64,8 +65,9 @@ export function ImageGenerationNode({ data, models, modelMessage, reloadModels, 
       <ImageDownload image={image} />
       <button onClick={() => useImage(image)}>继续创作</button>
     </footer>}
+    {shared && <div className="mov-shared nodrag nowheel" title={shared}><strong>共享提示词</strong> {shared}</div>}
     <textarea className="nodrag nopan nowheel" aria-label="图片描述" ref={promptInput} maxLength={5000}
-      placeholder="描述你想生成的图片……" value={composition ?? config.prompt}
+      placeholder={shared ? '补充本镜头的景别、动作与构图…' : '描述你想生成的图片……'} value={composition ?? config.prompt}
       onKeyDown={event => event.stopPropagation()} onKeyUp={event => event.stopPropagation()}
       onCompositionStart={event => {
         composing.current = true;
@@ -105,7 +107,7 @@ export function ImageGenerationNode({ data, models, modelMessage, reloadModels, 
         {!waiting && run?.message && <small>{run.message}</small>}
       </span>}
       {run?.state === 'unknown' && <button onClick={resume}>查询原任务</button>}
-      <button className="mov-canvas-primary" disabled={composition !== undefined || waiting || Boolean(locked) || !models.includes(config.model) || !config.prompt.trim()}
+      <button className="mov-canvas-primary" disabled={composition !== undefined || waiting || Boolean(locked) || !models.includes(config.model) || (!shared && !config.prompt.trim())}
         onClick={generate}>{image ? '重新生成' : '生成图片'}</button>
     </footer>
   </>;

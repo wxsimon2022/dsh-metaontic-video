@@ -30,6 +30,7 @@ export interface CanvasRun {
   completedAt?: string;
 }
 export interface CanvasNodeData {
+  text?: string;
   config?: ImageConfig;
   asset?: ImageRef;
   results?: ImageVersion[];

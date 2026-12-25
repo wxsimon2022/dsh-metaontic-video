@@ -1,7 +1,7 @@
 import type { Edge, Node, Viewport } from '@xyflow/react';
 import type { CanvasNodeData } from './types.js';
 
-export type CanvasNode = Node<CanvasNodeData & Record<string, unknown>, 'image-generation' | 'image-asset'>;
+export type CanvasNode = Node<CanvasNodeData & Record<string, unknown>, 'image-generation' | 'image-asset' | 'prompt' | 'storyboard'>;
 export interface CanvasProject {
   id: string;
   name: string;
@@ -35,7 +35,7 @@ export function loadCanvas(projectId?: string, name = '未命名画布'): Canvas
 
 export function saveCanvas(project: CanvasProject, projectId?: string) {
   const nodes = project.nodes.map(({ id, type, data, position }) => ({ id, type, data, position }));
-  const edges = project.edges.map(({id, source, target, sourceHandle, targetHandle}) => ({id,source,target,sourceHandle,targetHandle}));
+  const edges = project.edges.map(({id, source, target, sourceHandle, targetHandle, data}) => ({id,source,target,sourceHandle,targetHandle,data}));
   localStorage.setItem(canvasKey(projectId), JSON.stringify({ ...project, nodes, edges, updatedAt:Date.now() }));
 }
 
