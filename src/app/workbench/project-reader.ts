@@ -1,3 +1,4 @@
+import { readOutcome } from '../../businesses/video-generation/workflow/studio-outcome.js';
 import { readSegmentProgress } from '../../businesses/video-generation/workflow/segment-review.js';
 import { readFile, readdir, lstat } from 'node:fs/promises';
 import path from 'node:path';
@@ -8,7 +9,7 @@ import { dshHome } from '../../shared/paths/index.js';
 import { approvalMaterial } from '../../businesses/film-production/approvals/approval.presenter.js';
 import { nextTask } from '../../businesses/film-production/workflows/workflow.engine.js';
 import { assertCompiledProduction } from '../../businesses/film-production/production.binding.js';
-import { currentProductionApproval } from '../../businesses/video-generation/workflow/project.js';
+import { currentProductionApproval, approvedPlanReference } from '../../businesses/video-generation/workflow/project.js';
 import { sessionOwner } from '../../businesses/video-generation/workflow/project.repository.js';
 import { classifyFeedbackText, createFeedback, saveFeedback } from '../../businesses/feedback/index.js';
 
@@ -84,7 +85,9 @@ function productionCatalogCover(data: any) {
   return references.map(value => imageReference(value, true)).find(Boolean);
 }
 
-type CatalogSummary = Omit<WorkbenchProjectRow, 'sessionId'> & { owner: string };
+type CatalogSummary = Omit<WorkbenchProjectRow, 'sessionId'> & {
+  owner:string; target?:string; plan?:string; source?:string; revision?:number; sourceRevision?:number;
+};
 type CatalogCache = Map<string, { stamp: string; summary: CatalogSummary | null }>;
 
 async function catalogSummary(cache: CatalogCache, file: string, id: string, kind: WorkbenchProjectKind, filmOwner?: string): Promise<CatalogSummary | null> {
@@ -101,11 +104,14 @@ async function catalogSummary(cache: CatalogCache, file: string, id: string, kin
     const data = saved.data;
     let summary: CatalogSummary | null = null;
     if (kind === 'film' && filmRecord(saved, id)) {
-      summary = { id, kind, owner: filmOwner, title: data.title, updatedAt: saved.updatedAt, ...filmCatalogFields(data) };
+      summary = { id, kind, owner: filmOwner, title: data.title, updatedAt: saved.updatedAt, ...filmCatalogFields(data),
+        seconds:Number.isFinite(data.duration_ms) ? data.duration_ms / 1000 : undefined, revision:data.revision,
+        target:data.production?.source_revision === data.revision ? data.production.videoProjectId : undefined };
     }
-    if (kind === 'production' && typeof data?.owner === 'string' && productionRecord(saved, id, data.owner) && !data.filmSource) {
+    if (kind === 'production' && typeof data?.owner === 'string' && productionRecord(saved, id, data.owner) ) {
       summary = { id, kind, owner: data.owner, title: '', updatedAt: saved.updatedAt,
-        cover: productionCatalogCover(data), status: data.approved ? undefined : 'draft' };
+        seconds:data.duration, source:data.filmSource ? data.filmSource.path || "invalid" : undefined, sourceRevision:data.filmSource?.revision,
+        plan:data.approved ? approvedPlanReference(data) : undefined, cover: productionCatalogCover(data), status: data.approved ? undefined : 'draft' };
     }
     // Keep the cache bounded without evicting every entry on scans larger than the cache.
     if (cached || cache.size < 4096) cache.set(file, { stamp, summary });
@@ -127,9 +133,25 @@ export async function listWorkbenchProjects(root: string, sessionIds: string[], 
     seen.add(file);
     const summary = await catalogSummary(cache, file, id, kind, owner);
     if (!summary) return;
-    const { owner: savedOwner, ...row } = summary;
+    const { owner:savedOwner, target, plan, source, sourceRevision, revision, ...row } = summary;
     const sessionId = sessions.get(savedOwner);
-    if (sessionId) projects.push({ ...row, sessionId });
+    if (!sessionId || source) return;
+    let production = kind === 'production' ? summary : null;
+    if (kind === 'film' && row.status === 'production' && target && WORKBENCH_PROJECT_ID.test(target)) {
+      const bound = await catalogSummary(cache, productionFile(root,target), target, 'production');
+      if (bound?.owner === savedOwner && bound.source === file && bound.sourceRevision === revision) production = bound;
+    }
+    if (production?.plan) {
+      const result = await readOutcome(root, production, production.plan);
+      if (result) {
+        row.status = result.status;
+        row.video = result.video;
+        row.seconds = result.seconds || row.seconds;
+        row.updatedAt = Math.max(row.updatedAt, result.updatedAt);
+        row.progress = { completed:result.completed, total:result.total, phase:result.phase, error:result.error };
+      }
+    }
+    projects.push({ ...row, sessionId });
   }
   for (const [owner] of sessions) {
     signal?.throwIfAborted();

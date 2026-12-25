@@ -1,3 +1,7 @@
+import path from 'node:path';
+import { dshHome } from '../../../shared/paths/index.js';
+import { DATA_DIR } from '../../../shared/constants/plugin.js';
+import { recordOutcome } from './studio-outcome.js';
 import { assertCompiledProduction, readCompiledSource } from '../../film-production/production.binding.js';
 import { assertSegmentReviewed } from './segment-review.js';
 /** 项目身份、真实审核答复与制作参数的持久化。无密钥、无付费调用。 */
@@ -137,6 +141,7 @@ export async function assertProjectApproved(config, exec, args) {
     }
   }
   if (data.choice === 'generate_first' && !hasProjectImages(parameters)) throw Object.assign(new Error('请先生成或提供角色图、展示审核后再制作。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'referenceImages' });
+  return data;
 }
 export async function projectCharacterGate(_config, exec, args) {
   if (!args?.projectId || args.resume) return null;
@@ -152,7 +157,19 @@ export async function projectCharacterGate(_config, exec, args) {
 export function withProjectApproval(tool, config) {
   return { ...tool, async execute(args, exec) {
     await assertSegmentReviewed(exec, args || {});
-    await assertProjectApproved(config, { ...exec, name: tool.name }, args || {});
-    return tool.execute(args, exec);
+    const checked = await assertProjectApproved(config, { ...exec, name: tool.name }, args || {});
+    const record = async value => {
+      // Read-only previews and unbound legacy recoveries never establish a delivery.
+      if (!checked?.approved || args?.cumulativePreview) return;
+      await recordOutcome(path.join(dshHome(), DATA_DIR), checked, approvedPlanReference(checked), value);
+    };
+    try {
+      const result = await tool.execute(args, exec);
+      await record(result).catch(() => {});
+      return result;
+    } catch (error) {
+      await record({ status:'failed', errorCode:error?.code }).catch(() => {});
+      throw error;
+    }
   } };
 }

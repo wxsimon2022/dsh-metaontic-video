@@ -31,7 +31,7 @@ export function createProjectLibrary({ h, t }: any) {
         onError:event => { event.currentTarget.hidden = true; } }) : null);
   }
 
-  function ProjectItem({ row, active, selectProject, openConversation, canvasAction }: any) {
+  function ProjectItem({ row, active, selectProject, openConversation, canvasAction, projectActions }: any) {
     const date = new Date(row.updatedAt);
     const time = row.updatedAt > 0 && Number.isFinite(date.getTime())
       ? h('time', { dateTime:date.toISOString() }, dateFormat.format(date)) : null;
@@ -41,15 +41,18 @@ export function createProjectLibrary({ h, t }: any) {
       h(ProjectMedia, { cover:row.cover }),
       h('span', { className:'mov-project-copy' },
         h('strong', { className:'mov-project-title' }, title(row)),
+        row.seconds > 0 && h('small',null,row.seconds+'s'),
+        row.progress?.total>0 && h('small',null,t('stSegments'),' ',row.progress.completed,' / ',row.progress.total),
         canvasAction && h('span', { className:'mov-ws-status' }, canvasAction(row)),
         h('span', { className:'mov-project-meta' }, row.workType ? h('span', null, workType(row.workType)) : null, time,
           row.status ? h('span', { className:'mov-ws-status', 'data-status':row.status }, stateTitle(row.status)) : null))),
+      projectActions?.(row),
       !canvasAction && h('button', { type:'button', className:'mov-project-actions mov-wb-button mov-ws-icon-button mov-panel-open',
         title:t('panelOpenConversation'), 'aria-label':t('panelOpenConversation'), onClick:() => openConversation(row.sessionId || row.id) }, icon('next')));
   }
 
   return function ProjectLibrary({ rows, search, setSearch, library, setLibrary, selected, selectProject,
-    openConversation, showCreate, failed, loading, retry, heading, description, backToRoles, canvasAction }: any) {
+    openConversation, showCreate, failed, loading, retry, heading, description, backToRoles, canvasAction, projectActions, filter, setFilter }: any) {
     const options = (key: string) => [...new Set<string>(rows.map(row => row[key]).filter(Boolean))];
     const types = options('workType').sort((a,b) => workType(a).localeCompare(workType(b)));
     const statuses = options('status').sort((a,b) => stateTitle(a).localeCompare(stateTitle(b)));
@@ -75,9 +78,12 @@ export function createProjectLibrary({ h, t }: any) {
     return h('div', { className:'mov-project-library', 'data-workbench-projects':'' },
       backToRoles && action(t('studioReturnRoles'), backToRoles),
       h('header', { className:'mov-ws-section-header mov-project-heading' },
-        h('div', null, h('h2', null, heading || t('panelAllProjects')), h('p', null, description || t('projectLibraryDescription'))),
+        h('div', null, h('h2', null, heading || t('panelRecentProjects')), description && h('p', null, description)),
         h('button', { type:'button', className:'mov-wb-button mov-ws-primary', 'data-primary':'', onClick:showCreate },
           icon('plus'), t('panelNewCreation'))),
+      projectActions && h('div',{className:'mov-st-actions'},['all','star','archive'].map(key=>h('button',{
+        type:'button',className:'mov-wb-button'+(filter===key?' mov-ws-primary':''),key,'aria-pressed':filter===key,onClick:()=>{setFilter(key);clear();}
+      },t('stFilter_'+key))),h('small',null,t('stLocal'))),
       rows.length ? h('div', { className:'mov-project-toolbar' },
         types.length || statuses.length ? h('div', { className:'mov-project-filters' },
           types.length ? control(t('projectLibraryType'), effective.type, [['', t('projectLibraryAllTypes')], ...types.map(id => [id, workType(id)] as [string, string])],
@@ -103,7 +109,7 @@ export function createProjectLibrary({ h, t }: any) {
       loading && !rows.length ? h('div', { className:'mov-ws-empty', role:'status' },
         h('span', { className:'mov-panel-spinner', 'aria-hidden':true }), t('projectLibraryLoading'))
         : filtered.length ? h('ul', { className:'mov-project-results', 'data-mode':library.mode },
-          filtered.slice(0, effective.limit).map(row => h(ProjectItem, { key:row.id, row, active:selected === row.id, selectProject, openConversation, canvasAction })))
+          filtered.slice(0, effective.limit).map(row => h(ProjectItem, { key:row.id, row, active:selected === row.id, selectProject, openConversation, canvasAction, projectActions })))
           : searching ? empty('search', t('panelNoMatch'), t('projectLibraryNoMatchDetail'), action(t('projectLibraryClear'), clear))
             : !failed ? empty('folder', t('panelNoProjects'), t('projectLibraryEmptyDetail'), action(t('panelNewCreation'), showCreate)) : null,
       filtered.length > effective.limit ? h('footer', { className:'mov-project-load' },
@@ -112,6 +118,8 @@ export function createProjectLibrary({ h, t }: any) {
 }
 
 export const PROJECT_LIBRARY_CSS = `
+.mov-project-library .mov-st-project-actions{padding-right:40px}
+.mov-project-library .mov-project-results[data-mode=list] .mov-st-project-actions{padding-left:70px}
 .mov-project-library{container:mov-projects / inline-size;max-width:var(--ws-width);padding:36px var(--ws-inline-padding) 40px;margin:0 auto}
 .mov-project-library h2{font-size:var(--ws-font-title);font-weight:600;line-height:1.3;letter-spacing:-.02em;margin:4px 0 0}
 .mov-project-heading{margin-bottom:var(--ws-space-6)}
@@ -127,7 +135,7 @@ export const PROJECT_LIBRARY_CSS = `
 .mov-project-item{position:relative;min-width:0;border:1px solid var(--home-border);border-radius:var(--ws-radius-media);background:var(--home-surface);transition:border-color var(--ws-motion),background-color var(--ws-motion)}
 .mov-project-item:hover{border-color:var(--home-border-strong)}
 .mov-project-item[data-selected=true]{border-color:var(--home-brand);background:var(--home-brand-soft)}
-.mov-project-open{display:grid;width:100%;min-width:0;min-height:100%;padding:0;text-align:left;color:var(--home-text);border:0;border-radius:inherit;background:transparent;cursor:pointer}
+.mov-project-open{display:grid;width:100%;min-width:0;min-height:0;padding:0;text-align:left;color:var(--home-text);border:0;border-radius:inherit;background:transparent;cursor:pointer}
 .mov-project-media{position:relative;display:grid;place-items:center;aspect-ratio:16/10;overflow:hidden;border-radius:calc(var(--ws-radius-media) - 1px) calc(var(--ws-radius-media) - 1px) 0 0}
 .mov-project-media>*{grid-area:1/1}
 .mov-project-media img{width:100%;height:100%;min-height:0;object-fit:cover}

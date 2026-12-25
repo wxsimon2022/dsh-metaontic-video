@@ -11,6 +11,9 @@ export interface WorkbenchProjectRow {
   updatedAt: number;
   createdAt?: number;
   workType?: string;
-  status?: 'draft' | 'review' | 'stopped' | 'production';
+  seconds?: number;
+  video?: string;
+  progress?: { completed:number; total?:number; phase:string; error?:string };
+  status?: 'completed' | 'pending' | 'failed' | 'draft' | 'review' | 'stopped' | 'production';
   cover?: string;
 }

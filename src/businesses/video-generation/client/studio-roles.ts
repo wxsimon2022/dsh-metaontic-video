@@ -1,52 +1,27 @@
-import { characterCover, listCharacters, newCharacter, profileFields, removeCharacter, saveCharacter, type CharacterEntry } from '../../canvas/characters.js';
-import { versionKey, type CanvasNodeData } from '../../canvas/types.js';
+import { finishLibraryImage, listCharacters, newCharacter, removeCharacter, type CharacterEntry } from '../../canvas/characters.js';
+import type { CanvasNodeData } from '../../canvas/types.js';
+import { imageRequest } from '../../canvas/canvas-store.js';
+import { createRoleDesigner } from './role-designer.js';
+import { characterCover } from '../../canvas/characters.js';
 
 export function createStudioRoles({ React, h, t }: any) {
-  function Editor({ data, close, commit }: any) {
-    const dialog = React.useRef(null);
-    const [draft, update] = React.useState(data);
-    const [error, report] = React.useState('');
-    React.useEffect(() => { dialog.current?.showModal(); }, []);
-    const character = draft.character;
-    const profile = character.profile;
-    const current = characterCover(draft);
-    const locked = character.lockedId;
-    return h('dialog', { ref:dialog, className:'mov-role-editor', 'aria-label':t('roleProfile'),
-      onCancel:event => { event.preventDefault(); close(); }, onKeyDown:event => event.stopPropagation() },
-      h('form', { onSubmit:event => {
-        event.preventDefault();
-        try { commit(saveCharacter(draft)); }
-        catch (err) { report(err.message); }
-      } },
-      h('h2', null, t('roleProfile')),
-      current && h('div', { className:'mov-role-images' },
-        h('img', { src:current.image.url, alt:current.image.name, referrerPolicy:'no-referrer' }),
-        h('div', null, draft.results.map(version => {
-          const id = versionKey(version);
-          return h('button', { type:'button', key:id, disabled:Boolean(locked), 'aria-pressed':current === version,
-            onClick:() => update({ ...draft, displayVersion:id }) },
-            h('img', { src:version.image.url, alt:version.image.name, referrerPolicy:'no-referrer' }));
-        })),
-        h('button', { type:'button', className:'mov-wb-button', onClick:() => update({ ...draft,
-          displayVersion:versionKey(current), character:{ ...character, lockedId:locked ? undefined : versionKey(current) } }) },
-        t(locked ? 'roleUnlock' : 'roleLock'))),
-      h('div', { className:'mov-role-fields' }, Object.keys(profileFields).map(field =>
-        h('label', { key:field }, t('roleField_'+field),
-          h('input', { className:'mov-ws-select', required:field === 'name', value:profile[field] || '',
-            onChange:event => update({ ...draft, character:{ ...character, profile:{ ...profile, [field]:event.target.value } } }) })))),
-      error && h('p', { role:'alert' }, error),
-      h('footer', null,
-        h('button', { type:'button', className:'mov-wb-button', onClick:close }, t('commerceCancel')),
-        h('button', { type:'submit', className:'mov-wb-button mov-ws-primary', disabled:!profile.name.trim() }, t('roleSave')))));
-  }
+  const Editor = createRoleDesigner({React,h,t});
 
-  return function StudioRoles({ query, setQuery, choose }: any) {
+  return function StudioRoles({ query, setQuery, choose, upload, revision, onChange }: any) {
     function read() {
       try { return { items:listCharacters(), error:'' }; }
       catch { return { items:[], error:t('roleUnavailable') }; }
     }
     const [{ items, error }, setLibrary] = React.useState(read);
     const refresh = () => setLibrary(read());
+    React.useEffect(refresh,[revision]);
+    async function resume(entry:CharacterEntry) {
+      try {
+        const run=await imageRequest('resume',{id:entry.data.pending.id});
+        finishLibraryImage(entry,run);
+        refresh(); onChange();
+      } catch (e) { setLibrary({...read(),error:e.message}); }
+    }
     const [editing, edit] = React.useState(null as CanvasNodeData | null);
     const [deleting, confirm] = React.useState(null as CharacterEntry | null);
     React.useEffect(() => {
@@ -59,7 +34,7 @@ export function createStudioRoles({ React, h, t }: any) {
     });
     return h('section', { className:'mov-studio-roles' },
       h('header', { className:'mov-ws-section-header' },
-        h('h2', null, t('studioRoles') + ' · ' + items.length),
+        h('strong',null,t('stProfiles')),
         h('input', { type:'search', className:'mov-ws-select', value:query, placeholder:t('roleSearch'),
           'aria-label':t('roleSearch'), onChange:event => setQuery(event.target.value) }),
         h('button', { className:'mov-wb-button mov-ws-primary', onClick:() => edit({ character:newCharacter() }) }, t('roleNew'))),
@@ -69,25 +44,29 @@ export function createStudioRoles({ React, h, t }: any) {
       h('div', { className:'mov-role-grid' }, visible.map((entry:CharacterEntry) => {
         const { name, role } = entry.data.character.profile;
         const image = characterCover(entry.data)?.image;
+        const job = entry.data.pending;
+        const waiting = job && job.run?.state!=='failed';
         return h('article', { key:entry.id },
-          h('button', { className:'mov-role-card', onClick:() => edit(entry.data), title:t('roleProfile') },
+          h('button', { className:'mov-role-card', disabled:waiting, onClick:() => edit(entry.data), title:t('roleProfile') },
             h('span', null, Array.from(name)[0], image && h('img', { src:image.url, alt:'', loading:'lazy',
               referrerPolicy:'no-referrer', onError:event => { event.currentTarget.hidden = true; } })),
             h('strong', null, name), h('small', null, role || t('roleUnknown'))),
+          job && h('p',{role:'status'},job.run?.message || t('stWorking')),
+          waiting ? h('footer',null,h('button',{className:'mov-wb-button',onClick:()=>resume(entry)},t('stQuery'))) :
           deleting?.id === entry.id ? h('footer', null,
             h('button', { className:'mov-wb-button', onClick:() => confirm(null) }, t('commerceCancel')),
             h('button', { className:'mov-wb-button', onClick:() => {
-              try { removeCharacter(deleting); refresh(); }
+              try { removeCharacter(deleting); refresh(); onChange(); }
               catch (err) { setLibrary({ ...read(), error:err.message }); }
               confirm(null);
             } }, t('roleConfirm'))) :
           h('footer', null,
-            h('button', { className:'mov-wb-button mov-ws-primary', onClick:() => choose(entry) }, t('roleAdd')),
-            h('button', { className:'mov-wb-button', onClick:() => edit(entry.data) }, t('roleEdit')),
+            h('button', { className:'mov-wb-button mov-ws-primary', onClick:() => choose({...entry,data:{...entry.data,pending:undefined}}) }, t('roleAdd')),
+            h('button', { className:'mov-wb-button', onClick:() => edit(entry.data) }, t('stDesign')),
             h('button', { className:'mov-wb-button', onClick:() => confirm(entry) }, t('roleDelete'))));
       })),
-      editing && h(Editor, { data:editing, close:() => edit(null), commit:() => {
-        edit(null); confirm(null); setQuery(''); refresh();
+      editing && h(Editor, { data:editing, upload, refresh, close:() => edit(null), commit:() => {
+        edit(null); confirm(null); setQuery(''); refresh(); onChange();
       } }));
   };
 }

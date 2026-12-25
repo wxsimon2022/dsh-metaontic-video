@@ -1,0 +1,122 @@
+import { addCharacterImage, beginLibraryImage, characterConfig, characterModel, finishLibraryImage,
+  profileFields, saveCharacter, views } from '../../canvas/characters.js';
+import { versionKey, displayedVersion } from '../../canvas/types.js';
+import { imageRequest } from '../../canvas/canvas-store.js';
+import { canvasSpec } from '../../image-spec.js';
+import { localMediaUrl } from './media-preview.js';
+
+export function createRoleDesigner({React,h,t}:any) {
+  return function Editor({data,close,commit,upload,refresh}:any) {
+    const dialog = React.useRef(null);
+    const pending = React.useRef(false);
+    const [draft,update] = React.useState(()=>({...data,pending:undefined}));
+    const [models,setModels] = React.useState([]);
+    const [message,notify] = React.useState('');
+    const [error,report] = React.useState('');
+    const [busy,setBusy] = React.useState(false);
+    const [offer,show] = React.useState(null);
+    const [reload,check] = React.useState(0);
+    const character = draft.character;
+    const profile = character.profile;
+    const current = displayedVersion(draft);
+    const locked = character.lockedId;
+    const model = characterModel(character,models);
+    const set = patch=>update({...draft,character:{...character,...patch}});
+    const button = (label,action,primary=false,disabled=false)=>h('button',{type:'button',
+      className:'mov-wb-button'+(primary?' mov-ws-primary':''),disabled:busy || disabled,onClick:action},t(label));
+    React.useEffect(()=>{ dialog.current?.showModal(); },[]);
+    React.useEffect(()=>{
+      let open=true;
+      imageRequest('models',{refresh:reload>0}).then(value=>{
+        if (!open) return;
+        setModels(value.models || (value.model?[value.model]:[])); notify(value.message || '');
+      },e=>{ if (open) notify(e.message); });
+      return ()=>{ open=false; };
+    },[reload]);
+    async function once(action) {
+      if (pending.current) return;
+      pending.current=true; setBusy(true); report('');
+      try { await action(); }
+      catch (err) { report(err.message); }
+      finally { pending.current=false; setBusy(false); }
+    }
+    function prepare() {
+      return once(async()=>{
+        const config=characterConfig(draft,models);
+        const ticket=await imageRequest('prepare',{config});
+        show({id:ticket.id,config});
+        dialog.current?.scrollTo(0,0);
+      });
+    }
+    function cancel() {
+      if (busy) return;
+      if (!offer) return close();
+      void imageRequest('cancel',{id:offer.id}).catch(()=>{});
+      show(null); report('');
+    }
+    function submit() {
+      return once(async()=>{
+        const {id,config}=offer;
+        // Persist before submitting. Any ambiguous response resumes this exact ID only.
+        const entry=beginLibraryImage(draft,id,config);
+        try { await imageRequest('submit',{id,confirmed:true}); }
+        catch (err) {
+          if (err.rejected) finishLibraryImage(entry,{id,state:'failed',message:err.message});
+        } finally { refresh(); commit(); }
+      });
+    }
+    function select(label,value,options,onChange) {
+      return h('label',null,label,h('select',{className:'mov-ws-select',value,onChange:e=>onChange(e.target.value)},
+        options.map(([id,name])=>h('option',{key:id,value:id},name))));
+    }
+    function importFile(event) {
+      const file=event.target.files?.[0];
+      event.target.value='';
+      if (!file) return;
+      void once(async()=>{
+        const [item]=await upload([file]);
+        if (item.kind!=='image') throw Error(t('stAssetError'));
+        update({...draft,...addCharacterImage(draft,{name:item.name,assetId:item.id,workspace:item.cwd,
+          url:localMediaUrl(item.localPath,document.baseURI)})});
+      });
+    }
+    const confirm = offer && h('div',{className:'mov-design-confirm'},
+      h('h2',null,t('stCost')),
+      h('strong',null,offer.config.model,' · ',offer.config.ratio,' · ',canvasSpec(offer.config)?.size,' · 1'),
+      h('p',null,t('stBilling')),
+      offer.config.reference && h('img',{src:offer.config.reference.url,alt:offer.config.reference.name}),
+      h('blockquote',null,offer.config.prompt),
+      h('footer',null,button('commerceCancel',cancel),button('stSubmit',submit,true)));
+    const form = !offer && h('form',{onSubmit:e=>{e.preventDefault();if(!busy) void once(()=>commit(saveCharacter(draft)));}},
+      h('h2',null,t('roleProfile')),
+      h('fieldset',{disabled:busy,className:'mov-design-grid'},
+        h('div',{className:'mov-design-stage'},
+          current ? h('a',{href:current.image.url,target:'_blank',rel:'noreferrer'},h('img',{src:current.image.url,alt:current.image.name})) :
+            h('div',{className:'mov-design-placeholder'},h('span',{className:'mov-st-art','aria-hidden':true}),t('stPreview')),
+          h('div',{className:'mov-design-versions'},(draft.results || []).map(version=>{
+            const id=versionKey(version);
+            return h('button',{key:id,type:'button',title:version.config.prompt,'aria-pressed':version===current,
+              onClick:()=>update({...draft,displayVersion:id})},h('img',{src:version.image.url,alt:version.image.name,loading:'lazy'}),
+              id===locked && h('small',null,t('stLocked')));
+          })),
+          current && button(locked===versionKey(current)?'roleUnlock':'roleLock',()=>set({lockedId:locked===versionKey(current)?undefined:versionKey(current)})),
+          h('label',{className:'mov-wb-button'},t('stImport'),h('input',{type:'file',hidden:true,accept:'.jpg,.jpeg,.png,.gif,.webp',onChange:importFile})),
+          locked && h('small',null,t('stLockHint'))),
+        h('div',null,
+          h('div',{className:'mov-role-fields'},Object.keys(profileFields).map(field=>h('label',{key:field},t('roleField_'+field),
+            h('input',{className:'mov-ws-select',required:field==='name',maxLength:field==='name'?64:320,value:profile[field]||'',
+              onChange:e=>set({profile:{...profile,[field]:e.target.value}})})))),
+          h('div',{className:'mov-role-fields mov-design-options'},
+            select(t('stAngle'),character.view,Object.keys(views).map(k=>[k,t('stView_'+k)]),view=>set({view})),
+            select(t('studioQuality'),character.quality,[['preview',t('st1K')],['high',t('st2K')]],quality=>set({quality}))),
+          select(t('stModel'),model,models.map(m=>[m,m]),model=>set({model})),
+          message && h('p',null,message),
+          !models.length && button('stModels',()=>check(n=>n+1)))),
+      h('footer',null,button('commerceCancel',cancel),
+        h('button',{type:'submit',className:'mov-wb-button',disabled:busy || !profile.name.trim()},t('roleSave')),
+        button('stGenerate',prepare,true,!profile.name.trim() || !model)));
+    return h('dialog',{ref:dialog,className:'mov-role-editor mov-design','aria-label':t('roleProfile'),
+      onCancel:e=>{e.preventDefault();cancel();},onKeyDown:e=>e.stopPropagation()},confirm || form,
+      busy && h('p',{role:'status'},t('stWorking')),error && h('p',{role:'alert'},error));
+  };
+}

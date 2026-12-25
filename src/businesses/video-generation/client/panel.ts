@@ -1,3 +1,12 @@
+import { studioLayout, LAYOUT_CSS, DESIGN_CSS } from './studio-layout.js';
+import { imageRequest } from '../../canvas/canvas-store.js';
+import { finishLibraryImage } from '../../canvas/characters.js';
+import { independentCanvases, mentioned, newBoard, replaceTemplate, roleReference, useStudioValue, workspaceTarget } from './studio-state.js';
+import { studioPages, canvasRecords } from './studio-pages.js';
+import { composerTools } from './studio-composer.js';
+import { STUDIO_TOOLS_CSS } from './studio-theme.js';
+import { listCharacters } from '../../canvas/characters.js';
+import { readWorkspaceChoice, subscribeChoice } from './workspace-choice.js';
 import { createStudioRoles, ROLE_CSS } from './studio-roles.js';
 import type { CharacterEntry } from '../../canvas/characters.js';
 import { STUDIO_CSS } from './studio-theme.js';
@@ -24,7 +33,7 @@ export function workbenchSessions(snapshot: any, eligible: ReadonlySet<string>) 
   });
 }
 
-type PanelProject = Pick<WorkbenchProjectRow, 'id' | 'title' | 'updatedAt' | 'workType' | 'status' | 'cover' | 'createdAt'> & {
+type PanelProject = Pick<WorkbenchProjectRow, 'id' | 'title' | 'updatedAt' | 'workType' | 'status' | 'seconds' | 'video' | 'progress' | 'cover' | 'createdAt'> & {
   sessionId?: string;
   projectId?: string;
   kind?: string;
@@ -90,6 +99,8 @@ export async function connectWorkbenchSession(sessions: any, conversation: any, 
 /** Sidebar workbench uses the Host session catalog. Projects still live in their original sessions. */
 export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG, ProjectWorkbench, CanvasPage, videoExecutionSource, templateCovers = {} }: any) {
   const StudioRoles = createStudioRoles({ React, h, t });
+  const { Boards, Assets, Tasks } = studioPages({React,h,t});
+  const { Mentions, References, Polish } = composerTools({React,h,t});
   const ProjectLibrary = createProjectLibrary({ React, h, t });
   const { css: commerceCss, CommerceHome, CommercePage } = createCommerceWorkbench({ React, h, t, templateCovers,
     localMediaUrl:(path:string) => { try { return new URL(`api/file?path=${encodeURIComponent(path)}`, document.baseURI).href; } catch { return ''; } }, });
@@ -226,13 +237,29 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       currentSession?.subscribe ? listener => currentSession.subscribe(listener) : NO_SUBSCRIPTION,
       () => currentSession?.getSnapshot?.() || EMPTY_CURRENT_SESSION, () => EMPTY_CURRENT_SESSION,
     );
+    const currentSessionId = currentSessionSnapshot?.key;
+    const currentSessionRecord = sessionSnapshot.byId?.[currentSessionId];
+    const workspaceChoice = React.useSyncExternalStore(subscribeChoice,readWorkspaceChoice,()=>null);
+    const workspaceList = React.useSyncExternalStore(
+      workspaces?.list?.subscribe ? listener=>workspaces.list.subscribe(listener) : NO_SUBSCRIPTION,
+      () => workspaces?.list?.getSnapshot?.(), NO_SNAPSHOT);
+    const workspaceItems = workspaceList?.items || [];
+    const workspaceId = resolveWorkspace(workspaceItems,currentSessionId,workspaceChoice);
+    const currentCwd = workspaceTarget(workspaceItems,workspaceId,{id:currentSessionId,cwd:currentSessionRecord?.cwd});
+    const area = JSON.stringify([workspaceId,currentCwd])+'.';
+    const [meta,setMeta,metaFailed] = useStudioValue(React,'library',{});
+    const [filter,setFilter] = React.useState('all');
+    const [mode,setMode] = useStudioValue(React,area+'mode','smart');
+    const [polish,setPolish] = React.useState(false);
+    const [board,setBoard] = React.useState(null);
+    const [assetRevision,setAssetRevision] = React.useState(0);
     const [selected, setSelected] = React.useState(null);
     const [view, setView] = React.useState('home');
     const [commerceRoute, setCommerceRoute] = React.useState('home');
     const [commerceProducts, setCommerceProducts] = React.useState(() => readCommerceProducts(localStorageOrNull()).filter(item => !item.archivedAt));
-    const [commerceProductId, setCommerceProductId] = React.useState('');
-    const [commerceIdea, setCommerceIdea] = React.useState('');
-    const [commerceAssets, setCommerceAssets] = React.useState([] as any[]);
+    const [commerceProductId, setCommerceProductId] = useStudioValue(React,area+'product','');
+    const [commerceIdea, setCommerceIdea] = useStudioValue(React,area+'copy','');
+    const [commerceAssets, setCommerceAssets] = useStudioValue(React,area+'commerceAssets',[]);
     const [commerceBusy, setCommerceBusy] = React.useState(false);
     const [commerceError, setCommerceError] = React.useState('');
     const [projectOrigin, setProjectOrigin] = React.useState('projects');
@@ -242,9 +269,9 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
     const [rail, setRail] = React.useState('collapsed');
     const [canvasOrigin, setCanvasOrigin] = React.useState('project');
     const [more, setMore] = React.useState(false);
-    const [spec, setSpec] = React.useState({ ratio:'', duration:'', quality:'' });
+    const [spec, setSpec, specFailed] = useStudioValue(React,area+'spec',{ ratio:'', duration:'', quality:'' });
     const fileInput = React.useRef(null);
-    const [refs, setRefs] = React.useState([] as { name:string; localPath:string; cwd:string; workspaceId?:string }[]);
+    const [refs, setRefs, refsFailed] = useStudioValue(React,area+'refs',[]);
     const draftRevision = React.useRef(0);
     const [uploading, setUploading] = React.useState(false);
     const [uploadError, setUploadError] = React.useState('');
@@ -255,7 +282,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
     const startPending = React.useRef(false);
     const searchToggle = React.useRef(null);
     const [search, setSearch] = React.useState('');
-    const [idea, setIdea] = React.useState('');
+    const [idea, setIdea, draftFailed] = useStudioValue(React,area+'idea','');
     const [attempt, setAttempt] = React.useState(0);
     const [loaded, setLoaded] = React.useState(null);
     const eligible = React.useSyncExternalStore(
@@ -284,18 +311,53 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       return () => controller.abort();
     }, [requestWorkbench, sessionSnapshot.phase, scope, attempt]);
     const legacyRows = workbenchSessions(sessionSnapshot, eligible);
-    const rows: PanelProject[] = catalog ? catalog.filter(row => sessionSnapshot.byId?.[row.sessionId]).map(row => {
+    const rawRows: PanelProject[] = catalog ? catalog.filter(row => sessionSnapshot.byId?.[row.sessionId]).map(row => {
       const session = sessionSnapshot.byId[row.sessionId];
       return { ...row, id:row.kind + ':' + row.id, projectId:row.id, running:session.running === true,
         title:row.title || session.displayTitle || session.title || '' };
     }) : legacyRows;
-    const conversations = projectsByConversation(rows);
+    const rows = rawRows.map(row=>({...row,title:meta[row.id]?.name || row.title}));
+    const live = rows.filter(row=>!meta[row.id]?.archive);
+    const conversations = projectsByConversation(live);
+    const [roleRevision,refreshRoles] = React.useState(0);
+    const roles:CharacterEntry[] = React.useMemo(()=>{ try { return listCharacters(); } catch { return []; } },[view,area,roleRevision]);
+    React.useEffect(()=>{
+      const pending = roles.filter(entry=>entry.data.pending && !['unknown','failed'].includes(entry.data.pending.run?.state));
+      if (!pending.length) return;
+      let active=true;
+      const timer = window.setTimeout(async()=>{
+        await Promise.all(pending.map(async entry=>{
+          try {
+            const run=await imageRequest('status',{id:entry.data.pending.id});
+            if (active) finishLibraryImage(entry,run);
+          } catch { /* Retry status only. Never repeat a submission. */ }
+        }));
+        if (active) refreshRoles(n=>n+1);
+      },2000);
+      return ()=>{ active=false; window.clearTimeout(timer); };
+    },[roles]);
+    const boards = React.useMemo(()=>{
+      if (!['pickCanvas','target','tasks','assets','projects'].includes(view)) return [];
+      try { return independentCanvases(currentCwd); } catch { return []; }
+    },[view,area,attempt,meta]);
+    const canvases = React.useMemo(()=>['tasks','assets'].includes(view) ?
+      [...boards,...canvasRecords(live.filter(row=>sessionSnapshot.byId?.[row.sessionId]?.cwd===currentCwd))] : [],
+      [boards,view,catalog,sessionSnapshot]);
+    const outputs = live.filter(row=>row.video && sessionSnapshot.byId?.[row.sessionId]?.cwd===currentCwd)
+      .map(row=>({localPath:row.video,name:row.title,kind:'video'}));
+    const manage = (id:string,field:string,title='') => {
+      const value = field==='name' ? window.prompt(t('stRename'),title)?.trim().slice(0,100) : !meta[id]?.[field];
+      if (field==='name' && !value) return;
+      if (id.startsWith('studio:') && field==='name') {
+        try { saveCanvas({...loadCanvas(id),name:String(value)},id); setAttempt(n=>n+1); }
+        catch { setCanvasError(t('canvasStorageError')); }
+        return;
+      }
+      setMeta(old=>({...old,[id]:{...old[id],[field]:value}}));
+    };
     const recent = Array.from(conversations.values(), group => group[0]);
-    const commerceRows = rows.filter(row => row.workType === 'COMMERCIAL');
-    const commerceWorks = commerceRows.filter(row => ['production','completed','delivered'].includes(String(row.status || '').toLowerCase()));
-    const currentSessionId = currentSessionSnapshot?.key;
-    const currentSessionRecord = currentSessionId ? sessionSnapshot.byId?.[currentSessionId] : null;
-    const currentCwd = currentSessionRecord && isVideoWorkbenchSession(currentSessionRecord) ? currentSessionRecord.cwd || '' : '';
+    const commerceRows = live.filter(row => row.workType === 'COMMERCIAL');
+    const commerceWorks = commerceRows.filter(row => row.status==='completed' && row.video);
     const [canvasError, setCanvasError] = React.useState('');
     const active: PanelProject | null = view === 'project' ? rows.find(row => row.id === selected) || null : null;
     React.useEffect(() => {
@@ -332,7 +394,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       const match = group.find(row => row.title.toLocaleLowerCase().includes(query));
       return match ? [match] : [];
     }).sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0)) : recent;
-    const startNativeConversation = (prompt:string) => {
+    const startNativeConversation = (prompt:string,preset='video-director') => {
       const snapshot = workspaces?.list?.getSnapshot?.();
       if (snapshot?.state === 'loading' || snapshot?.state === 'error') throw new Error('workspace_unavailable');
       const workspaceId = resolveWorkspace(snapshot?.items || [], currentSessionId);
@@ -342,9 +404,11 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
         return;
       }
       if (typeof startWorkbenchSession !== 'function') throw new Error('workspace_unavailable');
-      startWorkbenchSession(workspaceId, prompt);
+      return startWorkbenchSession(workspaceId, prompt, preset);
     };
-    const begin = () => {
+    const begin = async () => {
+      if (!idea.trim() && !refs.length) { setUploadError(t('stEmpty')); ideaInput.current?.focus(); return; }
+      if (mode==='canvas') { if (!uploading) createBoard('idea'); return; }
       if (needsSetup) { openSettings?.(); return; }
       if (uploading || startPending.current || typeof startWorkbenchSession !== 'function') return;
       setStartError(false);
@@ -356,15 +420,26 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
           setUploadError(t('studioMismatch'));
           return;
         }
-        const settings = [spec.ratio, spec.duration && spec.duration + t('studioSeconds'), spec.quality].filter(Boolean);
-        startNativeConversation([idea.trim(), settings.join(' · '), ...refs.map(ref => '@' + JSON.stringify(ref.localPath))].filter(Boolean).join('\n'));
+        const selectedRoles = mentioned(idea,roles);
+        if (new Set(selectedRoles.map(r=>r.data.character.profile.name.trim())).size !== selectedRoles.length) {
+          setUploadError(t('stDuplicate')); return;
+        }
+        const settings = mode==='image' ? [spec.ratio] : [spec.ratio,spec.duration && spec.duration+t('studioSeconds'),spec.quality];
+        const profiles = selectedRoles.map(entry=>{
+          const image = roleReference(entry);
+          return [t('roleProfile')+' '+JSON.stringify(entry.data.character.profile),image && '@'+JSON.stringify(image)].filter(Boolean).join('\n');
+        });
+        const prompt = [mode==='video' && t('stVideoSeed'),idea.trim(), settings.filter(Boolean).join(' · '),...profiles,
+          ...refs.map(ref=>'@'+JSON.stringify(ref.localPath))].filter(Boolean).join('\n');
+        await startNativeConversation(prompt,mode==='image'?'image-creator':'video-director');
       }
       catch { setStartError(true); }
       finally { startPending.current = false; setStarting(false); }
     };
     const saveCommerceProduct = (product:any) => {
-      const next = product.id ? commerceProducts.map(item => item.id === product.id ? { ...item, ...product, updatedAt:Date.now() } : item)
-        : [{ ...product, id:`product-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`, createdAt:Date.now(), updatedAt:Date.now() }, ...commerceProducts];
+      const liveProducts = readCommerceProducts(localStorageOrNull()).filter(item=>!item.archivedAt);
+      const next = product.id ? liveProducts.map(item => item.id === product.id ? { ...item, ...product, updatedAt:Date.now() } : item)
+        : [{ ...product, id:`product-${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`, createdAt:Date.now(), updatedAt:Date.now() }, ...liveProducts];
       const archived = readCommerceProducts(localStorageOrNull()).filter(item => item.archivedAt);
       if (!writeCommerceProducts(localStorageOrNull(), [...next, ...archived])) return false;
       setCommerceProducts(next); return true;
@@ -380,7 +455,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
         const response=await fetch(`/metaontic-video/assets?project=${encodeURIComponent(currentCwd)}&name=${encodeURIComponent(file.name)}`, { method:'POST', headers:{'content-type':'application/octet-stream'}, body:file });
         const data=await response.json(); if (!response.ok) throw new Error(data.error || 'asset_operation_failed');
         const item=data.asset; if (!item?.localPath || !['image','video'].includes(item.kind)) throw new Error('asset_operation_failed');
-        uploaded.push({ id:item.id, name:item.name || file.name, kind:item.kind, localPath:item.localPath, preview:(() => { try { return new URL(`api/file?path=${encodeURIComponent(item.localPath)}`, document.baseURI).href; } catch { return ''; } })() });
+        uploaded.push({ cwd:currentCwd, workspaceId, id:item.id, name:item.name || file.name, kind:item.kind, localPath:item.localPath, preview:(() => { try { return new URL(`api/file?path=${encodeURIComponent(item.localPath)}`, document.baseURI).href; } catch { return ''; } })() });
       }
       return uploaded;
     };
@@ -394,15 +469,9 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       const revision = draftRevision.current;
       setUploading(true);
       try {
-        const items = workspaces?.list?.getSnapshot?.()?.items || [];
-        const workspaceId = resolveWorkspace(items, currentSessionId);
-        if (workspaceId === null || workspaceId !== resolveWorkspace(items, currentSessionId, '')) {
-          setUploadError(t('studioMismatch'));
-          return;
-        }
         const assets = await uploadAssets(files);
         if (revision !== draftRevision.current) return;
-        setRefs(old => [...old, ...assets.map(({ name, localPath }) => ({ name, localPath, cwd:currentCwd, workspaceId }))]);
+        setRefs(old => [...old, ...assets]);
       } catch { if (revision === draftRevision.current) setUploadError(t('commerceUploadUnavailable')); }
       finally { setUploading(false); }
     };
@@ -412,7 +481,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       setCommerceUploading(true); setCommerceError('');
       try {
         const assets = await uploadAssets(files);
-        setCommerceAssets(old => [...old, ...assets.map(asset => ({ ...asset, cwd:currentCwd }))]);
+        setCommerceAssets(old => [...old, ...assets]);
       } catch { setCommerceError(t('commerceUploadUnavailable')); }
       finally { setCommerceUploading(false); }
     };
@@ -423,16 +492,16 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       const request=[`请按商品带货创作流程创建一个 COMMERCIAL 商品视频项目。只使用我提供的商品信息，不要补造功效、参数、价格或销量。`, facts, refs, commerceIdea.trim()].filter(Boolean).join('\n\n');
       if (needsSetup) { openSettings?.(); return; }
       if (commerceUploading || commerceBusy || typeof startWorkbenchSession !== 'function') return;
-      if (commerceAssets.length) {
+      if (commerceAssets.length || product?.assets?.length) {
         const items = workspaces?.list?.getSnapshot?.()?.items || [];
         const target = resolveWorkspace(items, currentSessionId);
-        if (target === null || target !== resolveWorkspace(items, currentSessionId, '') || commerceAssets.some(asset => asset.cwd !== currentCwd)) {
+        if (target === null || [...commerceAssets,...(product?.assets||[])].some(asset=>asset.cwd && asset.cwd !== currentCwd)) {
           setCommerceError(t('studioMismatch'));
           return;
         }
       }
       setCommerceBusy(true); setCommerceError('');
-      try { startNativeConversation(request); }
+      try { await startNativeConversation(request); }
       catch { setCommerceError(t('panelStartError')); }
       finally { setCommerceBusy(false); }
     };
@@ -442,7 +511,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       if ((idea.trim() || refs.length || uploading || Object.values(spec).some(Boolean)) && !window.confirm(t('studioDraft'))) return;
       draftRevision.current++;
       setView('home'); setSelected(null); setSearch(''); setStartError(false);
-      setIdea(''); setRefs([]); setSpec({ ratio:'', duration:'', quality:'' }); setUploadError('');
+      setIdea(''); setRefs([]); setUploadError('');
     };
     const selectProject = (id:string) => {
       if (view !== 'project') setProjectOrigin(view);
@@ -450,8 +519,8 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
     };
     const backToOrigin = () => { setSelected(null); setCanvasError(''); setView(projectOrigin); };
     const navigate = (id:string) => {
-      setSelected(null); setView(id); setCanvasError(''); setSearch(''); setRail('collapsed');
-      chooseRole(null);
+      setUploadError(''); setSelected(null); setView(id); setCanvasError(''); setSearch(''); setRail('collapsed');
+      chooseRole(null); setFilter('all'); setBoard(null);
       if (id === 'commerce') setCommerceRoute('home');
     };
     const icon = (name: string) => workbenchIcon(h, name);
@@ -477,6 +546,45 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
         icon('video'), url ? h('img', { key:url, alt:'', src:url, loading:'lazy', referrerPolicy:'no-referrer',
           onError:event => { event.currentTarget.hidden = true; } }) : null);
     };
+    const openBoard = (id:string, action='', seed='') => {
+      const row = rows.find(item=>item.id===id);
+      if (row) { openCanvas(row); return; }
+      try {
+        const project = loadCanvas(id);
+        setBoard({id,name:project.name,workspace:project.workspace,action,seed});
+        setCanvasOrigin(view); setSelected(id); setView('canvas');
+      } catch { setCanvasError(t('canvasStorageError')); }
+    };
+    const createBoard = (action:string,source?:any) => {
+      try {
+        const seed = action==='idea' ? idea.trim() : '';
+        const name = source ? source.name+' · '+t('stCopy') : seed.slice(0,32) || t('stBlank')+' '+new Date().toLocaleString();
+        const cast=mentioned(seed,roles);
+        if (cast.length!==new Set(cast.map(r=>r.data.character.profile.name.trim())).size) return setUploadError(t('stDuplicate'));
+        if (action==='idea' && refs.some(r=>r.kind==='video')) return setUploadError(t('stBoardVideo'));
+        if (action==='idea' && spec.ratio && !['16:9','9:16'].includes(spec.ratio)) return setUploadError(t('stRatioHint'));
+        const images = action==='idea' ? refs.map(r=>({name:r.name,assetId:r.id,workspace:r.cwd,
+          runId:r.runId,url:r.url || localMediaUrl(r.localPath,document.baseURI)})) : [];
+        if (images.some(image=>!image.runId && !image.assetId)) return setUploadError(t('stMissing'));
+        const id = newBoard(currentCwd,name,source,seed,action==='idea'?{spec,roles:cast,refs:images}:undefined);
+        openBoard(id,action,seed);
+      } catch { setCanvasError(t('canvasStorageError')); }
+    };
+    const addAsset = item => {
+      const localPath = item.localPath || item.url;
+      if (!localPath || refs.length>=20) return setUploadError(t('studioLimit'));
+      if (!refs.some(r=>r.localPath===localPath)) setRefs(old=>[...old,{...item,localPath,cwd:currentCwd,workspaceId}]);
+      navigate('home');
+    };
+    function projectActions(row:any,compact=false) {
+      const button = (key,fn) => h('button',{type:'button',className:'mov-wb-button',onClick:fn},t(key));
+      return h('div',{className:'mov-st-project-actions'},
+        row.video && h('a',{className:'mov-wb-button',href:localMediaUrl(row.video,document.baseURI),target:'_blank',rel:'noreferrer'},t('stPlay')),
+        !meta[row.id]?.archive && CanvasPage && row.projectId && button('studioCanvas',()=>openCanvas(row)),
+        !meta[row.id]?.archive && button(meta[row.id]?.star?'stUnstar':'stStar',()=>manage(row.id,'star')),
+        !compact && button('stRename',()=>manage(row.id,'name',row.title)),
+        !compact && button(meta[row.id]?.archive?'stRestore':'stArchive',()=>manage(row.id,'archive')));
+    }
     const home = h('div', { className:'mov-panel-home', 'data-workbench-home':'' }, [
       h('header', { key:'intro', className:'mov-panel-home-intro' }, [
         h('div', { key:'path', className:'mov-panel-eyebrow' }, icon('video'), t('panelHomePath')),
@@ -488,10 +596,11 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
         onDrop:event => { event.preventDefault(); void attach(Array.from(event.dataTransfer.files)); } }, [
         h('input', { key:'files', type:'file', hidden:true, multiple:true, ref:fileInput, accept:'.png,.jpg,.jpeg,.webp,.gif,.mov,.mp4,.webm',
           onChange:event => { void attach(Array.from(event.target.files)); event.target.value = ''; } }),
-        ...refs.map((ref,index) => h('button', { key:'asset'+index, type:'button', className:'mov-wb-button mov-studio-file',
-          title:t('studioRemove') + ' ' + ref.name, onClick:() => { setRefs(refs.filter((_,i) => i !== index)); setUploadError(''); } }, ref.name + ' ×')),
+        h(References,{key:'refs',refs,remove:index=>{setRefs(refs.filter((_,i)=>i!==index));setUploadError('');}}),
         h('textarea', { key:'input', ref:ideaInput, id:'mov-sidebar-idea', 'aria-label':t('panelSmartCreation'), value:idea, maxLength:4000,
-          placeholder:t('panelIdeaPlaceholder'), onChange:event => setIdea(event.target.value),
+          placeholder:t('panelIdeaPlaceholder'), rows:2, style:{height:'auto',minHeight:'72px',maxHeight:'260px',fieldSizing:'content'},
+          onChange:event => { setIdea(event.target.value); setUploadError(''); },
+          onPaste:event=>{ if (event.clipboardData.files.length) {event.preventDefault();void attach(Array.from(event.clipboardData.files));} },
           onKeyDown:event => {
             if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229 || event.nativeEvent?.isComposing) return;
             event.preventDefault();
@@ -500,29 +609,38 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
         h('div', { key:'footer', className:'mov-panel-composer-footer' }, [
           h('button', { key:'attach', type:'button', disabled:uploading, title:t('studioAttach'), 'aria-label':t('studioAttach'),
             className:'mov-wb-button mov-panel-icon-button', onClick:() => fileInput.current?.click() }, icon('plus')),
-          h('span', { key:'mode', className:'mov-studio-mode' }, icon('spark'), t('studioChat')),
+          h('select',{key:'mode','aria-label':t('stMode'),value:mode,onChange:e=>setMode(e.target.value)},
+            ['smart','image','video',...(CanvasPage?['canvas']:[])].map(id=>h('option',{key:id,value:id},t('stMode_'+id)))),
           option('ratio','studioRatio',['16:9','9:16','4:3','3:4','1:1']),
-          option('duration','studioDuration',Array.from({length:12}, (_,i) => String(i+4))),
-          option('quality','studioQuality',['480P','720P']),
+          mode!=='image' && option('duration','studioDuration',Array.from({length:12}, (_,i) => String(i+4))),
+          mode!=='image' && option('quality','studioQuality',['480P','720P']),
           h('button', { key:'submit', type:'submit', className:'mov-wb-button mov-panel-start', 'data-primary':'',
-            'aria-busy':starting, disabled:uploading || starting || typeof (needsSetup ? openSettings : startWorkbenchSession) !== 'function' },
-          starting ? t('panelStarting') : t('studioStart'), starting ? h('span', { className:'mov-panel-spinner', 'aria-hidden':true }) : icon('arrow')),
+            'aria-busy':starting, disabled:uploading || starting || mode!=='canvas' && typeof (needsSetup ? openSettings : startWorkbenchSession) !== 'function' },
+          starting ? t('panelStarting') : t(mode==='canvas'?'stBoardStart':'studioStart'), starting ? h('span', { className:'mov-panel-spinner', 'aria-hidden':true }) : icon('arrow')),
         ]),
       ]),
+      h('div',{key:'helper',className:'mov-st-helper'},
+        h(Mentions,{idea,change:setIdea,roles,input:ideaInput}),
+        mode!=='image' && h('button',{className:'mov-wb-button',disabled:!idea.trim(),onClick:()=>setPolish(true)},t('stPolish')),
+        h('button',{className:'mov-wb-button',onClick:()=>navigate('assets')},t('stAssets')),
+        h('button',{className:'mov-wb-button',onClick:showCreate},t('stReset')),
+        h('span',{role:'status'},t(draftFailed || refsFailed || specFailed ? 'stFailed':'stSaved')),
+        h('details',null,h('summary',null,t('stGuide')),h('p',null,t('stGuideBody')))),
+      polish && h(Polish,{key:'polish',text:idea,roles,spec,images:refs.length,close:()=>setPolish(false),apply:text=>{setIdea(text);setPolish(false);}}),
       startError ? h('p', { key:'start-error', className:'mov-panel-start-error', role:'alert' }, t('panelStartError')) : null,
       uploading || uploadError ? h('p', { key:'upload', role:'status', className:uploadError ? 'mov-panel-start-error' : '' },
         uploading ? t('studioUploading') : uploadError) : null,
       h('section', { key:'templates', className:'mov-studio-templates', 'aria-label':t('panelQuickCreation') }, [
         ...[['drama','video'],['product','bag'],['documentary','mountain'],['presenter','mic'],['scenery','image'],['free','spark']]
           .slice(0, more ? 6 : 4).map(([id, glyph]) => h('button', { key:id, type:'button', className:'mov-wb-button',
-            onClick:() => { setIdea(current => [current.trimEnd(), t('panelIdeaSeed_'+id)].filter(Boolean).join('\n')); ideaInput.current?.focus(); } }, icon(glyph), t('panelQuick_'+id))),
+            onClick:() => { setIdea(current=>replaceTemplate(current,['drama','product','documentary','presenter','scenery','free'].map(k=>t('panelIdeaSeed_'+k)),t('panelIdeaSeed_'+id))); ideaInput.current?.focus(); } }, icon(glyph), t('panelQuick_'+id))),
         h('button', { key:'more', type:'button', className:'mov-wb-button', 'aria-expanded':more, onClick:() => setMore(!more) },
           icon('grid'), t(more ? 'studioLess' : 'studioMore'), icon(more ? 'up' : 'next')),
       ]),
       h('section', { key:'continue', className:'mov-panel-home-section' }, [
         h('div', { key:'head', className:'mov-panel-section-head' }, [
           h('h3', { key:'title' }, t('panelRecentProjects')),
-          rows.length ? h('button', { key:'all', type:'button', className:'mov-wb-button mov-panel-text-action',
+          recent.length ? h('button', { key:'all', type:'button', className:'mov-wb-button mov-panel-text-action',
             onClick:() => navigate('projects') }, t('studioAll'), icon('next')) : null,
         ]),
         rows.length ? h('ul', { key:'list', className:'mov-panel-continue-grid' },
@@ -533,14 +651,16 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
                 h('strong', { key:'name', className:'mov-panel-project-title' }, row.title || t('panelUntitled')),
                 date(row.updatedAt),
               ]),
+              row.status ? h('small',{key:'status'},t('projectLibraryStatus_'+row.status),row.seconds ? ' · '+row.seconds+'s':'') :
               !row.projectId && row.running ? h('span', { key:'state', className:'mov-panel-continue-state' }, t('panelProjectRunning')) : null,
 
-            ])))) : h('p', { key:'empty', className:'mov-panel-continue-empty' }, t('panelContinueEmpty')),
+            ]), projectActions(row,true)))) : h('p', { key:'empty', className:'mov-panel-continue-empty' }, t('panelContinueEmpty')),
       ]),
     ]);
     const openCanvas = (row:PanelProject) => {
       setCanvasError('');
       try {
+        setBoard(null);
         if (!hasCanvas(row.id)) saveCanvas(loadCanvas(row.id, row.title || t('panelUntitled')), row.id);
         setCanvasOrigin(view);
         setSelected(row.id);
@@ -549,11 +669,12 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
     };
     const picking = view === 'pickCanvas' || view === 'target';
     const projects = h(ProjectLibrary, {
-      heading:view === 'target' ? t('studioTarget') + ' · ' + chosenRole?.data.character.profile.name : picking ? t('studioCanvas') : undefined,
+      heading:view === 'target' ? t('studioTarget') + ' · ' + chosenRole?.data.character.profile.name : picking ? t('stProjectBoards') : undefined,
       description:picking ? t('studioCanvasHint') : undefined,
       backToRoles:view === 'target' ? () => navigate('roles') : undefined,
       canvasAction:picking ? (row:PanelProject) => t(view === 'target' ? 'roleAdd' : hasCanvas(row.id) ? 'canvasOpen' : 'canvasCreate') : undefined,
-      rows:picking ? rows.filter(row => row.projectId) : rows, search, setSearch, selected,
+      rows:picking ? live.filter(row=>row.projectId) : rows.filter(row=>filter==='archive'?meta[row.id]?.archive:!meta[row.id]?.archive && (filter!=='star'||meta[row.id]?.star)),
+      projectActions:picking ? undefined : projectActions, filter, setFilter, search, setSearch, selected,
       library:picking ? canvasLibrary : library, setLibrary:picking ? setCanvasLibrary : setLibrary,
       selectProject:picking ? (id:string) => { const row = rows.find(item => item.id === id && item.projectId); if (row) openCanvas(row); } : selectProject,
       openConversation:(sessionId:string) => openWorkbenchSession?.(sessionId), showCreate,
@@ -562,6 +683,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
     });
     const canPreview = active?.projectId ? stored?.value : viewing?.connection;
     const previewError = active?.projectId ? stored?.error : viewing?.error || !supported;
+    const archivedBoards = boards.filter(item=>meta[item.id]?.archive);
     const page = active
       ? canPreview
         ? h(Preview, { key:active.id, id:active.sessionId || active.id, connection:viewing?.connection,
@@ -571,9 +693,14 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
           t(previewError ? 'panelPreviewUnavailable' : 'panelPreviewLoading'), [
             previewError && (active.projectId || supported) ? h('button', { key:'retry', type:'button', className:'mov-wb-button', onClick:() => setAttempt(attempt + 1) }, t('panelPreviewRetry')) : null,
           ])
-      : view === 'roles' ? h(StudioRoles, { query:roleQuery, setQuery:setRoleQuery,
+      : view === 'roles' ? h(StudioRoles, { upload:uploadAssets, revision:roleRevision, onChange:()=>refreshRoles(n=>n+1), query:roleQuery, setQuery:setRoleQuery,
           choose:(entry:CharacterEntry) => { navigate('target'); chooseRole(entry); } })
-      : view === 'projects' || picking ? projects
+      : view==='assets' ? h(Assets,{key:area,cwd:currentCwd,add:addAsset,outputs,canvases,busy:uploading,revision:assetRevision,
+          upload:async files=>{setUploading(true);setUploadError('');try {await uploadAssets(files);setAssetRevision(n=>n+1);}
+            catch {setUploadError(t('stAssetError'));}finally {setUploading(false);}}})
+      : view==='tasks' ? h(Tasks,{roles,showRoles:()=>navigate('roles'),rows:live,canvases,open:openBoard,select:selectProject,refresh:()=>setAttempt(n=>n+1)})
+      : picking ? h(Boards,{boards:boards.filter(item=>!meta[item.id]?.archive),open:openBoard,create:createBoard,manage,target:view==='target',projects})
+      : view==='projects' ? h(React.Fragment,null,projects,filter==='archive' && archivedBoards.map(({id,project})=>h('button',{key:id,className:'mov-wb-button',onClick:()=>manage(id,'archive')},t('stRestore'),' · ',project.name)))
       : view === 'commerce' ? commerceRoute === 'home' ? h(CommerceHome, { products:commerceProducts, projects:commerceRows.sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)), selectedProduct:commerceProductId,
         setSelectedProduct:setCommerceProductId, description:commerceIdea, setDescription:setCommerceIdea, assets:commerceAssets, busy:commerceBusy,
         error:commerceError || (!currentCwd ? t('commerceWorkspaceRequired') : ''), upload:attachCommerce,
@@ -581,7 +708,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
           setCommerceAssets(old => old.filter((_,i) => i !== index)); setCommerceError('');
         },
         start:startCommerce, onView:(route:string)=>setCommerceRoute(route), onProject:selectProject })
-        : h(CommercePage, { view:commerceRoute, setView:setCommerceRoute, products:commerceProducts, saveProduct:saveCommerceProduct,
+        : h(CommercePage, { key:area, area, view:commerceRoute, setView:setCommerceRoute, products:commerceProducts, saveProduct:saveCommerceProduct,
           removeProduct:(id:string) => {
             const archived = commerceProducts.find(item => item.id === id);
             if (!archived) return;
@@ -595,17 +722,17 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
           uploadAsset:uploadAssets, getPreview:(asset:any)=>asset.localPath ? (()=>{try{return new URL(`api/file?path=${encodeURIComponent(asset.localPath)}`,document.baseURI).href}catch{return ''}})() : '' })
       : home;
 
-    const canvasProject = rows.find(row => row.id === selected && row.projectId);
+    const canvasProject = board ? {id:board.id,title:board.name,sessionId:''} : rows.find(row => row.id === selected && row.projectId);
     if (CanvasPage && view === 'canvas' && canvasProject) return h(CanvasPage, {
       key:canvasProject.id, projectId:canvasProject.id, projectName:canvasProject.title,
-      workspace:sessionSnapshot.byId?.[canvasProject.sessionId]?.cwd || '', backLabel:canvasOrigin === 'target' ? t('studioReturnRoles') : canvasOrigin === 'pickCanvas' ? t('studioBack') : undefined,
+      workspace:board?.workspace ?? (sessionSnapshot.byId?.[canvasProject.sessionId]?.cwd || ''), launch:board?.action, seed:board?.seed, backLabel:canvasOrigin === 'target' ? t('studioReturnRoles') : canvasOrigin !== 'project' ? t('studioBack') : undefined,
       initialRole:canvasOrigin === 'target' ? chosenRole?.data : undefined,
       back:() => { if (canvasOrigin === 'target') navigate('roles'); else setView(canvasOrigin); },
     });
 
     return h('section', { className:'mov-panel mov-wb-theme', 'data-metaontic-sidebar-workbench':'', 'data-rail':rail, 'data-layout':active ? 'project' : 'workspace' }, [
       workspaces?.list ? h(WorkspaceChoice, {key:'workspace-'+workspaceRequest, React, h, t, list:workspaces.list, modal:true}) : null,
-      h('style', { key:'style' }, WORKBENCH_THEME + WORKSPACE_DESIGN + css + commerceCss + PROJECT_LIBRARY_CSS + STUDIO_CSS + ROLE_CSS),
+      h('style', { key:'style' }, WORKBENCH_THEME + WORKSPACE_DESIGN + css + commerceCss + PROJECT_LIBRARY_CSS + STUDIO_CSS + ROLE_CSS + STUDIO_TOOLS_CSS + LAYOUT_CSS + DESIGN_CSS),
       h('header', { key:'header', className:'mov-panel-toolbar' }, [
         h('div', { key:'path', className:'mov-panel-path' }, [
           active ? h('button', { key:'back', type:'button', className:'mov-wb-button mov-panel-icon-button', title:t('studioBack'), 'aria-label':t('studioBack'), onClick:backToOrigin }, icon('back')) : null,
@@ -625,7 +752,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
           })) : active ? h('span', { key:'current', className:'mov-wb-muted mov-panel-breadcrumb' }, active.title || t('panelUntitled')) : null,
         ]),
         !active ? h('nav', { key:'nav', className:'mov-studio-nav', 'aria-label':t('panelProjects') },
-          [['home','panelHome'],['projects','panelAllProjects'],...(CanvasPage ? [['pickCanvas','studioCanvas'],['roles','studioRoles']] : []),['commerce','commerceNav']]
+          [['home','panelHome'],['projects','panelAllProjects'],...(CanvasPage ? [['pickCanvas','studioCanvas'],['roles','studioRoles']] : []),['assets','stAssets'],['commerce','commerceNav'],['tasks','stTasks']]
             .map(([id,label]) => h('button', { key:id, type:'button', 'aria-current':view === id || id === 'roles' && view === 'target' ? 'page' : undefined,
               onClick:() => navigate(id) }, t(label)))) : null,
         h('div', { key:'actions', className:'mov-panel-actions' }, [
@@ -639,7 +766,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
           active ? null : h('a', { key:'guide', className:'mov-wb-button', title:t('panelGuide'), 'aria-label':t('panelGuide'), href:GUIDE_URL, target:'_blank', rel:'noopener noreferrer' }, icon('book')),
         ]),
       ]),
-      h('div', { key:'banner', className:'mov-panel-banner' }, [updateBanner?.(), noticeBanner?.(), canvasError ? h('p', { role:'alert' }, canvasError) : null]),
+      h('div', { key:'banner', className:'mov-panel-banner' }, [updateBanner?.(), noticeBanner?.(), metaFailed && h('p',{role:'alert'},t('stFailed')), view==='assets' && uploadError && h('p',{role:'alert'},uploadError), canvasError ? h('p', { role:'alert' }, canvasError) : null]),
       h('div', { key:'workspace', className:'mov-panel-grid' }, [
         !active && rail === 'expanded' ? h('aside', { key:'rail', className:'mov-panel-rail' }, [
           h('div', { key:'recent', className:'mov-panel-recent' }, [
@@ -676,7 +803,8 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
             h('button', { type:'button', className:'mov-wb-button', disabled:typeof openSettings !== 'function', onClick:openSettings, title:t('panelSettings'), 'aria-label':t('panelSettings') },
               [icon('settings'), h('span', { className:'mov-panel-nav-text' }, t('panelSettings'))])),
         ]) : null,
-        h('main', { key:'page-'+view, className:'mov-panel-page' }, page),
+        h('main', { key:'page-'+view, className:'mov-panel-page' }, studioLayout(h,t,view,page,
+          {projects:live.length,roles:roles.length},commerceRoute)),
       ]),
     ]);
 

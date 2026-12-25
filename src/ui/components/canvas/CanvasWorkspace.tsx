@@ -145,8 +145,8 @@ function CanvasCard({ id, type, data }: NodeProps<CanvasNode>) {
 const motionKey='metaontic-video.canvas.link-motion';
 const nodeTypes = { character:CanvasCard, 'video-extend':CanvasCard, 'video-merge':CanvasCard, 'video-generation':CanvasCard, prompt:CanvasCard, storyboard:CanvasCard, 'image-generation':CanvasCard, 'image-asset':CanvasCard };
 
-export function CanvasWorkspace({ initial, back, workspace, projectId, backLabel, initialRole, request = imageRequest }: {
-  initial: CanvasProject; initialRole?:CanvasNodeData; backLabel?:string; back:()=>void; workspace:string; projectId?:string; request?:typeof imageRequest;
+export function CanvasWorkspace({ initial, back, workspace, projectId, launch, seed, backLabel, initialRole, request = imageRequest }: {
+  initial: CanvasProject; launch?:string; seed?:string; initialRole?:CanvasNodeData; backLabel?:string; back:()=>void; workspace:string; projectId?:string; request?:typeof imageRequest;
 }) {
   const [project, setProject] = useState(initial);
   const current = useRef(initial);
@@ -157,8 +157,8 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, backLabel
   const [menu, setMenu] = useState<{ x:number; y:number; point:XYPosition; source?:string; node?:string }>();
   const [library,setLibrary]=useState<string>();
   const pendingRole=useRef(initialRole);
-  const [planning,setPlanning]=useState(false);
-  const [templatesOpen,setTemplatesOpen]=useState(false);
+  const [planning,setPlanning]=useState(launch==='plan');
+  const [templatesOpen,setTemplatesOpen]=useState(launch==='templates');
   const [reviewSelection,setReviewSelection]=useState(false);
   const [runner,setRunner]=useState(false);
   const [batch,setBatch]=useState<Job[]>();
@@ -167,6 +167,12 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, backLabel
   const activity=useMemo(()=>activities(project),[project]);
   const completed=activity.filter(item=>item.state==='complete').length;
   const active=activity.filter(item=>item.state==='running').length;
+  const attention=activity.find(item=>item.state==='failed'||item.state==='unknown');
+  const steps=project.nodes.filter(n=>n.data.config || n.data.video || n.type==='video-merge');
+  const missing=steps.find(n=>!n.data.results?.length && !n.data.clips?.length && !n.data.exports?.length);
+  const incomplete=steps.filter(n=>!n.data.results?.length && !n.data.clips?.length && !n.data.exports?.length).length;
+  const progress=attention?'核对异常任务':active?'查看生成进度':project.execution?'查看工作流':
+    !steps.length?'添加分镜':missing ? (steps.length-incomplete)+' / '+steps.length+' · '+(missing.type==='video-merge'?'合并成片':missing.data.video?'检查视频':'检查分镜图'):'预览成果';
   const selectedCount=project.nodes.filter(n=>n.selected && (n.data.config || n.data.video)).length;
   const [focus, setFocus] = useState('');
   const [error, setError] = useState('');
@@ -704,7 +710,14 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, backLabel
     const files = Array.from<File>(event.clipboardData.files).filter(file => file.type.startsWith('image/'));
     if (files.length) { event.preventDefault(); void upload(files); }
   }}>
-    <CanvasHeader backLabel={backLabel} projectCanvas={Boolean(projectId)} name={project.name} rename={name => change(old => ({...old,name}))} back={back} />
+    <CanvasHeader progress={progress} next={!project.nodes.length?undefined:()=>{
+      if (attention || active) return setTasks(true);
+      if (project.execution) {setReviewSelection(false); setRunner(true); return;}
+      if (missing) return locate(missing.id);
+      if (!steps.length) {setPlanning(true);return;}
+      const result=[...steps].reverse().flatMap(mediaFor)[0];
+      if (result) setPreview(result); else setTasks(true);
+    }} backLabel={backLabel} projectCanvas={Boolean(projectId)} name={project.name} rename={name => change(old => ({...old,name}))} back={back} />
     <CanvasSidebar motion={motion} reduced={reduced} toggle={toggleMotion} add={element => { const rect=element.getBoundingClientRect(); showMenu(rect.right+6,rect.top,center()); }} upload={() => openFiles()} />
     <div className="mov-canvas-surface" data-motion={motion && !reduced} ref={surface} tabIndex={0}
       onMouseDownCapture={e=>{bypass.current=e.altKey;}}
@@ -757,6 +770,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, backLabel
             else change(old => ({...old,edges:applyEdgeChanges(changes,old.edges)}),false);
           }}
           onInit={() => {
+            if (launch==='idea' && project.nodes.length) requestAnimationFrame(()=>locate(project.nodes[0].id));
             const role = pendingRole.current;
             if (!role) return;
             pendingRole.current = undefined;
@@ -807,7 +821,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, backLabel
         </ReactFlow>
       </Actions.Provider>
       <AlignmentLines guides={guides}/>
-      {!project.nodes.length && <CanvasEmptyState browse={()=>setTemplatesOpen(true)} create={initialNode} template={startTemplate} />}
+      {!project.nodes.length && <CanvasEmptyState plan={()=>setPlanning(true)} roles={()=>setLibrary('')} browse={()=>setTemplatesOpen(true)} create={initialNode} template={startTemplate} />}
       <div className="mov-flow-tools">
         <button disabled={busy || !!video.preparing} onClick={()=>setPlanning(true)}>AI 智能编排</button>
         <button onClick={()=>setLibrary('')}>角色库</button>
@@ -866,7 +880,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, backLabel
       event.target.value='';
     }} />
     {library!==undefined && <CharacterLibrary add={addRole} close={()=>setLibrary(undefined)}/>}
-    {planning && <AiPlanner hasRun={Boolean(project.execution)} close={()=>setPlanning(false)}
+    {planning && <AiPlanner seed={project.nodes.find(n=>n.data.video?.prompt)?.data.video.prompt || project.nodes.find(n=>n.data.text)?.data.text || seed} hasRun={Boolean(project.execution)} close={()=>setPlanning(false)}
       apply={(plan,review)=>{
         applyTemplate(compilePlan(plan,models.includes(model)?model:models[0] || '',video.models[0] || ''),review);
         setPlanning(false);

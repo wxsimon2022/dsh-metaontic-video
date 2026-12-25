@@ -5,7 +5,7 @@ import { planSummary, readPlan, type Plan, type PlanBrief } from '../../../busin
 
 const modes={auto:'自动判断',image:'单张图片',story:'独立分镜',continuous:'连续续拍'};
 type Ticket={id:string;model:string};
-export function AiPlanner({apply,close,hasRun}:{
+export function AiPlanner({apply,close,hasRun,seed}:{seed?:string;
   apply:(plan:Plan,review:boolean)=>void;close:()=>void;hasRun:boolean;
 }) {
   const dialog=useRef<HTMLDialogElement>(null);
@@ -14,7 +14,7 @@ export function AiPlanner({apply,close,hasRun}:{
   const [loading,setLoading]=useState(true);
   const [ticket,setTicket]=useState<Ticket>();
   const [error,report]=useState('');
-  const [brief,update]=useState<PlanBrief>({idea:'',mode:'auto',ratio:'auto',count:0});
+  const [brief,update]=useState<PlanBrief>({idea:seed?.slice(0,3000) || '',mode:'auto',ratio:'auto',count:0});
   const [plan,setPlan]=useState<Plan>();
   const [original,setOriginal]=useState('');
   const [editing,setEditing]=useState(false);
