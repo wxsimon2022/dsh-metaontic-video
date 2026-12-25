@@ -121,6 +121,9 @@ test('first/last and reference ordering survive actual Seedance body compilation
     await call('submit',{id:offer.id,confirmed:true});
     assert.equal((await finish(offer.id)).state,'complete');
     const body=posts.at(-1);
+    assert.equal(offer.compiledPrompt,body.content[0].text);
+    assert.ok(offer.compiledPrompt.includes(input.prompt));
+    assert.doesNotMatch(offer.compiledPrompt,/https:/);
     assert.equal(body.generate_audio,false);
     assert.deepEqual(body.content.slice(1).map(item=>item.role),roles.map(role=>role==='references'?'reference_image':role+'_frame'));
     assert.deepEqual(body.content.slice(1).map(item=>item.image_url.url),images.map(item=>item.image.url));
@@ -226,6 +229,8 @@ test('extension measures input before approval and local export preserves order 
     const {id}=offer;
     await call('submit',{id,confirmed:true});
     assert.equal((await finish(id)).state,'complete');
+    assert.equal(offer.compiledPrompt,posts.at(-1).content[0].text);
+    if (config.previousId) assert.match(offer.compiledPrompt,/向后延长视频1/);
     execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','color='+color+':s='+size+':r=24',
       ...(audio?['-f','lavfi','-i','anullsrc=r=48000:cl=stereo']:[]),
       '-t','4','-c:v','libx264','-threads','1',join(folder,'canvas-'+id+'.mp4')]);
@@ -396,4 +401,40 @@ test('canvas resolves every cast image from trusted records, checks limits and p
   await call('submit',{id:offer.id,confirmed:true},api);
   assert.equal((await finish(offer.id,api)).state,'complete');
   assert.deepEqual(posts.at(-1).image,refs.map(ref=>ref.url));
+});
+
+test('single shot polish scopes approval to one text request and omits workspace, assets and profile',async()=>{
+  const before=posts.length;
+  const count=planningCalls.length;
+  const draft={prompt:'林夏：“等一下。”',mode:'first',duration:5,generateAudio:true,ratio:'9:16'};
+  const brief={...draft,images:['PRIVATE'],workspace:'PRIVATE',character:{name:'PRIVATE'}};
+  const {id}=await call('polish-info');
+  assert.ok(id);
+  assert.equal((await call('plan-submit',{id,brief,confirmed:true})).status,409);
+  planningReply={prompt:'中景。林夏伸手拦住车门。\n林夏：“等一下。”',nodes:['PRIVATE']};
+  const result=await Promise.all([1,2].map(()=>call('polish-submit',{id,brief,confirmed:true})));
+  assert.deepEqual(result.map(r=>r.status).sort(),[200,409]);
+  assert.equal(result.find(r=>r.prompt).prompt,planningReply.prompt);
+  assert.doesNotMatch(JSON.stringify(result),/PRIVATE/);
+  assert.equal(planningCalls.length,count+1);
+  const messages=planningCalls.at(-1).messages;
+  assert.deepEqual(JSON.parse(messages.at(-1).content),draft);
+  assert.match(messages[0].content,/方向|视线/);
+  assert.equal(posts.length,before);
+});
+
+test('polish rejects invalid specs, absent confirmation and rewritten or reordered dialogue',async()=>{
+  const brief={prompt:'甲：“我回来了。”\n乙：“好。”',mode:'extend',duration:20,generateAudio:true,ratio:'16:9'};
+  const count=planningCalls.length;
+  const ticket=async()=> (await call('polish-info')).id;
+  const submit=async changes=>call('polish-submit',{id:await ticket(),brief,confirmed:true,...changes});
+  assert.equal((await submit({confirmed:false})).status,409);
+  assert.equal((await submit({brief:{...brief,duration:31}})).status,400);
+  assert.equal((await submit({brief:{...brief,mode:'invalid'}})).status,400);
+  assert.equal(planningCalls.length,count);
+  for (const prompt of ['乙：“我回来了。”\n甲：“好。”','甲：“回来了。”\n乙：“好。”','乙：“好。”\n甲：“我回来了。”','']) {
+    planningReply={prompt};
+    assert.equal((await submit({})).status,422);
+  }
+  assert.equal(planningCalls.length,count+4);
 });

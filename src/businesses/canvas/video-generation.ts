@@ -156,13 +156,16 @@ export function createCanvasVideoService(ctx,liveConfig) {
       return reject(error.code==='MODEL_PRICE_UNKNOWN' || /^SEEDANCE_/.test(error.code) ? error.message :
         '视频参数或素材预检失败，请检查提示词、音频、图片格式与 FFmpeg 配置。');
     }
+    const content=prepared.body.content;
+    const compiledPrompt=Array.isArray(content) && content.find(item=>item.type==='text')?.text;
+    if (typeof compiledPrompt!=='string' || !compiledPrompt.trim()) return reject('未取得最终视频提示词，请核对镜头。');
     const bytes=Buffer.byteLength(JSON.stringify(prepared.body));
     expire();
     if (offers.size>=12 || [...offers.values()].reduce((sum,x)=>sum+x.bytes,bytes)>64*1024*1024)
       return reject('待确认素材过大，请减少参考图或稍后再试。',413);
     const id=randomUUID();
     offers.set(id,{config,body:prepared.body,expires:Date.now()+120000,bytes});
-    return reply({id,inputSeconds,cny:estimate.cny,priceDate:estimate.priceDate,notes:prepared.notes});
+    return reply({id,compiledPrompt,inputSeconds,cny:estimate.cny,priceDate:estimate.priceDate,notes:prepared.notes});
   }
 
   return {
@@ -175,7 +178,7 @@ export function createCanvasVideoService(ctx,liveConfig) {
           return reject('请从工作台打开视频画布。',403);
         const input=await request.json();
         const {id,action}=input;
-        if (action==='plan-info' || action==='plan-submit') return await planner.handle(input);
+        if (['plan-info','plan-submit','polish-info','polish-submit'].includes(action)) return await planner.handle(input);
         if (action==='models') return reply({models:models()});
         if (action==='prepare') {
           if (ctx.get?.('approval')?.config?.policy==='never') return reject('当前权限策略无法确认视频费用。',403);

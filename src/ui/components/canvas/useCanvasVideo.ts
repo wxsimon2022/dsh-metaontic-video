@@ -5,7 +5,7 @@ import { videoConfig, applyVideoRun, taskLocked } from '../../../businesses/canv
 import type { CanvasNodeData, VideoInput, VideoRun, ExportRun } from '../../../businesses/canvas/types.js';
 
 export interface VideoOffer {
-  inputSeconds?:number; id:string; node:string; config:VideoInput; cny:number; priceDate:string; notes:string[];
+  compiledPrompt?:string; inputSeconds?:number; id:string; node:string; config:VideoInput; cny:number; priceDate:string; notes:string[];
 }
 
 export function useCanvasVideo(current:MutableRefObject<CanvasProject>,

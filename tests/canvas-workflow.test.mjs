@@ -216,3 +216,14 @@ test('canvas IDs remain valid on webviews without randomUUID',async()=>{
   for (const id of ids) assert.match(id,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   assert.equal(canvasId({randomUUID:()=>'native'}),'native');
 });
+
+test('local speech hints catch muted lines and allow the user to keep exact wording',async()=>{
+  const {dialogueHint,speechChanged,readPolish}=await import(base+'shot-writing.ts');
+  const text='妈妈：“今天天气很好，我们一起去公园看看刚刚盛开的花儿吧。”';
+  assert.match(dialogueHint(text,5,true),/拆镜/);
+  assert.equal(dialogueHint(text,15,true),'');
+  assert.match(dialogueHint(text,15,false),/关闭/);
+  assert.equal(speechChanged(text,'镜头缓慢推进。\n'+text),false);
+  assert.throws(()=>readPolish('她说“晚安”','她说“早安”'),/台词/);
+  assert.throws(()=>readPolish('听见{你好}','听见{您好}'),/台词/);
+});

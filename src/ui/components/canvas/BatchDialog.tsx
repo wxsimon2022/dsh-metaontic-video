@@ -23,7 +23,7 @@ export function BatchDialog({jobs,request,send,close}:{
       try {
         for (const job of jobs) {
           const result=await (job.kind==='image'?request:videoRequest)('prepare',{config:job.config});
-          const item:Offer={...job,id:result.id,cny:result.cny,notes:result.notes,inputSeconds:result.inputSeconds};
+          const item:Offer={...job,id:result.id,compiledPrompt:result.compiledPrompt,cny:result.cny,notes:result.notes,inputSeconds:result.inputSeconds};
           if (!active) { cancel(item); return; }
           prepared.push(item);
           if (!item.id || (item.kind==='video' && !Number.isFinite(item.cny))) throw Error('未取得有效费用预估');
@@ -69,7 +69,7 @@ export function BatchDialog({jobs,request,send,close}:{
       {'previousId' in config && config.previousId && <small>原片版本 · {config.previousId.slice(0,8)}</small>}
       <div className="mov-video-images">{('images' in config ? config.images.map(v=>v.image) : imageInputs(config))
         .map((image,k)=><img key={k} src={image.url} alt={image.name}/>)}</div>
-      <blockquote>{config.prompt}</blockquote>
+      <blockquote>{offers[i]?.compiledPrompt || config.prompt}</blockquote>
       {offers[i]?.notes?.map((note,k)=><small key={k}>{note}</small>)}
       {offers[i]?.cny!=null && <strong>预估 ¥{offers[i].cny.toFixed(2)}</strong>}
     </article>)}

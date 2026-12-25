@@ -1,3 +1,7 @@
+import { ShotPolish } from '../ShotPolish.js';
+import { dialogueHint } from '../../../../businesses/canvas/shot-writing.js';
+import { resolveCast } from '../../../../businesses/canvas/cast.js';
+import { characterCover } from '../../../../businesses/canvas/characters.js';
 import { useEffect, useRef, useState } from 'react';
 import { videoCapabilities } from '../../../../businesses/video-generation/providers/capabilities.js';
 import { connectedClips, videoInputs, taskLocked } from '../../../../businesses/canvas/video-flow.js';
@@ -19,7 +23,8 @@ export function VideoApproval({offer,submit,cancel}:{offer:VideoOffer;submit:()=
     <p>{summary(offer.config)}</p>
     <div className="mov-video-images">{offer.config.images.map(({image,role},i)=>
       <figure key={i}><img src={image.url} alt={image.name}/><figcaption>{labels[role]}{role==='references'?i+1:''}</figcaption></figure>)}</div>
-    <blockquote>{offer.config.prompt}</blockquote>
+    <p>本次提交的提示词</p>
+    <blockquote>{offer.compiledPrompt || offer.config.prompt}</blockquote>
     {offer.notes?.map((note,i)=><p key={i}>{note}</p>)}
     <strong>预估 ¥{offer.cny.toFixed(2)}</strong>
     <p>按 {offer.priceDate} 参考价估算，实际以渠道结算为准。确认后将提交一次付费生成。</p>
@@ -57,6 +62,10 @@ export function VideoGenerationNode({id,data,project,patch,shared,video,unlink,d
   const player=useRef<HTMLVideoElement>(null);
   useEffect(()=>{if (expanded) dialog.current?.showModal();},[expanded]);
   const waiting=video.preparing===id;
+  const [polishing,setPolishing]=useState(false);
+  const description=[shared,c.prompt].filter(Boolean).join('\n');
+  const hint=dialogueHint(description,c.duration,c.generateAudio);
+  const hasRoles=polishing && resolveCast(project,id,description).actors.some(a=>characterCover(a.data));
   return <div className="mov-video-node nodrag nopan nowheel">
     <div className="mov-video-screen">
       {clip ? <video key={clip.id} ref={player} src={clip.url} controls playsInline preload="metadata"/> :
@@ -93,6 +102,15 @@ export function VideoGenerationNode({id,data,project,patch,shared,video,unlink,d
     {shared && <div className="mov-shared">{shared}</div>}
     <textarea aria-label="视频描述" maxLength={5000} placeholder="例如，女孩转身微笑，镜头缓慢推近。写好后点「预估费用」…" value={c.prompt}
       onChange={e=>update({prompt:e.target.value})}/>
+    <footer>
+      <small>{hint || '写清谁在做什么、镜头怎么走、最后停在哪里。'}</small>
+      <button disabled={!c.prompt.trim() || waiting || taskLocked(data)} onClick={()=>setPolishing(true)}>AI 润色</button>
+    </footer>
+    {polishing && <ShotPolish roles={project.nodes.map(n=>n.data.character?.profile.name.trim()).filter(Boolean)}
+      brief={{prompt:c.prompt,duration:c.duration,ratio:c.ratio,generateAudio:c.generateAudio,
+      mode:extending?'extend':inputs.some(i=>i.edge.targetHandle==='last')?'frames':inputs.some(i=>i.edge.targetHandle==='first')?'first':
+        inputs.length || hasRoles?'references':'text'}}
+      close={()=>setPolishing(false)} apply={prompt=>{update({prompt});setPolishing(false);}}/>}
     <div className="mov-video-spec">
       <label>模型<select value={c.model} onChange={e=>update({model:e.target.value,duration:Math.min(c.duration,max(e.target.value))})}>
         {!video.models.includes(c.model) && <option value={c.model}>请选择模型</option>}

@@ -1,3 +1,4 @@
+import { dialogueHint, speechChanged } from '../../../businesses/canvas/shot-writing.js';
 import { useEffect, useRef, useState } from 'react';
 import { videoRequest } from '../../../businesses/canvas/canvas-store.js';
 import { planSummary, readPlan, type Plan, type PlanBrief } from '../../../businesses/canvas/ai-plan.js';
@@ -15,6 +16,7 @@ export function AiPlanner({apply,close,hasRun}:{
   const [error,report]=useState('');
   const [brief,update]=useState<PlanBrief>({idea:'',mode:'auto',ratio:'auto',count:0});
   const [plan,setPlan]=useState<Plan>();
+  const [original,setOriginal]=useState('');
   const [editing,setEditing]=useState(false);
   useEffect(()=>{
     dialog.current?.showModal();
@@ -31,6 +33,7 @@ export function AiPlanner({apply,close,hasRun}:{
       if (!ticket) {setTicket(await videoRequest('plan-info'));return;}
       setTicket(undefined);
       const result=await videoRequest('plan-submit',{id:ticket.id,brief,confirmed:true});
+      setOriginal(brief.idea);
       setPlan(readPlan(result.plan,brief));
       setEditing(false);
     } catch (e) {report(e.message || '未取得方案，请核对原请求。');}
@@ -84,6 +87,8 @@ export function AiPlanner({apply,close,hasRun}:{
         <strong>{modes[plan.mode]} · {plan.ratio}</strong>
       </div>
       <p className="mov-template-summary">{planSummary(plan)}</p>
+      {plan.mode!=='image' && speechChanged(original,plan.shots.map(s=>s.motion).join('\n')) &&
+        <p role="alert">方案中的标注对白与需求不一致，请核对说话人、原话和顺序。<br/>{original}</p>}
       <label>共享提示词<textarea maxLength={1000} value={plan.style} onChange={e=>setPlan({...plan,style:e.target.value})}/></label>
       {plan.shots.map((shot,i)=><article key={i}>
         <header><strong>镜头 {i+1}{plan.mode!=='image' && ' · '+i*5+'–'+(i+1)*5+' 秒'}</strong>
@@ -96,6 +101,7 @@ export function AiPlanner({apply,close,hasRun}:{
           onChange={e=>changeShot(i,{frame:e.target.value})}/></label>}
         {plan.mode!=='image' && <label>{plan.mode==='continuous' && i>0?'续拍':'视频'}提示词<textarea maxLength={2000} value={shot.motion}
           onChange={e=>changeShot(i,{motion:e.target.value})}/></label>}
+        {plan.mode!=='image' && <small>{dialogueHint(shot.motion,5,true)}</small>}
       </article>)}
       <small>添加后可整组撤销。执行时逐项确认生成费用。{hasRun?'已有工作流计划，请先结束原计划再规划新增节点。':''}</small>
       <footer>

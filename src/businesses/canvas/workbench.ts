@@ -4,7 +4,7 @@ import { taskLocked, videoConfig } from './video-flow.js';
 import type { ImageConfig, VideoInput } from './types.js';
 
 export type Job = {node:string} & ({kind:'image';config:ImageConfig} | {kind:'video';config:VideoInput});
-export type Offer = Job & {id:string;cny?:number;notes?:string[];inputSeconds?:number};
+export type Offer = Job & {id:string;compiledPrompt?:string;cny?:number;notes?:string[];inputSeconds?:number};
 
 export function batchJobs(project:CanvasProject):Job[] {
   const selected=project.nodes.filter(n=>n.selected && (n.data.video || n.data.config));
