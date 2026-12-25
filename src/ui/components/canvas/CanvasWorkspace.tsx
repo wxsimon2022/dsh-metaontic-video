@@ -1,3 +1,5 @@
+import { ExecutionDialog } from './ExecutionDialog.js';
+import { recordAttempt } from '../../../businesses/canvas/execution.js';
 import { BatchDialog } from './BatchDialog.js';
 import { activities, batchJobs, openPosition, type Job, type Offer } from '../../../businesses/canvas/workbench.js';
 import { useCanvasVideo } from './useCanvasVideo.js';
@@ -69,7 +71,7 @@ function CanvasCard({ id, type, data }: NodeProps<CanvasNode>) {
   return <article className="mov-canvas-card" data-kind={type} data-grouped={Boolean(data.group)}>
     {data.group && <small className="mov-group-name">{data.group.name}</small>}
     {merging && <Handle type="target" id="clip" position={Position.Left} title="接入视频片段"/>}
-    {data.video && <Handle type="source" id="video" position={Position.Right} isConnectable={Boolean(data.clips?.length)} title="续拍或合并"/>}
+    {data.video && <Handle type="source" id="video" position={Position.Right} title="续拍或合并"/>}
     {data.video && (extending?['prompt','previous']:['prompt','first','last','references']).map((port,index)=>
       <Handle key={port} type="target" id={port} position={Position.Left} style={{top:70+index*42}} title={port==='previous'?'原片':['共享提示词','首帧','尾帧','多张参考图'][index]}/>)}
     {data.config && <Handle type="target" id="prompt"  position={Position.Left} style={{top:44}} title="共享提示词输入" />}
@@ -124,6 +126,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
   const input = useRef<HTMLInputElement>(null);
   const uploadPosition = useRef<XYPosition | undefined>(undefined);
   const [menu, setMenu] = useState<{ x:number; y:number; point:XYPosition; source?:string; node?:string }>();
+  const [runner,setRunner]=useState(false);
   const [batch,setBatch]=useState<Job[]>();
   const [tasks,setTasks]=useState(false);
   const [search,setSearch]=useState('');
@@ -218,8 +221,14 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
     return true;
   }
 
-  function patch(id: string, fields: Partial<CanvasNodeData>, attempt?:string) {
-    return change(old => ({ ...old, nodes:old.nodes.map(node => node.id === id && (!attempt || node.data.pending?.id === attempt)
+  function patch(id: string, fields: Partial<CanvasNodeData>, attempt?:string, workflowId?:string) {
+    // Save the step ID and recovery handle together before submitting.
+    const execution=workflowId ? recordAttempt(current.current,id,workflowId) : current.current.execution;
+    const firstClip=fields.clips?.[0]?.id;
+    return change(old => ({ ...old, execution,
+      edges:firstClip ? old.edges.map(e=>e.source===id && e.sourceHandle==='video' && !e.data?.clipId
+        ? {...e,data:{...e.data,clipId:firstClip}} : e) : old.edges,
+      nodes:old.nodes.map(node => node.id === id && (!attempt || node.data.pending?.id === attempt)
       ? { ...node, data:{ ...node.data, ...fields } } : node) }));
   }
 
@@ -320,9 +329,10 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
 
   function derive(position:XYPosition,merge:boolean,source?:string) {
     if (merge) return create('video-merge',position,{},source);
-    const clip=selectedVideo(current.current.nodes.find(n=>n.id===source));
-    if (!clip) return setError('请先生成视频。');
-    const {model,ratio,resolution,duration,generateAudio}=clip.config;
+    const node=current.current.nodes.find(n=>n.id===source);
+    const settings=selectedVideo(node)?.config || node?.data.video;
+    if (!settings) return setError('请选择视频节点。');
+    const {model,ratio,resolution,duration,generateAudio}=settings;
     create('video-extend',position,{video:{model,ratio,resolution,duration,generateAudio,prompt:''}},source);
   }
 
@@ -457,12 +467,12 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
     setConfirmation(undefined);
   }
 
-  async function sendBatch(item:Offer):Promise<boolean> {
-    if (item.kind==='video') return Boolean(await video.submitPrepared(item));
-    return Boolean(await submit(item));
+  async function sendBatch(item:Offer,workflow=false):Promise<boolean> {
+    if (item.kind==='video') return Boolean(await video.submitPrepared(item,workflow));
+    return Boolean(await submit(item,workflow));
   }
 
-  async function submit(approved=confirmation) {
+  async function submit(approved=confirmation,workflow=false) {
     if (!approved || confirming.current) return;
     const { id, node, config } = approved;
     if (!current.current.nodes.some(item => item.id === node) || locked(node)) return;
@@ -470,7 +480,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
     updating.current.add(id);
     setBusy(true);
     try {
-      if (!patch(node, { pending:{ id, config } })) return;
+      if (!patch(node, { pending:{ id, config } },undefined,workflow?id:undefined)) return;
       setConfirmation(undefined);
       await request('submit', { id, confirmed:true });
       return true;
@@ -547,7 +557,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
       ['first','last','references','previous','clip'].includes(edge.targetHandle)?'#9164dc':'#4785df',strokeWidth:edge.selected?3:1.8,
   }})),[project.edges]);
   return <div className="mov-canvas mov-wb-theme" onKeyDown={event => {
-    if (batch || video.offer) return;
+    if (batch || runner || video.offer) return;
     if (event.nativeEvent.isComposing || (event.target as HTMLElement).closest('input,textarea,select,button,video,dialog,[contenteditable]')) return;
     if (!picker && !confirmation && !preview && !menu && !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat) {
       const kind=({i:'image',v:'video',t:'prompt'} as const)[event.key.toLowerCase()];
@@ -666,6 +676,8 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
         <button title="快捷键 I" onClick={()=>quick('image')}>＋ 图片</button>
         <button title="快捷键 V" onClick={()=>quick('video')}>＋ 视频</button>
         <button title="快捷键 T" onClick={()=>quick('prompt')}>＋ 文字</button>
+        <button className="mov-canvas-primary" disabled={busy || !!video.preparing || !!confirmation || !!video.offer}
+          onClick={()=>setRunner(true)}>{project.execution?'查看工作流':'运行工作流'}</button>
         <button onClick={()=>choose('')}>素材库</button>
         <button onClick={()=>{
           const first=project.nodes.flatMap(mediaFor)[0];
@@ -700,6 +712,10 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
       void upload(Array.from(event.target.files || []),uploadPosition.current);
       event.target.value='';
     }} />
+    {runner && <ExecutionDialog project={project} request={request} close={()=>setRunner(false)}
+      save={execution=>change(old=>({...old,execution}))} send={item=>sendBatch(item,true)}
+      merge={(node,clips)=>video.exportClips(node,clips,true)}
+      query={node=>current.current.nodes.find(n=>n.id===node)?.data.video ? video.query(node,true) : resume(node)}/>}
     {batch && <BatchDialog jobs={batch} request={request} send={sendBatch} close={submitted=>{setBatch(undefined);if (submitted) setTasks(true);}}/>}
     {video.offer && <VideoApproval offer={video.offer} submit={video.submit} cancel={video.cancel}/>}
     {confirmation && <div className="mov-canvas-overlay"><section role="dialog" aria-modal="true" aria-label="确认图片生成费用">

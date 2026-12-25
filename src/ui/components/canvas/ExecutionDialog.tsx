@@ -1,0 +1,94 @@
+import { useEffect, useRef, useState } from 'react';
+import type { CanvasProject, imageRequest } from '../../../businesses/canvas/canvas-store.js';
+import { currentStep, nextAction, planExecution, stepStatus, type Execution } from '../../../businesses/canvas/execution.js';
+import type { Job, Offer } from '../../../businesses/canvas/workbench.js';
+import { BatchDialog } from './BatchDialog.js';
+
+const states={ready:'待执行',running:'运行中',complete:'已完成',failed:'失败',unknown:'待核对',missing:'记录不匹配'};
+const kinds={image:'图片',video:'视频',export:'本地合并'};
+
+export function ExecutionDialog({project,save,request,send,merge,query,close}:{
+  project:CanvasProject; save:(run?:Execution)=>boolean; request:typeof imageRequest;
+  send:(offer:Offer)=>Promise<boolean>; merge:(node:string,clips:string[])=>Promise<boolean>;
+  query:(node:string)=>Promise<void>; close:()=>void;
+}) {
+  const dialog=useRef<HTMLDialogElement>(null);
+  const [selected,setSelected]=useState(false);
+  const [active,setActive]=useState(false);
+  const [jobs,setJobs]=useState<Job[]>();
+  const [error,setError]=useState('');
+  const exporting=useRef(false);
+  const run=project.execution;
+  let plan=run;
+  let problem='';
+  let step:Execution['steps'][number] | undefined;
+  try {
+    plan=run || planExecution(project,selected);
+    step=currentStep(project,plan);
+  } catch (e) { problem=e.message; }
+  const state=step && stepStatus(project,step);
+  const done=plan?.steps.filter(s=>stepStatus(project,s)==='complete').length || 0;
+  useEffect(()=>{dialog.current?.showModal();},[]);
+
+  useEffect(()=>{
+    if (!active || jobs || !run || exporting.current) return;
+    if (state==='running') return;
+    if (problem || state!=='ready') { setActive(false); return; }
+    advance(run);
+  },[active,jobs,project,problem,state]);
+
+  function advance(execution:Execution) {
+    setError('');
+    try {
+      const action=nextAction(project,execution);
+      if (action.kind==='export') {
+        if (exporting.current) return;
+        exporting.current=true;
+        void merge(action.node,action.clips).then(ok=>{
+          if (!ok) {setActive(false);setError('未能保存导出步骤，请检查画布存储。');}
+        }).catch(e=>{setActive(false);setError(e.message);}).finally(()=>{exporting.current=false;});
+      } else setJobs([action]);
+    } catch (e) { setActive(false);setError(e.message); }
+  }
+  function start() {
+    if (!plan || problem) return;
+    if (!run && !save(plan)) {setError('无法保存执行计划，未提交任务。');return;}
+    setActive(true);
+    if (state==='failed') advance(plan);
+  }
+
+  return <dialog ref={dialog} aria-label="工作流执行" className="mov-canvas-media-dialog mov-execution"
+    onKeyDown={e=>e.stopPropagation()} onCancel={e=>{e.preventDefault();close();}}>
+    <header><h2>运行工作流</h2><strong>{done} / {plan?.steps.length || 0}</strong></header>
+    {!run && <label><input type="checkbox" checked={selected} onChange={e=>setSelected(e.target.checked)}/>
+      只重做所选节点，并补齐缺失的上游素材</label>}
+    <p>默认复用已有图片和视频。按依赖顺序执行，每次付费生成前确认，本地合并自动进行。</p>
+    <ol>{plan?.steps.map(s=>{
+      const node=project.nodes.find(n=>n.id===s.node);
+      const data=node?.data;
+      const status=stepStatus(project,s);
+      const message=data?.pending?.run?.message || data?.videoPending?.run?.message || data?.exportRun?.message;
+      return <li key={s.node} aria-current={step===s?'step':undefined}>
+        <strong>{node?.type==='video-extend'?'续拍':kinds[s.kind]} · 节点 {project.nodes.indexOf(node)+1}</strong>
+        <span>{s.reused && status==='complete'?'复用':states[status]}</span>
+        <small>{(status!=='ready' && status!=='complete' && message) || data?.video?.prompt || data?.config?.prompt || data?.exportRun?.localPath}</small>
+      </li>;
+    })}</ol>
+    {(problem || error) && <p role="alert">{problem || error}</p>}
+    {state==='missing' && <p>任务记录已变化，请核对原任务后重新规划。</p>}
+    {run && !step && !problem && <p role="status">全部步骤已完成，结果保存在对应节点。</p>}
+    <footer>
+      <button onClick={close}>{run && step?'暂停并返回画布':'返回画布'}</button>
+      {run && !active && <button onClick={()=>{if (save(undefined)) setError('');}}>结束计划</button>}
+      {state==='unknown' && step && <button onClick={()=>void query(step.node)}>查询原任务</button>}
+      {!problem && step && !active && (state==='ready' || state==='failed' || state==='running') &&
+        <button className="mov-canvas-primary" onClick={start}>{state==='failed'?'重试当前步骤':run?'继续执行':'开始执行'}</button>}
+    </footer>
+    <small>暂停后可重新打开继续执行。结束计划会清除执行进度，保留节点结果。两种操作都不会取消已提交的任务。</small>
+    {jobs && <BatchDialog jobs={jobs} request={request} send={async item=>{
+      const ok=await send(item);
+      if (!ok) setActive(false);
+      return ok;
+    }} close={submitted=>{setJobs(undefined);if (!submitted) setActive(false);}}/>}
+  </dialog>;
+}

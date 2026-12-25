@@ -1,0 +1,137 @@
+import type { CanvasNode, CanvasProject } from './canvas-store.js';
+import { displayedVersion, versionKey } from './types.js';
+import { connectedClips, selectedVideo, taskLocked, videoConfig } from './video-flow.js';
+import { generationConfig, promptFor } from './workflow.js';
+import type { Job } from './workbench.js';
+
+export interface Step {
+  node:string;
+  kind:'image'|'video'|'export';
+  attempt?:string;
+  reused?:boolean;
+}
+export interface Execution { steps:Step[]; topology:string }
+export type Action=Job | {kind:'export';node:string;clips:string[]};
+
+function kind(n:CanvasNode):Step['kind'] | undefined {
+  return n.data.config?'image':n.data.video?'video':n.type==='video-merge'?'export':undefined;
+}
+
+function topology(project:CanvasProject,steps:Step[]) {
+  const ids=new Set(steps.map(s=>s.node));
+  return JSON.stringify([
+    steps.map(s=>project.nodes.find(n=>n.id===s.node)?.type),
+    project.edges.filter(e=>ids.has(e.target)).map(e=>[e.id,e.source,e.target,e.targetHandle]),
+  ]);
+}
+
+export function planExecution(project:CanvasProject,selectedOnly=false):Execution {
+  const nodes=new Map(project.nodes.map(n=>[n.id,n]));
+  const targets=project.nodes.filter(n=>kind(n) && (!selectedOnly || n.selected));
+  if (!targets.length) throw Error('请先添加或选中生成、续拍或合并节点。');
+  const forced=new Set(selectedOnly?targets.map(n=>n.id):[]);
+  const steps:Step[]=[];
+  const visiting=new Set<string>();
+  const done=new Set<string>();
+  function visit(node:CanvasNode) {
+    const {id,data}=node;
+    const type=kind(node);
+    if (!type || done.has(id)) return;
+    if (visiting.has(id)) throw Error('工作流存在循环依赖，请检查连线。');
+    visiting.add(id);
+    const pending=data.pending || data.videoPending || data.exportRun;
+    const image=displayedVersion(data);
+    const cached=image?versionKey(image):selectedVideo(node)?.id;
+    const step:Step={node:id,kind:type};
+    if (pending && taskLocked(data)) step.attempt=pending.id;
+    else if (cached && !forced.has(id)) { step.attempt=cached;step.reused=true; }
+    else {
+      const incoming=project.edges.filter(e=>e.target===id);
+      if (type==='export') {
+        const count=incoming.filter(e=>e.targetHandle==='clip').length;
+        if (count<2 || count>30) throw Error('合并节点需要连接 2–30 段视频。');
+      }
+      if (node.type==='video-extend' && !incoming.some(e=>e.targetHandle==='previous')) throw Error('续拍节点缺少原片连线。');
+      for (const edge of incoming) {
+        const source=nodes.get(edge.source);
+        if (!source) throw Error('找不到上游节点，请检查连线。');
+        visit(source);
+      }
+    }
+    steps.push(step);
+    done.add(id);
+    visiting.delete(id);
+  }
+  targets.forEach(visit);
+  // Catch incomplete downstream descriptions before the first upstream charge.
+  for (const step of steps) {
+    if (step.attempt || step.kind==='export') continue;
+    const node=nodes.get(step.node)!;
+    const settings=node.data.video || node.data.config;
+    const prompt=[promptFor(project,node.id),settings?.prompt?.trim()].filter(Boolean).join('\n\n');
+    if (!settings?.model || !prompt || prompt.length>5000)
+      throw Error('请检查节点 '+(project.nodes.indexOf(node)+1)+' 的模型和描述（1–5000 字）。');
+  }
+  return {steps,topology:topology(project,steps)};
+}
+
+export function stepStatus(project:CanvasProject,step:Step) {
+  const data=project.nodes.find(n=>n.id===step.node)?.data;
+  if (!data) return 'missing';
+  const id=step.attempt;
+  if (!id) return taskLocked(data)?'missing':'ready';
+  if (data.results?.some(r=>versionKey(r)===id) || data.clips?.some(c=>c.id===id) ||
+      data.exports?.some(r=>r.id===id && r.state==='complete')) return 'complete';
+  const pending=data.pending || data.videoPending;
+  if (pending?.id===id) return pending.run?.state==='complete'?'missing':pending.run?.state || 'running';
+  if (data.exportRun?.id===id) return data.exportRun.state;
+  return 'missing';
+}
+
+export function currentStep(project:CanvasProject,run:Execution) {
+  if (topology(project,run.steps)!==run.topology) throw Error('节点或连线已变化，请结束当前计划后重新规划。');
+  return run.steps.find(step=>stepStatus(project,step)!=='complete');
+}
+
+// Resolve against exact completed attempts without mutating manual version selections or pinned cuts.
+export function nextAction(project:CanvasProject,run:Execution):Action {
+  const step=currentStep(project,run);
+  if (!step || !['ready','failed'].includes(stepStatus(project,step))) throw Error('当前步骤不可提交，请先核对任务。');
+  const byId=new Map(run.steps.map(s=>[s.node,s]));
+  const snapshot:CanvasProject={...project,
+    nodes:project.nodes.map(n=>{
+      const source=byId.get(n.id);
+      return source?.kind==='image' && source.attempt ?
+        {...n,data:{...n.data,displayVersion:source.attempt}} : n;
+    }),
+    edges:project.edges.map(e=>{
+      const source=byId.get(e.source);
+      if (e.target!==step.node || source?.kind!=='video' || (source.reused && e.data?.clipId)) return e;
+      return {...e,data:{...e.data,clipId:source.attempt}};
+    }),
+  };
+  const {node,kind}=step;
+  if (kind==='export') {
+    const clips=connectedClips(snapshot,node).map(({clip})=>{
+      if (!clip) throw Error('缺少合并片段，请检查视频版本。');
+      return clip.id;
+    });
+    return {node,kind,clips};
+  }
+  if (kind==='video') return {node,kind,config:videoConfig(snapshot,node)};
+  const config=generationConfig(snapshot,node);
+  if (!config?.prompt.trim() || !config.model) throw Error('请填写图片描述并选择模型。');
+  const edge=snapshot.edges.find(e=>e.target===node && e.targetHandle==='reference');
+  if (!edge) return {node,kind,config};
+  const upstream=snapshot.nodes.find(n=>n.id===edge.source)?.data;
+  const reference=upstream && (upstream.asset || displayedVersion(upstream)?.image);
+  if (!reference) throw Error('未取得上游参考图。');
+  return {node,kind,config:{...config,reference}};
+}
+
+export function recordAttempt(project:CanvasProject,node:string,id:string):Execution {
+  const run=project.execution;
+  const step=run && currentStep(project,run);
+  if (!step || step.node!==node || !['ready','failed'].includes(stepStatus(project,step))) throw Error('工作流步骤已变化。');
+  return {...run,steps:run.steps.map(s=>s===step?{...s,attempt:id}:s)};
+}

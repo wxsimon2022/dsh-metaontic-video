@@ -74,7 +74,7 @@ export function connectedClips(project:CanvasProject,target:string) {
   return project.edges.filter(e=>e.target===target && ['previous','clip'].includes(e.targetHandle)).map(edge=>{
     const source=project.nodes.find(node=>node.id===edge.source);
     const versions=source?.data.clips || [];
-    const clip=versions.find(v=>v.id===edge.data?.clipId);
+    const clip=edge.data?.clipId ? versions.find(v=>v.id===edge.data?.clipId) : selectedVideo(source);
     return {edge,clip,versions};
   });
 }
@@ -84,12 +84,21 @@ export function videoEdges(project:CanvasProject,source:string,target:string,mer
   const seen=new Set<string>();
   let node=project.nodes.find(n=>n.id===source);
   let clip=selectedVideo(node);
-  while (node && clip && !seen.has(clip.id)) {
-    seen.add(clip.id);
+  while (node?.data.video && !seen.has(node.id)) {
+    seen.add(node.id);
     edges.unshift({id:crypto.randomUUID(),source:node.id,target,sourceHandle:'video',
-      targetHandle:merge?'clip':'previous',data:{clipId:clip.id}});
+      targetHandle:merge?'clip':'previous',data:clip?{clipId:clip.id}:undefined});
+    if (!merge) break;
+    if (!clip) {
+      // A prewired extension has no version history yet. Follow its original input.
+      const input=connectedClips(project,node.id)[0];
+      if (!input) break;
+      node=project.nodes.find(n=>n.id===input.edge.source);
+      clip=input.clip;
+      continue;
+    }
     const parent=clip.config.previousId;
-    if (!merge || !parent) break;
+    if (!parent) break;
     node=project.nodes.find(n=>n.data.clips?.some(v=>v.id===parent));
     clip=node?.data.clips?.find(v=>v.id===parent);
   }

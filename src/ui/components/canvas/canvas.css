@@ -298,3 +298,10 @@
 .mov-gallery-stage img { cursor:zoom-in; }
 .mov-canvas .mov-gallery footer { justify-content:center; }
 .mov-selection-dock { position:absolute; z-index:5; bottom:68px; left:50%; transform:translateX(-50%); width:max-content; }
+.mov-execution { width:min(540px,94vw); max-height:85vh; overflow:auto; }
+.mov-execution header { display:flex; justify-content:space-between; align-items:center; }
+.mov-execution ol { display:grid; gap:6px; padding:0; }
+.mov-execution li { display:grid; grid-template-columns:1fr auto; gap:6px; padding:10px; border:1px solid var(--canvas-border); border-radius:8px; }
+.mov-execution li[aria-current=step] { border-color:var(--canvas-brand); background:var(--canvas-preview); }
+.mov-execution small { grid-column:1/-1; overflow-wrap:anywhere; color:var(--canvas-muted); }
+.mov-execution footer { margin-bottom:10px; }

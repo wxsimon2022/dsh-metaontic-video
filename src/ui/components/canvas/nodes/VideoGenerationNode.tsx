@@ -83,7 +83,8 @@ export function VideoGenerationNode({id,data,project,patch,shared,video,unlink,d
       <summary>原片 · {previous.clip.config.duration} 秒 · {previous.clip.id.slice(0,8)}</summary>
       <div className="mov-video-screen"><video controls preload="metadata" src={previous.clip.url}/></div>
       <button onClick={()=>unlink(previous.edge.id)}>断开原片</button>
-    </details> : <small>请连接已生成的视频到左侧原片端口</small> : <div className="mov-video-ports"><span>文字</span><span>首帧</span><span>尾帧</span><span>多图参考</span></div>}
+    </details> : <small>{previous?'等待原片，可运行工作流':'请连接视频到左侧原片端口'}
+      {previous && <button onClick={()=>unlink(previous.edge.id)}>断开原片</button>}</small> : <div className="mov-video-ports"><span>文字</span><span>首帧</span><span>尾帧</span><span>多图参考</span></div>}
     {inputs.length>0 && <div className="mov-video-images">{inputs.map(({edge,image},index)=>
       <button key={edge.id} onClick={()=>unlink(edge.id)} title="移除连接">
         {image ? <img src={image.url} alt={image.name}/> : '待出图'}

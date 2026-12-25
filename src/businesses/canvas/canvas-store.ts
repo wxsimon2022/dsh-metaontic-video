@@ -1,8 +1,10 @@
+import type { Execution } from "./execution.js";
 import type { Edge, Node, Viewport } from '@xyflow/react';
 import type { CanvasNodeData } from './types.js';
 
 export type CanvasNode = Node<CanvasNodeData & Record<string, unknown>, 'image-generation' | 'image-asset' | 'prompt' | 'storyboard' | 'video-generation' | 'video-extend' | 'video-merge'>;
 export interface CanvasProject {
+  execution?: Execution;
   id: string;
   name: string;
   nodes: CanvasNode[];
