@@ -31,7 +31,7 @@ export function createProjectLibrary({ h, t }: any) {
         onError:event => { event.currentTarget.hidden = true; } }) : null);
   }
 
-  function ProjectItem({ row, active, selectProject, openConversation }: any) {
+  function ProjectItem({ row, active, selectProject, openConversation, canvasAction }: any) {
     const date = new Date(row.updatedAt);
     const time = row.updatedAt > 0 && Number.isFinite(date.getTime())
       ? h('time', { dateTime:date.toISOString() }, dateFormat.format(date)) : null;
@@ -41,14 +41,15 @@ export function createProjectLibrary({ h, t }: any) {
       h(ProjectMedia, { cover:row.cover }),
       h('span', { className:'mov-project-copy' },
         h('strong', { className:'mov-project-title' }, title(row)),
+        canvasAction && h('span', { className:'mov-ws-status' }, canvasAction(row)),
         h('span', { className:'mov-project-meta' }, row.workType ? h('span', null, workType(row.workType)) : null, time,
           row.status ? h('span', { className:'mov-ws-status', 'data-status':row.status }, stateTitle(row.status)) : null))),
-      h('button', { type:'button', className:'mov-project-actions mov-wb-button mov-ws-icon-button mov-panel-open',
+      !canvasAction && h('button', { type:'button', className:'mov-project-actions mov-wb-button mov-ws-icon-button mov-panel-open',
         title:t('panelOpenConversation'), 'aria-label':t('panelOpenConversation'), onClick:() => openConversation(row.sessionId || row.id) }, icon('next')));
   }
 
   return function ProjectLibrary({ rows, search, setSearch, library, setLibrary, selected, selectProject,
-    openConversation, showCreate, failed, loading, retry, heading, description }: any) {
+    openConversation, showCreate, failed, loading, retry, heading, description, backToRoles, canvasAction }: any) {
     const options = (key: string) => [...new Set<string>(rows.map(row => row[key]).filter(Boolean))];
     const types = options('workType').sort((a,b) => workType(a).localeCompare(workType(b)));
     const statuses = options('status').sort((a,b) => stateTitle(a).localeCompare(stateTitle(b)));
@@ -72,6 +73,7 @@ export function createProjectLibrary({ h, t }: any) {
       h('span', { className:'mov-ws-placeholder' }, icon(glyph)), h('h3', null, heading), h('p', null, detail), button);
 
     return h('div', { className:'mov-project-library', 'data-workbench-projects':'' },
+      backToRoles && action(t('studioReturnRoles'), backToRoles),
       h('header', { className:'mov-ws-section-header mov-project-heading' },
         h('div', null, h('h2', null, heading || t('panelAllProjects')), h('p', null, description || t('projectLibraryDescription'))),
         h('button', { type:'button', className:'mov-wb-button mov-ws-primary', 'data-primary':'', onClick:showCreate },
@@ -101,7 +103,7 @@ export function createProjectLibrary({ h, t }: any) {
       loading && !rows.length ? h('div', { className:'mov-ws-empty', role:'status' },
         h('span', { className:'mov-panel-spinner', 'aria-hidden':true }), t('projectLibraryLoading'))
         : filtered.length ? h('ul', { className:'mov-project-results', 'data-mode':library.mode },
-          filtered.slice(0, effective.limit).map(row => h(ProjectItem, { key:row.id, row, active:selected === row.id, selectProject, openConversation })))
+          filtered.slice(0, effective.limit).map(row => h(ProjectItem, { key:row.id, row, active:selected === row.id, selectProject, openConversation, canvasAction })))
           : searching ? empty('search', t('panelNoMatch'), t('projectLibraryNoMatchDetail'), action(t('projectLibraryClear'), clear))
             : !failed ? empty('folder', t('panelNoProjects'), t('projectLibraryEmptyDetail'), action(t('panelNewCreation'), showCreate)) : null,
       filtered.length > effective.limit ? h('footer', { className:'mov-project-load' },

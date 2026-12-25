@@ -145,8 +145,8 @@ function CanvasCard({ id, type, data }: NodeProps<CanvasNode>) {
 const motionKey='metaontic-video.canvas.link-motion';
 const nodeTypes = { character:CanvasCard, 'video-extend':CanvasCard, 'video-merge':CanvasCard, 'video-generation':CanvasCard, prompt:CanvasCard, storyboard:CanvasCard, 'image-generation':CanvasCard, 'image-asset':CanvasCard };
 
-export function CanvasWorkspace({ initial, back, workspace, projectId, openCharacters, request = imageRequest }: {
-  initial: CanvasProject; openCharacters?:boolean; back:()=>void; workspace:string; projectId?:string; request?:typeof imageRequest;
+export function CanvasWorkspace({ initial, back, workspace, projectId, backLabel, initialRole, request = imageRequest }: {
+  initial: CanvasProject; initialRole?:CanvasNodeData; backLabel?:string; back:()=>void; workspace:string; projectId?:string; request?:typeof imageRequest;
 }) {
   const [project, setProject] = useState(initial);
   const current = useRef(initial);
@@ -155,7 +155,8 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, openChara
   const input = useRef<HTMLInputElement>(null);
   const uploadPosition = useRef<XYPosition | undefined>(undefined);
   const [menu, setMenu] = useState<{ x:number; y:number; point:XYPosition; source?:string; node?:string }>();
-  const [library,setLibrary]=useState<string>(openCharacters ? '' : undefined);
+  const [library,setLibrary]=useState<string>();
+  const pendingRole=useRef(initialRole);
   const [planning,setPlanning]=useState(false);
   const [templatesOpen,setTemplatesOpen]=useState(false);
   const [reviewSelection,setReviewSelection]=useState(false);
@@ -703,7 +704,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, openChara
     const files = Array.from<File>(event.clipboardData.files).filter(file => file.type.startsWith('image/'));
     if (files.length) { event.preventDefault(); void upload(files); }
   }}>
-    <CanvasHeader projectCanvas={Boolean(projectId)} name={project.name} rename={name => change(old => ({...old,name}))} back={back} />
+    <CanvasHeader backLabel={backLabel} projectCanvas={Boolean(projectId)} name={project.name} rename={name => change(old => ({...old,name}))} back={back} />
     <CanvasSidebar motion={motion} reduced={reduced} toggle={toggleMotion} add={element => { const rect=element.getBoundingClientRect(); showMenu(rect.right+6,rect.top,center()); }} upload={() => openFiles()} />
     <div className="mov-canvas-surface" data-motion={motion && !reduced} ref={surface} tabIndex={0}
       onMouseDownCapture={e=>{bypass.current=e.altKey;}}
@@ -754,6 +755,12 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, openChara
             const removed = changes.filter(item=>item.type==='remove');
             if (removed.length) edit(old => removeImageLinks(old,old.edges.filter(edge=>removed.some(item=>item.id===edge.id))));
             else change(old => ({...old,edges:applyEdgeChanges(changes,old.edges)}),false);
+          }}
+          onInit={() => {
+            const role = pendingRole.current;
+            if (!role) return;
+            pendingRole.current = undefined;
+            addRole(role);
           }}
           defaultViewport={initial.viewport} zoomOnDoubleClick={false} panOnDrag={selecting?[1,2]:[0,1,2]} panActivationKeyCode="Space"
           deleteKeyCode={['Backspace','Delete']} onPaneClick={event => {
