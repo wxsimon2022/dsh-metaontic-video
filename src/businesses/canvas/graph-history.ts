@@ -13,6 +13,7 @@ export function restoreGraph(current: CanvasProject, from: CanvasProject, to: Ca
     const start = fromNodes.get(node.id);
     const end = toNodes.get(node.id);
     if (!start || !end) return node;
+    const group=start.data.group!==end.data.group ? end.data.group : node.data.group;
     const moved = start.position.x !== end.position.x || start.position.y !== end.position.y;
     const original = start.data.config;
     const desired = end.data.config;
@@ -29,7 +30,7 @@ export function restoreGraph(current: CanvasProject, from: CanvasProject, to: Ca
     return {
       ...node,
       position:moved ? end.position : node.position,
-      data:config === live ? node.data : { ...node.data, config },
+      data:config === live && group===node.data.group ? node.data : { ...node.data, config, group },
     };
   });
   const liveIds = new Set(nodes.map(node => node.id));

@@ -21,18 +21,50 @@ export function ImageDownload({ image }: { image: ImageRef }) {
   return <a href={image.url} target="_blank" rel="noreferrer" download={image.name}>下载／打开原图</a>;
 }
 
-export function MediaDialog({ image, close }: { image: ImageRef; close:()=>void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [expanded,setExpanded] = useState(false);
-  useEffect(() => { dialog.current?.showModal(); }, []);
-  return <dialog ref={dialog} className="mov-canvas-media-dialog" data-expanded={expanded}
-    aria-label="图片预览" onCancel={event => {event.preventDefault();close();}}
-    onKeyDown={event => event.stopPropagation()} onWheel={event => event.stopPropagation()}>
-    <MediaImage key={image.url} image={image} large />
+export type PreviewItem=ImageRef & {video?:boolean};
+
+export function MediaDialog({image,items,close}:{image:PreviewItem;items:PreviewItem[];close:()=>void}) {
+  const dialog=useRef<HTMLDialogElement>(null);
+  const [gallery]=useState(()=>[...new Map([image,...items].map(item=>[item.url,item])).values()]);
+  const [index,setIndex]=useState(0);
+  const [zoom,setZoom]=useState(1);
+  const stage=useRef<HTMLDivElement>(null);
+  const item=gallery[index];
+  useEffect(()=>{dialog.current?.showModal();},[]);
+  function step(delta:number) {
+    setIndex(i=>(i+delta+gallery.length)%gallery.length);
+    setZoom(1);
+  }
+  function scale(delta:number) { setZoom(z=>Math.min(4,Math.max(1,z+delta))); }
+  useEffect(()=>{
+    const el=stage.current;
+    if (el) {el.scrollLeft=(el.scrollWidth-el.clientWidth)/2;el.scrollTop=(el.scrollHeight-el.clientHeight)/2;}
+  },[index,zoom]);
+  return <dialog ref={dialog} className="mov-canvas-media-dialog mov-gallery" data-expanded="true"
+    aria-label="素材预览" onCancel={e=>{e.preventDefault();close();}}
+    onKeyDown={e=>{
+      e.stopPropagation();
+      if ((e.target as HTMLElement).tagName==='VIDEO') return;
+      if (e.key==='ArrowLeft' || e.key==='ArrowRight') {e.preventDefault();step(e.key==='ArrowLeft'?-1:1);}
+      if (!item.video && e.key==='+') scale(.25);
+      if (!item.video && e.key==='-') scale(-.25);
+    }} onWheel={e=>e.stopPropagation()}>
+    <header><strong>{index+1} / {gallery.length}</strong><span>{item.name}</span><button autoFocus onClick={close}>关闭</button></header>
+    <div className="mov-gallery-stage" ref={stage}>
+      {item.video?<video key={item.url} src={item.url} controls playsInline/>:
+        <div style={{width:zoom*100+'%',height:zoom*100+'%'}} onDoubleClick={()=>setZoom(zoom===1?2:1)}>
+          <MediaImage key={item.url} image={item} large/>
+        </div>}
+    </div>
     <footer>
-      <ImageDownload image={image} />
-      <button onClick={() => setExpanded(!expanded)}>{expanded ? '退出全屏' : '全屏查看'}</button>
-      <button autoFocus onClick={close}>关闭</button>
+      <button disabled={gallery.length<2} onClick={()=>step(-1)}>← 上一个</button>
+      {!item.video && <>
+        <button aria-label="缩小图片" disabled={zoom<=1} onClick={()=>scale(-.25)}>−</button>
+        <button title="恢复适应窗口" onClick={()=>setZoom(1)}>{Math.round(zoom*100)}%</button>
+        <button aria-label="放大图片" disabled={zoom>=4} onClick={()=>scale(.25)}>＋</button>
+      </>}
+      <a href={item.url} target="_blank" rel="noreferrer" download>打开原件</a>
+      <button disabled={gallery.length<2} onClick={()=>step(1)}>下一个 →</button>
     </footer>
   </dialog>;
 }

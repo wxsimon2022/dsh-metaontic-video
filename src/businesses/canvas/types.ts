@@ -66,6 +66,7 @@ export interface ExportRun {
   seconds?:number;
 }
 export interface CanvasNodeData {
+  group?: {id:string;name:string};
   exportRun?:ExportRun;
   exports?:ExportRun[];
   video?: VideoSettings;

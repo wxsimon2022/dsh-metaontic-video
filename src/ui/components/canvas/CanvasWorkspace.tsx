@@ -12,7 +12,9 @@ import { imageRequest, saveCanvas, type CanvasNode, type CanvasProject } from '.
 import { displayedVersion, type CanvasNodeData, type CanvasRun, type ImageConfig, type ImageRef } from '../../../businesses/canvas/types.js';
 import { connectionError, outputImage, removeImageLinks, replaceImageReference } from '../../../businesses/canvas/image-connections.js';
 import { restoreGraph, type GraphEdit } from '../../../businesses/canvas/graph-history.js';
-import { MediaDialog } from './MediaPreview.js';
+import { alignDrag, groupSelection, type Guides } from '../../../businesses/canvas/interactions.js';
+import { AlignmentLines, SelectionTools } from './SelectionTools.js';
+import { MediaDialog, type PreviewItem } from './MediaPreview.js';
 import { CanvasHeader } from './CanvasHeader.js';
 import { CanvasSidebar } from './CanvasSidebar.js';
 import { CanvasControls } from './CanvasControls.js';
@@ -64,7 +66,8 @@ function CanvasCard({ id, type, data }: NodeProps<CanvasNode>) {
   const extending=type==='video-extend';
   const merging=type==='video-merge';
   const board = type === 'storyboard';
-  return <article className="mov-canvas-card" data-kind={type}>
+  return <article className="mov-canvas-card" data-kind={type} data-grouped={Boolean(data.group)}>
+    {data.group && <small className="mov-group-name">{data.group.name}</small>}
     {merging && <Handle type="target" id="clip" position={Position.Left} title="接入视频片段"/>}
     {data.video && <Handle type="source" id="video" position={Position.Right} isConnectable={Boolean(data.clips?.length)} title="续拍或合并"/>}
     {data.video && (extending?['prompt','previous']:['prompt','first','last','references']).map((port,index)=>
@@ -137,7 +140,25 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
   const [models, setModels] = useState<string[]>([]);
   const [modelMessage, setModelMessage] = useState('');
   const [modelRevision, setModelRevision] = useState(0);
-  const [preview, setPreview] = useState<ImageRef>();
+  const [preview, setPreview] = useState<PreviewItem>();
+  const [guides,setGuides]=useState<Guides>({});
+  const [snap,setSnap]=useState(true);
+  const anchor=useRef('');
+  const bypass=useRef(false);
+  function mediaFor(node:CanvasNode):PreviewItem[] {
+    const {asset,results,clips,exports:cuts}=node.data;
+    return [...(asset?[asset]:[]),...(results || []).map(v=>v.image),
+      ...(clips || []).map(v=>({name:v.config.prompt,url:v.url,video:true})),
+      ...(cuts || []).filter(v=>v.localPath).map(v=>({name:'成片 · '+v.id.slice(0,8),video:true,
+        url:new URL('api/file?path='+encodeURIComponent(v.localPath),document.baseURI).href}))];
+  }
+  function previewSelection() {
+    const node=current.current.nodes.find(n=>n.selected);
+    if (!node) return;
+    const url=displayedVersion(node.data)?.image.url || selectedVideo(node)?.url;
+    const items=mediaFor(node);
+    setPreview(items.find(v=>v.url===url) || items[0]);
+  }
   const [picker, setPicker] = useState<{ id:string; images:ImageRef[]; loading:boolean; cursor?:string; message?:string }>();
   const [confirmation, setConfirmation] = useState<{ node:string; id:string; config:ImageConfig }>();
   const [busy, setBusy] = useState(false);
@@ -146,6 +167,16 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
   const undo = useRef<GraphEdit[]>([]);
   const redo = useRef<GraphEdit[]>([]);
   const dragStart = useRef<CanvasProject>(undefined);
+  function beginDrag(id:string) {
+    dragStart.current=current.current;
+    anchor.current=id;
+  }
+  function endDrag() {
+    const before=dragStart.current;
+    dragStart.current=undefined;
+    setGuides({});
+    if (before) remember(before,current.current);
+  }
   const [, refreshHistory] = useState(0);
 
   function remember(before: CanvasProject, after: CanvasProject) {
@@ -539,7 +570,9 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
   }}>
     <CanvasHeader projectCanvas={Boolean(projectId)} name={project.name} rename={name => change(old => ({...old,name}))} back={back} />
     <CanvasSidebar add={element => { const rect=element.getBoundingClientRect(); showMenu(rect.right+6,rect.top,center()); }} upload={() => openFiles()} />
-    <div className="mov-canvas-surface" ref={surface} tabIndex={0} onDragOver={event => event.preventDefault()}
+    <div className="mov-canvas-surface" ref={surface} tabIndex={0}
+      onMouseDownCapture={e=>{bypass.current=e.altKey;}}
+      onMouseMoveCapture={e=>{bypass.current=e.altKey;}} onDragOver={event => event.preventDefault()}
       onDrop={event => {
         event.preventDefault();
         const point = flow.screenToFlowPosition({x:event.clientX,y:event.clientY});
@@ -574,12 +607,10 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
             event.preventDefault();
             showMenu(event.clientX,event.clientY,node.position,{node:node.id});
           }}
-          onNodeDragStart={() => { dragStart.current = current.current; }}
-          onNodeDragStop={() => {
-            const before = dragStart.current;
-            dragStart.current = undefined;
-            if (before) remember(before,current.current);
-          }}
+          onNodeDragStart={(_,node)=>beginDrag(node.id)}
+          onNodeDragStop={endDrag}
+          onSelectionDragStart={(_,nodes)=>beginDrag(nodes[0]?.id)}
+          onSelectionDragStop={endDrag}
           onEdgesChange={changes => {
             const removed = changes.filter(item=>item.type==='remove');
             if (removed.length) edit(old => removeImageLinks(old,old.edges.filter(edge=>removed.some(item=>item.id===edge.id))));
@@ -594,9 +625,19 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
           onNodesChange={changes => {
             const removed = changes.filter(item=>item.type==='remove');
             if (removed.length) remove(removed.map(item=>item.id));
-            else change(old => ({...old,nodes:applyNodeChanges(changes,old.nodes).map(node => node.dragHandle
-              ? node : {...node,dragHandle:'.mov-canvas-card > header'})}),
-              changes.some(item=>item.type==='position' && item.dragging===false));
+            else {
+              const old=current.current;
+              let nodes=applyNodeChanges<CanvasNode>(changes,old.nodes).map(node=>node.dragHandle
+                ? node : {...node,dragHandle:'.mov-canvas-card > header'});
+              const moving=new Set<string>(changes.flatMap(c=>c.type==='position' && c.position ? [c.id] : []));
+              if (dragStart.current && moving.size) {
+                const id=moving.has(anchor.current)?anchor.current:[...moving][0];
+                const result=alignDrag(dragStart.current,nodes,id,moving,snap && !bypass.current?7/flow.getZoom():0);
+                nodes=result.nodes;
+                setGuides(result.guides);
+              }
+              change(()=>({...old,nodes}),changes.some(c=>c.type==='position' && c.dragging===false));
+            }
           }}
           onBeforeDelete={async ({nodes,edges}) => {
             const selected = new Set(nodes.filter(node=>!locked(node.id)).map(node=>node.id));
@@ -612,21 +653,30 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
           {mapOpen && project.nodes.length>1 && <MiniMap position="top-right" pannable zoomable nodeColor={node=>
             node.type==='prompt'?'#139e88':node.type?.startsWith('video-')?'#9164dc':node.type==='storyboard'?'#cb8530':'#4785df'}
             style={{width:144,height:92}}/>}
+          <SelectionTools project={project} models={models} connect={connect} preview={previewSelection}
+            group={name=>edit(old=>groupSelection(old,name))}
+            selectGroup={id=>change(old=>({...old,nodes:old.nodes.map(n=>({...n,selected:n.data.group?.id===id}))}),false)}
+            copy={()=>{edit(duplicateSelection);fitAfterEdit();}}/>
           <Background gap={24} size={1.2} color="var(--canvas-dot)" />
         </ReactFlow>
       </Actions.Provider>
+      <AlignmentLines guides={guides}/>
       {!project.nodes.length && <CanvasEmptyState create={initialNode} template={startTemplate} />}
       <div className="mov-flow-tools">
         <button title="快捷键 I" onClick={()=>quick('image')}>＋ 图片</button>
         <button title="快捷键 V" onClick={()=>quick('video')}>＋ 视频</button>
         <button title="快捷键 T" onClick={()=>quick('prompt')}>＋ 文字</button>
         <button onClick={()=>choose('')}>素材库</button>
+        <button onClick={()=>{
+          const first=project.nodes.flatMap(mediaFor)[0];
+          if (first) setPreview(first); else setError('请先导入图片或生成素材。');
+        }}>放映</button>
         <button disabled={busy || !!video.preparing || !!confirmation || !!video.offer} onClick={()=>{
           try { setBatch(batchJobs(current.current)); setError(''); } catch (err) { setError(err.message); }
         }}>批量生成{selectedCount?' · '+selectedCount:''}</button>
         <button aria-pressed={tasks} onClick={()=>setTasks(!tasks)}>任务 · {active} 进行中</button>
         <button aria-pressed={selecting} title="框选后拖动任一选中节点，按住空格平移" onClick={()=>setSelecting(!selecting)}>框选</button>
-        <button disabled={!project.nodes.some(n=>n.selected)} onClick={()=>{edit(duplicateSelection);fitAfterEdit();}}>复制所选</button>
+        <button title="吸附边缘和中心，按住 Alt 临时关闭" aria-pressed={snap} onClick={()=>setSnap(!snap)}>吸附</button>
         <button aria-pressed={mapOpen} onClick={()=>setMapOpen(!mapOpen)}>导航图</button>
       </div>
       {tasks && <section className="mov-task-panel" aria-label="任务中心">
@@ -659,7 +709,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
       <footer><button autoFocus disabled={busy} onClick={cancelImage}>取消</button>
         <button className="mov-canvas-primary" disabled={busy} onClick={() => void submit()}>确认并生成</button></footer>
     </section></div>}
-    {preview && <MediaDialog image={preview} close={() => setPreview(undefined)} />}
+    {preview && <MediaDialog image={preview} items={project.nodes.flatMap(mediaFor)} close={() => setPreview(undefined)} />}
     {picker && <div className="mov-canvas-overlay"><section role="dialog" aria-modal="true" aria-label="选择素材">
       <h2>{picker.id?'选择图片素材':'素材库'}</h2>
       <input type="search" placeholder="搜索已加载的图片名称或视频描述" aria-label="搜索素材" value={search} onChange={e=>setSearch(e.target.value)}/>

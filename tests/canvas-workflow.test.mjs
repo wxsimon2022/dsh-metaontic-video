@@ -13,6 +13,7 @@ const hooks = registerHooks({
 });
 after(()=>hooks.deregister());
 const base = '../src/businesses/canvas/';
+const { alignDrag,groupSelection,quickLinks }=await import(base+'interactions.ts');
 const { starter, shotsFor, moveShot, scriptFor, generationConfig, arrange } = await import(base+'workflow.ts');
 const { replaceImageReference, removeImageLinks, connectionError } = await import(base+'image-connections.ts');
 const { restoreGraph } = await import(base+'graph-history.ts');
@@ -78,7 +79,9 @@ test('shot order, duration and notes round trip without leaking signed URLs in s
   const previous=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
   Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:key=>store.get(key),setItem:(key,v)=>store.set(key,v)}});
   t.after(()=>{ if (previous) Object.defineProperty(globalThis,'localStorage',previous); else delete globalThis.localStorage; });
-  saveCanvas(moved,'A');
+  one.selected=board.selected=true;
+  saveCanvas(groupSelection(moved,'镜头组'),'A');
+  assert.equal(loadCanvas('A').nodes.find(n=>n.id===one.id).data.group.name,'镜头组');
   const shots=shotsFor(loadCanvas('A'),board.id);
   assert.equal(shots[1].id,first.id);
   assert.equal(shots[1].note,'推镜');
@@ -152,4 +155,55 @@ test('measured widths, heights and quick insert avoid overlap without changing g
   const point=openPosition(next,{x:next.nodes[2].position.x+180,y:220});
   assert.ok(point.y>next.nodes[4].position.y);
   assert.deepEqual(arrange(next),next);
+});
+
+
+test('groups persist, rename as a unit, dissolve and undo without losing live results',()=>{
+  const {project,one,two}=example();
+  one.selected=two.selected=true;
+  const grouped=groupSelection(project,'  外景  ');
+  assert.equal(grouped.nodes[2].data.group.name,'外景');
+  assert.equal(grouped.nodes[2].data.group.id,grouped.nodes[3].data.group.id);
+  grouped.nodes[3].selected=false;
+  const renamed=groupSelection(grouped,'镜头一');
+  assert.equal(renamed.nodes[3].data.group.name,'镜头一');
+  const dissolved=groupSelection(renamed);
+  assert.ok(dissolved.nodes.every(n=>!n.data.group));
+  const live=structuredClone(dissolved);
+  live.nodes[2].data.results=[{id:'latest'}];
+  const restored=restoreGraph(live,dissolved,renamed);
+  assert.equal(restored.nodes[2].data.group.name,'镜头一');
+  assert.equal(restored.nodes[2].data.results[0].id,'latest');
+  assert.ok(!one.data.group);
+});
+
+test('snap uses centers and edges, preserves group offsets and respects bypass',()=>{
+  const node=(id,x,y,w,h,group)=>({id,position:{x,y},measured:{width:w,height:h},data:{group}});
+  const group={id:'g'};
+  const before={nodes:[node('a',10,20,100,80,group),node('b',50,320,100,80,group),node('c',200,100,200,120)]};
+  const moved=structuredClone(before.nodes);
+  moved[0].position={x:254,y:136};
+  const snap=alignDrag(before,moved,'a',new Set(['a']),7);
+  assert.deepEqual(snap.guides,{x:300,y:220});
+  assert.deepEqual(snap.nodes[0].position,{x:250,y:140});
+  assert.deepEqual(snap.nodes[1].position,{x:290,y:440});
+  assert.deepEqual(snap.nodes[2],before.nodes[2]);
+  const free=alignDrag(before,moved,'a',new Set(['a','b']),0);
+  assert.deepEqual(free.guides,{});
+  assert.deepEqual(free.nodes[1].position,{x:294,y:436});
+});
+
+test('quick links exclude occupied inputs and expose compatible targets only',()=>{
+  const {project,one,two}=example();
+  one.data.results=[{image:{url:'a'}}];
+  const target={id:'v',type:'video-generation',data:{video:{}}};
+  project.nodes.push(target);
+  const links=()=>quickLinks(project,one,['model']).map(o=>o.link);
+  assert.deepEqual(links().filter(l=>l.target==='v').map(l=>l.targetHandle),['first','references']);
+  assert.ok(links().some(l=>l.target===two.id));
+  two.data.config.reference={url:'keep'};
+  project.edges.push({source:two.id,target:'v',targetHandle:'first'});
+  assert.ok(!links().some(l=>l.target===two.id));
+  assert.deepEqual(links().filter(l=>l.target==='v').map(l=>l.targetHandle),['last']);
+  assert.equal(quickLinks(project,target,[]).length,0);
 });
