@@ -1,3 +1,4 @@
+import { registerCanvasVideos } from '../canvas/video-generation.js';
 import { mediaRuntime } from '../media/runtime.js';
 import type { BusinessModule, BusinessRuntime } from '../../app/bootstrap.js';
 import { createSegmentReview, assertSegmentReviewed, rememberSegmentProgress } from './workflow/segment-review.js';
@@ -41,6 +42,7 @@ function asDisposer(value: unknown): (() => void) | undefined {
 function applyVideoBusiness(runtime: BusinessRuntime) {
   const { ctx, config } = runtime;
   const media = mediaRuntime(runtime);
+  runtime.defer(registerCanvasVideos(ctx, config));
   const { deps } = media;
   const segmentReview = createSegmentReview(ctx);
   const segmentObserver = (ctx as any).on('session/event', segmentReview.observe);

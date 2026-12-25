@@ -230,3 +230,27 @@
 .mov-shot footer button,.mov-shot select { min-height:26px; font-size:12px; padding:2px 5px; }
 .mov-shot select { color:inherit; background:var(--canvas-input); border:1px solid var(--canvas-border); border-radius:6px; }
 .mov-canvas-controls { max-width:calc(100% - 12px); overflow-x:auto; }
+
+/* Video input ports remain in the same order as the image roles on the confirmation card. */
+.mov-canvas-card[data-kind=video-generation] { border-top:3px solid #9164dc; }
+.mov-video-node { display:grid; min-width:0; gap:9px; overflow-wrap:anywhere; }
+.mov-video-screen { display:grid; margin-left:62px; place-items:center; height:164px; background:#15151e; color:#d5d4e2; border-radius:8px; }
+.mov-video-screen video { width:100%; height:164px; border-radius:8px; object-fit:contain; }
+.mov-video-ports { position:absolute; left:13px; top:46px; display:grid; grid-auto-rows:42px; align-items:center; font-size:11px; color:var(--canvas-muted); }
+.mov-canvas .react-flow__handle:is([data-handleid=first],[data-handleid=last],[data-handleid=references]) { border-color:#9164dc; }
+.mov-video-spec { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(0,1fr); gap:8px; }
+.mov-video-spec label { font-size:11px; display:grid; gap:3px; color:var(--canvas-muted); }
+.mov-video-node select { min-width:0; max-width:100%; height:32px; background:var(--canvas-input); color:var(--canvas-text); border:1px solid var(--canvas-border); border-radius:7px; font:inherit; font-size:12px; }
+.mov-video-node input[type=checkbox] { min-height:0; vertical-align:middle; accent-color:var(--canvas-brand); }
+.mov-video-node small { color:var(--canvas-muted); }
+.mov-video-images { display:flex; gap:6px; flex-wrap:wrap; }
+.mov-video-images :is(figure,button) { display:grid; justify-items:center; margin:0; padding:4px; gap:3px; font-size:11px; }
+.mov-video-images img { width:58px; height:44px; object-fit:cover; border-radius:4px; }
+.mov-video-approval { width:min(500px,94vw); max-height:85vh; overflow:auto; }
+.mov-video-approval blockquote { margin:12px 0; padding:12px; white-space:pre-wrap; max-height:24vh; overflow:auto; overflow-wrap:anywhere; background:var(--canvas-preview); border-radius:8px; }
+.mov-video-approval strong { font-size:19px; }
+.mov-clip-dialog video { width:100%; height:calc(100vh - 84px); background:#111; }
+.mov-flow-tools { position:absolute; left:10px; top:10px; z-index:4; display:flex; flex-wrap:wrap; gap:5px; max-width:calc(100% - 186px); }
+.mov-flow-tools button[aria-pressed=true] { color:var(--canvas-brand); border-color:var(--canvas-brand); }
+.mov-canvas .react-flow__minimap { background:var(--canvas-node); border-radius:10px; overflow:hidden; border:1px solid var(--canvas-border); }
+@media(max-width:760px) { .mov-flow-tools {max-width:calc(100% - 20px)} .mov-canvas .react-flow__minimap { top:90px; } }
