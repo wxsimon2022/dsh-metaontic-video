@@ -162,6 +162,7 @@ function createCanvasImageService(ctx, liveConfig) {
           return reply({ id });
         }
         if (!validId(input.id)) return reply({}, 400);
+        if (input.action === 'cancel') { offers.delete(input.id); return reply({cancelled:true}); }
         if (input.action === 'submit' && input.confirmed === true) {
           const offer = offers.get(input.id);
           if (!offer || offer.expires <= Date.now()) return reply({ rejected:true, message:'确认已失效，请重新确认费用。' }, 409);

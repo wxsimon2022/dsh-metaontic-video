@@ -1,3 +1,5 @@
+import { BatchDialog } from './BatchDialog.js';
+import { activities, batchJobs, openPosition, type Job, type Offer } from '../../../businesses/canvas/workbench.js';
 import { useCanvasVideo } from './useCanvasVideo.js';
 import { VideoApproval, VideoGenerationNode } from './nodes/VideoGenerationNode.js';
 import { duplicateSelection, selectedVideo, videoEdges, taskLocked, videoDefaults } from '../../../businesses/canvas/video-flow.js';
@@ -119,6 +121,13 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
   const input = useRef<HTMLInputElement>(null);
   const uploadPosition = useRef<XYPosition | undefined>(undefined);
   const [menu, setMenu] = useState<{ x:number; y:number; point:XYPosition; source?:string; node?:string }>();
+  const [batch,setBatch]=useState<Job[]>();
+  const [tasks,setTasks]=useState(false);
+  const [search,setSearch]=useState('');
+  const activity=useMemo(()=>activities(project),[project]);
+  const completed=activity.filter(item=>item.state==='complete').length;
+  const active=activity.filter(item=>item.state==='running').length;
+  const selectedCount=project.nodes.filter(n=>n.selected && (n.data.config || n.data.video)).length;
   const [focus, setFocus] = useState('');
   const [error, setError] = useState('');
   const [selecting,setSelecting]=useState(false);
@@ -375,6 +384,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
   }
 
   function choose(id: string) {
+    setSearch('');
     const images = current.current.nodes.flatMap(node => [node.data.asset, ...(node.data.results || []).map(item => item.image)]).filter(Boolean);
     setPicker({ id, images:[...new Map(images.map(image => [image.url,image])).values()], loading:Boolean(workspace),
       message:workspace ? undefined : '打开有工作区的会话后，可浏览该工作区的素材库。' });
@@ -411,9 +421,19 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
     finally { confirming.current = false; setBusy(false); }
   }
 
-  async function submit() {
-    if (!confirmation || confirming.current) return;
-    const { id, node, config } = confirmation;
+  function cancelImage() {
+    if (confirmation) void request('cancel',{id:confirmation.id}).catch(()=>{});
+    setConfirmation(undefined);
+  }
+
+  async function sendBatch(item:Offer):Promise<boolean> {
+    if (item.kind==='video') return Boolean(await video.submitPrepared(item));
+    return Boolean(await submit(item));
+  }
+
+  async function submit(approved=confirmation) {
+    if (!approved || confirming.current) return;
+    const { id, node, config } = approved;
     if (!current.current.nodes.some(item => item.id === node) || locked(node)) return;
     confirming.current = true;
     updating.current.add(id);
@@ -422,6 +442,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
       if (!patch(node, { pending:{ id, config } })) return;
       setConfirmation(undefined);
       await request('submit', { id, confirmed:true });
+      return true;
     } catch (err) {
       if (err.rejected) applyRun(node, { id, state:'failed', message:err.message });
       else setError('未收到提交确认，正在核对原任务。');
@@ -450,8 +471,21 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
   function fitAfterEdit() {
     requestAnimationFrame(()=>requestAnimationFrame(()=>void flow.fitView({padding:.12,duration:240})));
   }
+  function quick(kind:'image'|'video'|'prompt',image?:ImageRef) {
+    const point=openPosition(current.current,center());
+    if (image) create('image-asset',point,{asset:image});
+    else if (kind==='image') newImage(point);
+    else if (kind==='video') newVideo(point);
+    else create('prompt',point,{text:''});
+    const added=current.current.nodes.at(-1);
+    if (added) requestAnimationFrame(()=>void flow.fitView({nodes:[{id:added.id}],maxZoom:1,padding:.18,duration:220}));
+  }
+  function locate(id:string) {
+    setTasks(false);
+    void flow.fitView({nodes:[{id}],maxZoom:1,padding:.22,duration:220});
+  }
   function startTemplate() {
-    edit(old=>starter(old,models.includes(model) ? model : models[0] || '',center()));
+    edit(old=>arrange(starter(old,models.includes(model) ? model : models[0] || '',center())));
     fitAfterEdit();
   }
   const linked = useMemo(() => new Set(project.edges.filter(edge=>edge.targetHandle==='reference' || !edge.targetHandle).map(edge => edge.target)),[project.edges]);
@@ -482,7 +516,12 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
       ['first','last','references','previous','clip'].includes(edge.targetHandle)?'#9164dc':'#4785df',strokeWidth:edge.selected?3:1.8,
   }})),[project.edges]);
   return <div className="mov-canvas mov-wb-theme" onKeyDown={event => {
+    if (batch || video.offer) return;
     if (event.nativeEvent.isComposing || (event.target as HTMLElement).closest('input,textarea,select,button,video,dialog,[contenteditable]')) return;
+    if (!picker && !confirmation && !preview && !menu && !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat) {
+      const kind=({i:'image',v:'video',t:'prompt'} as const)[event.key.toLowerCase()];
+      if (kind) { event.preventDefault(); quick(kind); return; }
+    }
     if ((event.ctrlKey || event.metaKey) && ['z','y'].includes(event.key.toLowerCase())) {
       event.preventDefault();
       event.stopPropagation();
@@ -492,7 +531,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
       const node = current.current.nodes.find(item => item.selected);
       if (node) { event.preventDefault(); edit(duplicateSelection); fitAfterEdit(); }
     }
-    if (event.key === 'Escape') { setMenu(undefined); setPreview(undefined); setPicker(undefined); if (!busy) setConfirmation(undefined); }
+    if (event.key === 'Escape') { setMenu(undefined); setPreview(undefined); setPicker(undefined); if (!busy) cancelImage(); }
   }} onPaste={event => {
     if ((event.target as HTMLElement).closest('input,textarea,[contenteditable]')) return;
     const files = Array.from<File>(event.clipboardData.files).filter(file => file.type.startsWith('image/'));
@@ -578,11 +617,26 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
       </Actions.Provider>
       {!project.nodes.length && <CanvasEmptyState create={initialNode} template={startTemplate} />}
       <div className="mov-flow-tools">
-        <button onClick={()=>{const pt=center();newVideo({x:pt.x-180,y:pt.y-240});}}>＋ 视频生成</button>
+        <button title="快捷键 I" onClick={()=>quick('image')}>＋ 图片</button>
+        <button title="快捷键 V" onClick={()=>quick('video')}>＋ 视频</button>
+        <button title="快捷键 T" onClick={()=>quick('prompt')}>＋ 文字</button>
+        <button onClick={()=>choose('')}>素材库</button>
+        <button disabled={busy || !!video.preparing || !!confirmation || !!video.offer} onClick={()=>{
+          try { setBatch(batchJobs(current.current)); setError(''); } catch (err) { setError(err.message); }
+        }}>批量生成{selectedCount?' · '+selectedCount:''}</button>
+        <button aria-pressed={tasks} onClick={()=>setTasks(!tasks)}>任务 · {active} 进行中</button>
         <button aria-pressed={selecting} title="框选后拖动任一选中节点，按住空格平移" onClick={()=>setSelecting(!selecting)}>框选</button>
         <button disabled={!project.nodes.some(n=>n.selected)} onClick={()=>{edit(duplicateSelection);fitAfterEdit();}}>复制所选</button>
         <button aria-pressed={mapOpen} onClick={()=>setMapOpen(!mapOpen)}>导航图</button>
       </div>
+      {tasks && <section className="mov-task-panel" aria-label="任务中心">
+        <footer><strong>任务中心</strong><button onClick={()=>setTasks(false)}>关闭</button></footer>
+        <p role="status">{completed} / {activity.length} 个节点完成 · 每个节点显示最近任务</p>
+        {activity.length>0 && <progress max={activity.length} value={completed}/>}
+        {activity.map(item=><button key={item.id} onClick={()=>locate(item.id)} title="定位节点">
+          <strong>{item.label} · {{running:'进行中',complete:'已完成',failed:'失败',unknown:'待核对'}[item.state]}</strong>
+          <small>{item.detail}</small></button>)}
+      </section>}
       <CanvasControls arrange={()=>{ edit(arrange); fitAfterEdit(); }} undo={() => travel(true)} redo={() => travel(false)} canUndo={Boolean(undo.current.length)} canRedo={Boolean(redo.current.length)} />
       {menu && <NodeMenu {...menu} videoSource={Boolean(project.nodes.find(n=>n.id===menu.source)?.data.video)}
         derive={merge=>derive(menu.point,merge,menu.source)} video={()=>newVideo(menu.point,menu.source)} textSource={project.nodes.find(n=>n.id===menu.source)?.type==='prompt'}
@@ -596,19 +650,31 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, request =
       void upload(Array.from(event.target.files || []),uploadPosition.current);
       event.target.value='';
     }} />
+    {batch && <BatchDialog jobs={batch} request={request} send={sendBatch} close={submitted=>{setBatch(undefined);if (submitted) setTasks(true);}}/>}
     {video.offer && <VideoApproval offer={video.offer} submit={video.submit} cancel={video.cancel}/>}
     {confirmation && <div className="mov-canvas-overlay"><section role="dialog" aria-modal="true" aria-label="确认图片生成费用">
       <h2>确认图片生成费用</h2><p>{imageModelLabel(confirmation.config.model)} · {confirmation.config.ratio ?? '1:1'} · {confirmation.config.quality === 'preview' ? '1K 预览' : '2K 高清'} · {canvasSpec(confirmation.config)?.size.replace('x', ' × ')} · 1 张</p>
       <p>本次图片生成单独按渠道实际用量计费。</p><blockquote>{confirmation.config.prompt}</blockquote>
       {confirmation.config.reference && <p>参考图 · {confirmation.config.reference.name}</p>}
-      <footer><button autoFocus disabled={busy} onClick={() => setConfirmation(undefined)}>取消</button>
+      <footer><button autoFocus disabled={busy} onClick={cancelImage}>取消</button>
         <button className="mov-canvas-primary" disabled={busy} onClick={() => void submit()}>确认并生成</button></footer>
     </section></div>}
     {preview && <MediaDialog image={preview} close={() => setPreview(undefined)} />}
     {picker && <div className="mov-canvas-overlay"><section role="dialog" aria-modal="true" aria-label="选择素材">
-      <h2>选择图片素材</h2>
-      {picker.images.length > 0 && <div className="mov-canvas-picker">{picker.images.map(image =>
-        <button key={image.url} title={image.name} onClick={() => {setReference(picker.id,image);setPicker(undefined);}}>
+      <h2>{picker.id?'选择图片素材':'素材库'}</h2>
+      <input type="search" placeholder="搜索已加载的图片名称或视频描述" aria-label="搜索素材" value={search} onChange={e=>setSearch(e.target.value)}/>
+      {!picker.id && <div className="mov-canvas-picker">{project.nodes.flatMap(node=>(node.data.clips || [])
+        .filter(clip=>clip.config.prompt.includes(search.trim())).map(clip=><div key={clip.id}>
+          <video controls preload="none" src={clip.url}/><p>{clip.config.prompt.slice(0,40)}</p>
+          <button onClick={()=>{setPicker(undefined);locate(node.id);}}>定位</button>
+          <button onClick={()=>{
+            if (patch(node.id,{selectedClip:clip.id})) {
+              setPicker(undefined);derive(adjacent(node),false,node.id);fitAfterEdit();
+            }
+          }}>用此版续拍</button>
+        </div>))}</div>}
+      {picker.images.length > 0 && <div className="mov-canvas-picker">{picker.images.filter(image=>image.name.toLowerCase().includes(search.trim().toLowerCase())).map(image =>
+        <button key={image.url} title={image.name} onClick={() => {if (picker.id) setReference(picker.id,image); else quick('image',image);setPicker(undefined);}}>
           <img src={image.url} alt="" /><span>{image.name}</span>
         </button>)}</div>}
       {picker.loading ? <p role="status">正在读取素材…</p> : picker.message ? <p role="status">{picker.message}</p> :

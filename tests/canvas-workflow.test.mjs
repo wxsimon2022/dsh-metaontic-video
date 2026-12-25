@@ -105,3 +105,51 @@ test('layout and undo keep live results and later quality edits, and protect run
   assert.equal(restored.data.config.quality,'high');
   assert.equal(restored.data.results[0].id,'latest');
 });
+
+const { batchJobs, activities, openPosition }=await import(base+'workbench.ts');
+
+test('batch snapshots shared prompts and ignores non-generators, blocks dependencies and pending tasks',()=>{
+  const {project,one,two}=example();
+  for (const n of project.nodes) n.selected=true;
+  const jobs=batchJobs(project);
+  assert.equal(jobs.length,3);
+  assert.equal(jobs[0].config.prompt,generationConfig(project,one.id).prompt);
+  one.data.pending={id:'running',config:jobs[0].config};
+  assert.throws(()=>batchJobs(project),/未结束/);
+  assert.equal(activities(project)[0].state,'running');
+  one.data.pending.run={state:'unknown'};
+  assert.equal(activities(project)[0].state,'unknown');
+  one.data.pending.run.state='failed';
+  assert.equal(batchJobs(project).length,3);
+  project.edges.push({source:one.id,target:two.id});
+  assert.throws(()=>batchJobs(project),/依赖/);
+});
+
+test('batch includes independent video, limits size and tracks latest result per node',()=>{
+  const {project,one}=example();
+  const video={model:'doubao-seedance-2-0-mini-260615',duration:5,prompt:'推镜头',resolution:'720p',ratio:'16:9',generateAudio:true};
+  const clip={id:'v',type:'video-generation',data:{video},selected:true};
+  one.selected=true;
+  project.nodes.push(clip);
+  assert.deepEqual(batchJobs(project).map(j=>j.kind),['image','video']);
+  clip.data.clips=[{config:video}];
+  assert.equal(activities(project)[0].state,'complete');
+  clip.data.videoPending={config:video,run:{state:'failed',message:'失败'}};
+  assert.equal(activities(project)[0].state,'failed');
+  for (let i=0;i<5;i++) project.nodes.push({...clip,id:'v'+i});
+  assert.throws(()=>batchJobs(project),/1–6/);
+});
+
+test('measured widths, heights and quick insert avoid overlap without changing graph order',()=>{
+  const {project,prompt,one}=example();
+  prompt.measured={width:610,height:200};
+  one.measured={width:500,height:920};
+  const next=arrange(project);
+  assert.deepEqual(next.nodes.map(n=>n.id),project.nodes.map(n=>n.id));
+  assert.ok(next.nodes[2].position.x>610);
+  assert.ok(next.nodes[3].position.y>920);
+  assert.ok(next.nodes[0].position.y>0);
+  const point=openPosition(next,{x:next.nodes[2].position.x+180,y:220});
+  assert.ok(point.y>next.nodes[4].position.y);
+  assert.deepEqual(arrange(next),next);
+});
