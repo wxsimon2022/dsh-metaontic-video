@@ -67,13 +67,28 @@ export function arrange(project: CanvasProject): CanvasProject {
     degree.set(target,degree.get(target)!-1);
     if (!degree.get(target)) queue.push(target);
   }
-  const y = new Map<number,number>();
-  const nodes = project.nodes.map(node => {
-    const col = columns.get(node.id)!;
-    const top = y.get(col) || 0;
-    y.set(col,top+(node.measured?.height || (node.type === 'prompt' ? 280 : 650))+60);
-    return {...node,position:{x:col*470,y:top}};
-  });
+  // Size each layer independently and center short branches against the tallest layer.
+  const layers=new Map<number,CanvasNode[]>();
+  for (const node of project.nodes) {
+    const col=columns.get(node.id)!;
+    if (!layers.has(col)) layers.set(col,[]);
+    layers.get(col)!.push(node);
+  }
+  const height=(n:CanvasNode)=>n.measured?.height || (n.type==='prompt'?280:650);
+  const totals=[...layers.values()].map(layer=>layer.reduce((sum,n)=>sum+height(n)+60,0));
+  const tallest=Math.max(0,...totals);
+  const positions=new Map<string,XYPosition>();
+  let x=0;
+  for (const col of [...layers.keys()].sort((a,b)=>a-b)) {
+    const layer=layers.get(col)!;
+    let y=(tallest-layer.reduce((sum,n)=>sum+height(n)+60,0))/2;
+    for (const n of layer) {
+      positions.set(n.id,{x,y});
+      y+=height(n)+60;
+    }
+    x+=Math.max(...layer.map(n=>n.measured?.width || 360))+110;
+  }
+  const nodes=project.nodes.map(node=>({...node,position:positions.get(node.id)!}));
   return {...project,nodes};
 }
 

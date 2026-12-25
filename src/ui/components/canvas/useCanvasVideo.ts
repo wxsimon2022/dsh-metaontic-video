@@ -100,16 +100,16 @@ export function useCanvasVideo(current:MutableRefObject<CanvasProject>,
     if (offer) void request('cancel',{id:offer.id}).catch(()=>{});
     setOffer(undefined);
   }
-  async function submit() {
-    if (!offer || busy.current.has(offer.id)) return;
-    const {id,node,config}=offer;
+  async function submitPrepared(approved:Pick<VideoOffer,'id'|'node'|'config'>=offer) {
+    if (!approved || busy.current.has(approved.id)) return false;
+    const {id,node,config}=approved;
     const data=find(node);
     if (!data || taskLocked(data)) return;
     // Persist the recovery handle before any paid request can leave the browser.
     if (!patch(node,{videoPending:{id,config}})) { cancel(); return; }
     busy.current.add(id);
     setOffer(undefined);
-    try { await request('submit',{id,confirmed:true}); }
+    try { await request('submit',{id,confirmed:true}); return true; }
     catch (error) {
       if (mounted.current && error.rejected) apply(node,{id,state:'failed',message:error.message});
       else if (mounted.current) report('提交回执未收到，正在核对原视频任务。');
@@ -119,5 +119,5 @@ export function useCanvasVideo(current:MutableRefObject<CanvasProject>,
     const result=await request('download',{id});
     return result.localPath as string;
   }
-  return {models,offer,preparing,reload,prepare,submit,cancel,query,download,exportClips};
+  return {models,offer,preparing,reload,prepare,submit:()=>submitPrepared(),submitPrepared,cancel,query,download,exportClips};
 }
