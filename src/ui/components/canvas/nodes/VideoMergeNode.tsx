@@ -20,7 +20,7 @@ export function VideoMergeNode({id,data,project,video,move,remove}:{
     <small>把视频输出连到左侧端口，按下方顺序合并 2–30 段。切换上游版本后需重新连线。</small>
     <div className="mov-cut-list">{items.map(({edge,clip},i)=>
       <div key={edge.id}>
-        <details><summary>{i+1}. {clip ? clip.config.duration+' 秒 · '+clip.config.prompt.slice(0,22) : '缺少片段，请重新连接'}</summary>
+        <details><summary>{i+1}. {clip ? clip.config.duration+' 秒 · '+clip.config.prompt.slice(0,22) : '等待上游视频，可运行工作流'}</summary>
           {clip && <div className="mov-video-screen"><video controls preload="none" src={clip.url}/></div>}
         </details>
         <footer><small>{clip?.id.slice(0,8)}</small>

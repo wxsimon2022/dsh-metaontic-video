@@ -14,7 +14,6 @@ export function connectionError(project: CanvasProject, link: Pick<Connection, '
   if (!source || !target) return '找不到节点。';
   const text = source.type === 'prompt';
   if (source.data.video) {
-    if (!source.data.clips?.length) return '请先完成视频生成。';
     if (target.type==='video-merge' && link.targetHandle==='clip') {
       return project.edges.filter(e=>e.target===target.id).length>=30 ? '单次最多合并 30 个片段。' : '';
     }

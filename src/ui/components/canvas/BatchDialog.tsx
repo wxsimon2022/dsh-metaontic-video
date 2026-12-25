@@ -58,7 +58,7 @@ export function BatchDialog({jobs,request,send,close}:{
   const images=jobs.filter(j=>j.kind==='image').length;
   const ready=offers.length===jobs.length && !message;
   return <dialog ref={dialog} className="mov-canvas-media-dialog mov-batch" aria-label="批量生成确认"
-    onKeyDown={e=>e.stopPropagation()} onCancel={e=>{e.preventDefault();if (!running.current) close(started.current);}}>
+    onKeyDown={e=>e.stopPropagation()} onCancel={e=>{e.stopPropagation();e.preventDefault();if (!running.current) close(started.current);}}>
     <h2>批量生成 · {jobs.length} 项</h2>
     {jobs.map(({node,kind,config},i)=><article key={node}>
       <strong>{i+1}. {kind==='image'?'图片':'previousId' in config?'续拍':'视频'} · {config.model} · {config.ratio}</strong>
