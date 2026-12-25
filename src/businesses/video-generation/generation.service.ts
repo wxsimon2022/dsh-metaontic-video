@@ -1,7 +1,5 @@
-import { registerLibraryAssets } from './integrations/assets.js';
-import { registerConnectionCheck } from './integrations/connection-check.js';
+import { mediaRuntime } from '../media/runtime.js';
 import type { BusinessModule, BusinessRuntime } from '../../app/bootstrap.js';
-import { withMediaPreview } from './workflow/media-preview.js';
 import { createSegmentReview, assertSegmentReviewed, rememberSegmentProgress } from './workflow/segment-review.js';
 import { isVideoDirector } from './prompts/scope.js';
 import { projectTool } from './tools/video-project.js';
@@ -16,7 +14,6 @@ import { withVideoExecution } from './workflow/execution.js';
 import { withResumeLock } from './workflow/resume.js';
 import { jsonSafeTool } from '../../shared/utils/json.js';
 import { submissionTool } from './tools/media-submission.js';
-import { prepareImageTool } from './tools/video-prepare-image.js';
 import { videoTool } from './tools/video-generate.js';
 import { extendTool } from './tools/video-extend.js';
 import { taskTool } from './tools/video-status.js';
@@ -31,7 +28,6 @@ import { ffmpegInstallOptions } from './media/ffmpeg.js';
 import { isManualKey, connectionLabel } from './providers/connection.js';
 import { scriptTool } from './tools/video-script.js';
 import { evaluationTool } from '../evaluation/index.js';
-import { resolveOutputDir } from './utils/files.js';
 
 
 /**
@@ -44,10 +40,8 @@ function asDisposer(value: unknown): (() => void) | undefined {
 
 function applyVideoBusiness(runtime: BusinessRuntime) {
   const { ctx, config } = runtime;
-  runtime.defer(registerConnectionCheck(ctx,config));
-  runtime.defer(registerLibraryAssets(ctx));
-  // 可选服务的宿主对象（会话工作目录等），拿到就放进来
-  const deps: Record<string, any> = {};
+  const media = mediaRuntime(runtime);
+  const { deps } = media;
   const segmentReview = createSegmentReview(ctx);
   const segmentObserver = (ctx as any).on('session/event', segmentReview.observe);
   runtime.defer(segmentObserver);
@@ -61,14 +55,7 @@ function applyVideoBusiness(runtime: BusinessRuntime) {
   // 脚本落盘就是脚本设计阶段的真实终点：由插件收口，助手不必再补一次计时标记。
   const scriptObserver = (ctx as any).on('session/event', createScriptTracker().observe);
   runtime.defer(scriptObserver);
-  let confirmationReady = false;
-  const register = (tool, business = 'video') => {
-    const guarded = !GATED_TOOLS.includes(tool.name) ? tool : { ...tool, async execute(args, exec) {
-      if (!confirmationReady) throw new Error('人工确认服务未就绪，已停止操作；请恢复插件确认能力后重试，未提交付费任务。');
-      return tool.execute(args, exec);
-    } };
-    return runtime.tools.register(business, withMediaPreview(guarded));
-  };
+  const register = (tool: DshToolDefinition) => media.register('video', tool);
   const generation = videoTool(config, deps, ctx);
   const extension = extendTool(config, deps, ctx);
   register(jsonSafeTool(stageTool()));
@@ -77,7 +64,6 @@ function applyVideoBusiness(runtime: BusinessRuntime) {
   register(jsonSafeTool(estimateTool(config)));
   register(jsonSafeTool(scriptTool(config)));
   register(jsonSafeTool(submissionTool(config)));
-  register(jsonSafeTool(prepareImageTool(config, {}, exec => resolveOutputDir(config, exec, deps))), 'image');
   const rememberVideoResult=async(session,value,exec)=>{
     await Promise.allSettled([deliveryOrder.remember(session,value,exec),rememberSegmentProgress(exec,value)]);
   };
@@ -99,76 +85,53 @@ function applyVideoBusiness(runtime: BusinessRuntime) {
   const cleanup = ctx.inject(['settings'], settingsCtx =>
     runtime.tools.register('video', jsonSafeTool(configTool(config, settingsCtx.settings)), settingsCtx));
   for (const dispose of [asDisposer(cleanup)]) if (dispose) runtime.defer(dispose);
-  // 会话工作目录也是可选的：宿主不提供时合并结果落在进程 cwd 下。
-  const workdirCleanup = ctx.inject(['workingDirectory'], (workdirCtx) => {
-    deps.workdir = workdirCtx.workingDirectory;
-    return () => { deps.workdir = undefined; };
-  });
-  for (const dispose of [asDisposer(workdirCleanup)]) if (dispose) runtime.defer(dispose);
-  // 每次调用视频模型前由宿主弹人工费用确认。
-  // 注册或预检本身出问题都不该把生成堵死：那样退回「没有预估数字」的人工确认。
-  let gateCleanup;
-  try {
-    gateCleanup = ctx.on('tools/pre-execute', async (exec, next) => {
-      const owner = runtime.tools.owner(exec.name);
-      if (['video', 'film-director', 'image'].includes(owner) && !runtime.tools.allowed(owner, exec)) {
-        return { kind:'deny', reason:runtime.tools.denialReason(owner, exec) };
-      }
-      if (owner !== 'image' && !runtime.tools.allowed('video', exec)) return next();
-      const storyboardGate = isVideoDirector({ agent: exec.agent }, ctx) ? await storyboardReview.gate(exec) : null;
-      if (storyboardGate) return storyboardGate;
-      const orderGate = await deliveryOrder.gate(exec);
-      if (orderGate) return orderGate;
-      if (!GATED_TOOLS.includes(exec.name)) return next();
-      if (['video_generate', 'video_extend'].includes(exec.name)) {
-        try {
-          const args=await resolveApprovedVideoArgs(config,exec,exec.arguments || {});
-          if(args!==exec.arguments) exec={...exec,arguments:args};
-          await assertSegmentReviewed(exec,args);
-          await assertProjectApproved(config,exec,args);
-        }
-        catch (error) { return { kind: 'deny', reason: error?.message || String(error) }; }
-      }
+  media.setVideoGuard(async (exec, owner, next) => {
+    const storyboardGate = isVideoDirector({ agent: exec.agent }, ctx) ? await storyboardReview.gate(exec) : null;
+    if (storyboardGate) return storyboardGate;
+    const orderGate = await deliveryOrder.gate(exec);
+    if (orderGate) return orderGate;
+    if (owner === 'image' || !GATED_TOOLS.includes(exec.name)) return next();
+    if (['video_generate', 'video_extend'].includes(exec.name)) {
       try {
-        return await preflightGate(ctx, config, exec);
-      } catch (error) {
-        const message = error?.message || String(error);
-        if (exec.name === 'video_prepare_image') return { kind: 'deny', reason: '图片费用确认未能完成，请先恢复确认能力；未取得同意不生成图片。' };
-        if (exec.name === 'video_setup') {
-          const command = ffmpegInstallOptions().installs[0].command;
-          return {
-            kind: 'ask',
-            reason: `人工确认：准备执行安装命令「${command}」（预检本身出错：${message}）。`,
-            displayReason: {
-              zh: `准备在这台电脑上装 ffmpeg：${command}。点了「允许」才会执行。`,
-              en: `About to install ffmpeg on this machine: ${command}. It runs only after you allow it.`,
-            },
-          };
-        }
-        if (isManualKey(config)) return {
-          kind: 'ask',
-          reason: `人工确认：调用${connectionLabel(config)}（预检异常：${message}）。`,
-          displayReason: { zh: `本次通过${connectionLabel(config)}调用视频模型，按实际调用计费。预检异常：${message}。确认后继续。`, en: `Call the video model with actual usage billing. Preflight error: ${message}. Confirm to continue.` },
-        };
+        const args=await resolveApprovedVideoArgs(config,exec,exec.arguments || {});
+        if(args!==exec.arguments) exec={...exec,arguments:args};
+        await assertSegmentReviewed(exec,args);
+        await assertProjectApproved(config,exec,args);
+      }
+      catch (error) { return { kind: 'deny', reason: error?.message || String(error) }; }
+    }
+    try {
+      return await preflightGate(ctx, config, exec);
+    } catch (error) {
+      const message = error?.message || String(error);
+      if (exec.name === 'video_setup') {
+        const command = ffmpegInstallOptions().installs[0].command;
         return {
           kind: 'ask',
-          reason: `人工确认：调用视频模型（预估费用没算出来：${message}）。`,
+          reason: `人工确认：准备执行安装命令「${command}」（预检本身出错：${message}）。`,
           displayReason: {
-            zh: `本次会调用视频模型，但预估费用没算出来（${message}）。`
-              + '点了「允许」才会真正调用。',
-            en: 'This will call the video model, but the cost estimate failed. '
-              + 'The call runs only after you allow it.',
+            zh: `准备在这台电脑上装 ffmpeg：${command}。点了「允许」才会执行。`,
+            en: `About to install ffmpeg on this machine: ${command}. It runs only after you allow it.`,
           },
         };
       }
-    });
-    confirmationReady = true;
-  } catch (error) {
-    ctx.logger?.warn?.(
-      `metaontic-video: 调用前的人工确认卡口注册失败：${error?.message || error}`,
-    );
-  }
-  if (typeof gateCleanup === 'function') runtime.defer(gateCleanup);
+      if (isManualKey(config)) return {
+        kind: 'ask',
+        reason: `人工确认：调用${connectionLabel(config)}（预检异常：${message}）。`,
+        displayReason: { zh: `本次通过${connectionLabel(config)}调用视频模型，按实际调用计费。预检异常：${message}。确认后继续。`, en: `Call the video model with actual usage billing. Preflight error: ${message}. Confirm to continue.` },
+      };
+      return {
+        kind: 'ask',
+        reason: `人工确认：调用视频模型（预估费用没算出来：${message}）。`,
+        displayReason: {
+          zh: `本次会调用视频模型，但预估费用没算出来（${message}）。`
+            + '点了「允许」才会真正调用。',
+          en: 'This will call the video model, but the cost estimate failed. '
+            + 'The call runs only after you allow it.',
+        },
+      };
+    }
+  });
 }
 
 export const videoBusiness: BusinessModule = { id: 'video', apply: applyVideoBusiness, prompt: buildPromptGuidance };

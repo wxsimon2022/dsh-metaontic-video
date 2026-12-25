@@ -4,12 +4,12 @@ import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { dshHome } from '../../shared/paths/index.js';
 import { DATA_DIR, SEEDREAM_MODELS } from '../../shared/constants/plugin.js';
-import { assertConfigured, imageConfig, isVolcengine, resolveApiKey, resolveBaseUrl } from '../video-generation/providers/connection.js';
-import { checkConnections } from '../video-generation/providers/connection-check.js';
-import { generateSeedreamImage } from '../video-generation/providers/seedream.js';
-import { submissionIdentity, submissionRecordId, readSubmission } from '../video-generation/providers/submissions.js';
-import { findLibraryUpload, resolveAssetWorkspace } from '../video-generation/assets/storage.js';
-import { resolveImageInput } from '../video-generation/media/references.js';
+import { assertConfigured, imageConfig, isVolcengine, resolveApiKey, resolveBaseUrl } from '../media/providers/connection.js';
+import { checkConnections } from '../media/providers/connection-check.js';
+import { generateSeedreamImage } from '../image-generation/providers/seedream.js';
+import { submissionIdentity, submissionRecordId, readSubmission } from '../media/providers/submissions.js';
+import { findLibraryUpload, resolveAssetWorkspace } from '../media/assets/storage.js';
+import { resolveImageInput } from '../media/assets/references.js';
 import type { CanvasRun, ImageConfig } from './types.js';
 
 type Record = CanvasRun & { connection: string; submissionId?: string };
