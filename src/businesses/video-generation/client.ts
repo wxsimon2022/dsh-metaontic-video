@@ -38,7 +38,7 @@ export function createVideoClient(require) {
     const { TOKENS, inputStyle, PAGE_CSS } = createTheme();
     const { MediaPreview } = createMediaPreview({ React, h });
     const VideoResultNode = createVideoResultNode({ h, MediaPreview });
-    const { videoExecutionSource, VideoProgressDock } = createVideoProgress({ React, h, TOKENS });
+    const { videoExecutionSource, VideoProgressDock, InlineVideoProgress } = createVideoProgress({ React, h, TOKENS });
     const { PLUGIN_OWNED_KEYS, SELECTS, optionLabel, FIELD_BY_KEY, SECTIONS, formatMoney, NS, NAMESPACE } = createClientConfig();
     const { zh, en } = createDictionaries();
     const { useSnapshot, same, validateSettings, persistConnection, persistBatch } = createSettingsState({ React });
@@ -58,7 +58,7 @@ export function createVideoClient(require) {
         }), 'metaontic-video: actual video execution');
         const t = ctx.locale.bind(NS);
         const suggestion = () => renderProductSuggestion(h, t);
-        const { ToolResultView } = createToolResultView({ h, MediaPreview, suggestion });
+        const { ToolResultView } = createToolResultView({ h, MediaPreview, suggestion, InlineVideoProgress });
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'metaontic-video: dictionaries');
         const sessions = ctx.get?.('sessions');
         let storage;

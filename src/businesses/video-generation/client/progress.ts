@@ -10,61 +10,98 @@ export function estimatedVideoProgress(elapsed, duration) {
     return Math.min(96, Math.max(4, Math.floor(seconds / wait * 100)));
 }
 /** Read active video calls from the current session, including nested dispatch calls. */
-export function activeVideoCalls(chat) {
-    const calls = [];
+export function activeVideoCalls(chat, unavailable=new Set<string>()) {
+    const calls: Array<{block:any;toolName:string;callId:string}> = [];
     const seen = new Set();
     function visit(block) {
-        if (!block)
+        if (!block || typeof block !== 'object')
             return;
         const done = 'kind' in block;
         const name = done ? block.call?.name : block.name;
+        const id=block.callId ?? block.call?.callId ?? block.call?.id;
+        if (id && (done || !['video_generate','video_extend'].includes(name))) unavailable.add(id);
         if (!done && ['video_generate', 'video_extend'].includes(name)
-            && !seen.has(block.callId)) {
+            && block.callId && !seen.has(block.callId)) {
             seen.add(block.callId);
             calls.push({ block, toolName: name, callId: block.callId });
         }
-        for (const child of block.subCalls || [])
+        for (const child of block.subCalls?.values?.() ?? [])
             visit(child);
     }
     // Presentation order excludes hidden/grouped nodes while their requests can still run.
     const nodes = chat?.nodes?.values?.()
-        ?? (chat?.order || []).map((key) => chat.nodes?.get(key));
+        ?? (chat?.order || []).map((key) => chat.nodes?.get?.(key) ?? chat.nodes?.[key]);
     for (const node of nodes) {
         if (node?.kind === 'tool-call')
-            visit(node.data?.root);
+            visit(node.data?.root ?? node.data?.block ?? node.data);
     }
     return calls;
 }
+// Keep the public callId -> start time snapshot compatible with older workbenches.
+const activeNames = new WeakMap<Map<string,number>,Map<string,string>>();
+const running = (block:any) => block && !('kind' in block) && ['start','running'].includes(block.phase);
+
 export function videoExecutionSource(eventSource) {
     let previous;
-    let snapshot = new Map();
+    let snapshot = new Map<string,number>();
     return {
-        subscribe: (listener) => eventSource.subscribe(listener),
+        subscribe(listener) {
+            if (!eventSource?.subscribe) return () => {};
+            return eventSource.subscribe(() => { previous=undefined; listener(); });
+        },
         getSnapshot() {
-            const window = eventSource.getSnapshot();
-            if (window === previous)
-                return snapshot;
-            const next = new Map();
-            for (const { event } of window.entries) {
-                if (event.type === 'plugin:metaontic-video/execution') {
-                    const { callId, phase } = event.data || {};
-                    if (typeof callId !== 'string')
-                        continue;
-                    if (phase === 'start')
-                        next.set(callId, event.time);
-                    else if (phase === 'end')
+            const window = eventSource?.getSnapshot?.();
+            if (window && window === previous) return snapshot;
+            const next = new Map<string,number>();
+            const names = new Map<string,string>();
+            const entries=Array.isArray(window) ? window : window?.entries;
+            for (const entry of entries?.values?.() ?? []) {
+                const event=entry?.event ?? entry;
+                if (event?.type === 'plugin:metaontic-video/execution') {
+                    const { callId, phase, toolName, startedAt } = event.data || {};
+                    if (typeof callId !== 'string' || !callId) continue;
+                    if (phase === 'start') {
+                        const time=startedAt ?? event.time;
+                        next.set(callId,Number.isFinite(time) ? time : snapshot.get(callId) ?? Date.now());
+                        names.delete(callId);
+                        if (['video_generate','video_extend'].includes(toolName)) names.set(callId,toolName);
+                    } else if (phase === 'end') {
                         next.delete(callId);
-                }
-                else if (event.type === 'turn/end')
+                        names.delete(callId);
+                    }
+                } else if (event?.type === 'turn/end') {
                     next.clear();
+                    names.clear();
+                }
             }
-            previous = window;
-            if (next.size !== snapshot.size || [...next].some(([id, time]) => snapshot.get(id) !== time))
-                snapshot = next;
+            previous=window;
+            const oldNames=activeNames.get(snapshot);
+            if (next.size!==snapshot.size || [...next].some(([id,time])=>
+                snapshot.get(id)!==time || oldNames?.get(id)!==names.get(id))) {
+                snapshot=next;
+                activeNames.set(snapshot,names);
+            }
             return snapshot;
         },
     };
 }
+
+export function visibleVideoCalls(chat,executions,projectId?:string) {
+    if (!executions?.size) return [];
+    const unavailable=new Set<string>();
+    const calls=activeVideoCalls(chat,unavailable);
+    const visible=calls.filter(call=>!unavailable.has(call.callId) && running(call.block) && executions.has(call.callId) &&
+        (projectId===undefined || projectId && call.block.args?.projectId===projectId));
+    // Only the session dock can recover hidden calls. A project panel needs a verified project id.
+    if (projectId===undefined) {
+        for (const [callId,toolName] of activeNames.get(executions) ?? []) {
+            if (!unavailable.has(callId) && !calls.some(call=>call.callId===callId))
+                visible.push({callId,toolName,block:{callId,name:toolName,phase:'start'}});
+        }
+    }
+    return visible;
+}
+
 /** 浏览器端 progress：由入口注入宿主 React 与共享依赖。 */
 export function createVideoProgress({ React, h, TOKENS }: any) {
     /** 宿主工具卡片：仅消费实际运行状态，等待动画不代表百分比进度。 */
@@ -78,18 +115,18 @@ export function createVideoProgress({ React, h, TOKENS }: any) {
         const done = 'kind' in block;
         const executions = useVideoExecutions?.((snapshot) => snapshot);
         const beganAt = startedAt ?? executions?.get(callId);
-        const [elapsed, setElapsed] = React.useState(0);
+        const [elapsed, setElapsed] = React.useState(beganAt === undefined ? 0 : Math.max(0, Math.floor((Date.now() - beganAt) / 1000)));
         React.useEffect(() => {
-            if (done || beganAt === undefined)
+            if (done || !running(block) || beganAt === undefined)
                 return;
             const tick = () => setElapsed(Math.max(0, Math.floor((Date.now() - beganAt) / 1000)));
             tick();
             const timer = window.setInterval(tick, 1000);
             return () => window.clearInterval(timer);
-        }, [done, callId, beganAt]);
+        }, [done, block.phase, callId, beganAt]);
         if (done)
             return null;
-        if (!['video_generate', 'video_extend'].includes(toolName) || block.phase !== 'start' || beganAt === undefined)
+        if (!['video_generate', 'video_extend'].includes(toolName) || !running(block) || beganAt === undefined)
             return null;
         const status = '正在生成 · 等待结果';
         const duration = block.args?.duration;
@@ -127,7 +164,7 @@ export function createVideoProgress({ React, h, TOKENS }: any) {
                 h('span', { key: 'elapsed', style: { marginLeft: 'auto', fontVariantNumeric: 'tabular-nums' } }, `已等待 ${Math.floor(elapsed / 60)}分${String(elapsed % 60).padStart(2, '0')}秒`),
             ]),
             h('div', { key: 'progress', className: 'mov-task-rail' }, [
-                h('div', { className: 'mov-task-track mov-task-active', role: 'progressbar', 'aria-label': '生成参考进度', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': progress, 'aria-valuetext': `参考进度 ${progress}%，实际以上游生成为准` }, h('div', { className: 'mov-task-fill', style: { width: `${progress}%` } })),
+                h('div', { key: 'track', className: 'mov-task-track mov-task-active', role: 'progressbar', 'aria-label': '生成参考进度', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': progress, 'aria-valuetext': `参考进度 ${progress}%，实际以上游生成为准` }, h('div', { className: 'mov-task-fill', style: { width: `${progress}%` } })),
                 h('span', { key: 'turtle', className: 'mov-task-turtle', style: { left: `clamp(12px, ${progress}%, calc(100% - 12px))` }, 'aria-hidden': true }, '🐢'),
             ]),
             h('div', { key: 'note', className: 'mov-task-note' }, [
@@ -136,11 +173,38 @@ export function createVideoProgress({ React, h, TOKENS }: any) {
             ]),
         ]);
     }
+    // Coordinate only views of the same session snapshot. Two concurrent conversations
+    // may reuse an id. Unmounting the composer restores the tool card immediately.
+    const owners=new WeakMap<object,Map<string,number>>();
+    const listeners=new Set<()=>void>();
+    const subscribe=(notify:()=>void)=>{listeners.add(notify);return ()=>{listeners.delete(notify);};};
+    function InlineVideoProgress(props:any) {
+        const executions=props.useVideoExecutions(snapshot=>snapshot);
+        const inDock=React.useSyncExternalStore(subscribe,
+            ()=>Boolean(executions && owners.get(executions)?.has(props.callId)),()=>false);
+        if (inDock || !executions?.has(props.callId)) return null;
+        return h(VideoTaskProgress,{block:props.block,toolName:props.toolName,callId:props.callId,
+            startedAt:executions.get(props.callId)});
+    }
     function VideoProgressDock({ useChat, useVideoExecutions, projectId = undefined }) {
-        const chat = useChat((snapshot) => snapshot);
+        const chat = useChat?.((snapshot) => snapshot);
         const executions = useVideoExecutions?.((snapshot) => snapshot);
-        const calls = activeVideoCalls(chat).filter((call) => call.block.phase === 'start' && executions?.has(call.callId) &&
-          (projectId === undefined || projectId && call.block.args?.projectId === projectId));
+        const calls = visibleVideoCalls(chat,executions,projectId);
+        const ids=JSON.stringify(calls.map(call=>call.callId));
+        React.useEffect(()=>{
+            if (!calls.length) return;
+            const counts=owners.get(executions) ?? new Map<string,number>();
+            owners.set(executions,counts);
+            for (const {callId} of calls) counts.set(callId,(counts.get(callId) || 0)+1);
+            listeners.forEach(fn=>fn());
+            return ()=>{
+                for (const {callId} of calls) {
+                    const n=(counts.get(callId) || 1)-1;
+                    if (n) counts.set(callId,n); else counts.delete(callId);
+                }
+                listeners.forEach(fn=>fn());
+            };
+        },[executions,ids]);
         if (!calls.length)
             return null;
         return h('div', { 'data-field': 'video-progress-dock', 'aria-live': 'polite',
@@ -148,5 +212,5 @@ export function createVideoProgress({ React, h, TOKENS }: any) {
                 width: 'calc(100% - var(--dsh-composer-side-clearance, 0px) - var(--dsh-composer-side-clearance, 0px))',
                 maxWidth: 'var(--dsh-composer-card-max-width, 100%)', minWidth: 0, margin: '0 auto', flex: 'none' } }, calls.map((call) => h(VideoTaskProgress, { ...call, startedAt: executions.get(call.callId), key: call.callId })));
     }
-    return { videoExecutionSource, VideoTaskProgress, VideoProgressDock };
+    return { videoExecutionSource, VideoTaskProgress, VideoProgressDock, InlineVideoProgress };
 }
