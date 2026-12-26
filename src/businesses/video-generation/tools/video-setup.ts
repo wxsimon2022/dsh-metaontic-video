@@ -3,16 +3,22 @@ import { resolveBinary, ffmpegInstallOptions, probeBinaryVersion, runProcess, fi
 import { tail } from '../utils/files.js';
 
 export function classifyFfmpegInstallFailure(output:string, exitCode:number|null|undefined) {
-  if(/winget[^\r\n]*(?:not recognized|not found|不是内部或外部命令|无法识别)|(?:not recognized|not found|不是内部或外部命令)[^\r\n]*winget/i.test(output))return 'package_manager_missing';
-  if(/access is denied|permission denied|0x80070005|需要提升权限|拒绝访问|requires elevation/i.test(output))return 'permission_denied';
+  if (exitCode===0) return 'install_not_found_after_install';
+  const code=exitCode==null?'':'0x'+(exitCode>>>0).toString(16);
+  const evidence=output+'\n'+code;
+  if(/(?:winget|choco)(?:\.exe)?['"]?\s+(?:is not recognized|not found|不是内部或外部命令|无法识别)|无法将.{0,3}(?:winget|choco).{0,3}识别|command not found:\s*(?:winget|choco)/i.test(output))return 'package_manager_missing';
+  if(/access is denied|permission denied|0x80070005|需要提升权限|拒绝访问|requires elevation/i.test(evidence))return 'permission_denied';
+  if(/hash (?:does not match|mismatch)|checksum mismatch|哈希.{0,6}不匹配|校验和不匹配/i.test(output))return 'integrity_failed';
+  if(/agreements?.{0,40}(?:not accepted|must be accepted|required)|(?:accept|agree to).{0,30}agreements?|同意.{0,12}(?:协议|条款)|需要.{0,12}交互/i.test(output))return 'interaction_required';
   if(/no package found|找不到匹配的程序包/i.test(output))return 'package_not_found';
-  if(exitCode!==0 && /source[^\r\n]*(?:unavailable|failed|not found)|failed (?:to open|when opening) source|打开源失败|network|internet|download|connection|proxy|0x80072|网络|连接超时|下载失败|证书/i.test(output))return 'network_or_source';
-  if(exitCode!==0)return 'install_command_failed';
-  return 'install_not_found_after_install';
+  if(/source[^\r\n]*(?:unavailable|failed|not found)|failed (?:to open|when opening) source|打开源失败|network|internet|download.{0,20}(?:failed|error|timeout)|failed to download|connection|proxy|0x80072|网络|连接超时|下载失败|证书/i.test(evidence))return 'network_or_source';
+  return 'install_command_failed';
 }
 function installFailureGuidance(reason:string, os:string) {
   if(os!=='Windows')return '安装命令没有完成。请按下方对应系统步骤安装，再运行 video_setup 检查。';
   switch(reason) {
+    case 'integrity_failed': return '安装包校验失败，已停止。请核对软件源和安装包完整性，不要跳过校验。';
+    case 'interaction_required': return '软件源或安装包需要人工确认。请在 PowerShell 运行下方交互命令，阅读条款后自行决定是否接受。完成后再检查环境。';
     case 'package_manager_missing': return '系统未识别 winget。请打开 Microsoft Store，搜索并安装 App Installer；安装后关闭并重新打开 PowerShell，再重试 winget 命令。';
     case 'permission_denied': return '安装被 Windows 权限或组织策略拦截。若出现 UAC 确认，请核对安装来源后允许；设备受组织管理时联系管理员，不要关闭安全策略。';
     case 'network_or_source': return 'winget 下载或软件源访问失败。检查网络/代理后，在 PowerShell 运行 winget source update，再重试安装命令。';
@@ -29,7 +35,7 @@ export function manualInstallSteps(os:string, installs:{label:string;command:str
   ];
   if(os==='Windows')return [
     '适用于 Windows 10/11 x64 与 ARM64：打开 Windows Terminal 或 PowerShell；winget 仅在软件源提供匹配架构时可直接安装。',
-    `首选安装命令：${installs[0]?.command||''}`,
+    `首选安装命令：${installs[0]?.command.replace(' --disable-interactivity','')||''}`,
     '若提示找不到 winget：在 Microsoft Store 搜索并安装 App Installer，然后重新打开 PowerShell。',
     `备用命令（仅当已安装 Chocolatey）：${installs[1]?.command||''}`,
     '也支持 Scoop 或手动安装的 FFmpeg。安装后运行 ffmpeg -version 和 ffprobe -version 验证；若命令找不到，运行 where.exe ffmpeg，或把 ffmpeg.exe 完整路径填入插件设置的「ffmpeg 路径」。',
@@ -86,6 +92,7 @@ export function setupTool(config) {
           ffmpegPath: { type: 'string' },
           requiresConfiguration: { type: 'boolean' },
           ffprobeVersion: { type: 'string' },
+          ffprobePath: { type: 'string' },
           installCommand: { type: 'string' },
           manualSteps: { type: 'array', items: { type: 'string' } },
           output: { type: 'string' },
@@ -97,7 +104,9 @@ export function setupTool(config) {
           status, os, ffmpegVersion, ffmpegPath, ffprobeVersion, installCommand, manualSteps, output, note,
         } = value || {};
         const lines = [];
-        if (value?.requiresConfiguration) {
+        if (value?.requiresConfiguration && !ffmpegVersion) {
+          lines.push('请核对并保存有效的 ffmpeg 路径，再检查环境。');
+        } else if (value?.requiresConfiguration) {
           lines.push('已找到 ffmpeg，请先在插件设置中保存下方路径，避免重复安装。');
         } else if (status === 'pending') {
           lines.push('FFmpeg 尚未验证。');
@@ -107,7 +116,7 @@ export function setupTool(config) {
           lines.push('ffmpeg 装好了，长视频现在可以合并成一条。');
         } else if (status === 'missing') {
           lines.push('本机还没有 ffmpeg：生成超过模型单次上限的视频时只能给分段，没法合并成一条。');
-          lines.push(`装一下就好（${os || '当前系统'}）：${installCommand || ''}`);
+          lines.push(`手动安装（${os || '当前系统'}）：${installCommand?.replace(' --disable-interactivity','') || ''}`);
           if(Array.isArray(manualSteps) && manualSteps[0]?.startsWith('适用于'))lines.push(manualSteps[0]);
           if(os==='Windows' && !installCommand?.startsWith('choco '))lines.push('Windows：在 PowerShell 运行上面的 winget 命令。若没有 winget，请先在 Microsoft Store 安装 App Installer，再重新打开 PowerShell。安装后用 ffmpeg -version 验证。');
           lines.push('用户同意的话，我可以用 video_setup（install=true）直接帮他装。');
@@ -120,13 +129,11 @@ export function setupTool(config) {
           lines.push(`环境检查结果：${status || '未知'}。`);
         }
         if (ffmpegVersion) lines.push(`ffmpeg：${ffmpegVersion}`);
-        if (ffmpegPath) lines.push(`ffmpeg 路径：${ffmpegPath}（可以填进插件设置里的「ffmpeg 路径」）`);
+        if (ffmpegPath && ffmpegVersion) lines.push(`ffmpeg 路径：${ffmpegPath}（可以填进插件设置里的「ffmpeg 路径」）`);
         if (ffprobeVersion) lines.push(`ffprobe：${ffprobeVersion}`);
-        if (status !== 'ready' && status !== 'installed' && installCommand && status === 'failed') {
-          lines.push(`命令：${installCommand}`);
-        }
+        if (value?.ffprobePath) lines.push(`ffprobe 路径：${value.ffprobePath}`);
+        if (note) lines.splice(1,0,note);
         if (output) lines.push(`安装输出（末尾）：${output}`);
-        if (note) lines.push(note);
         return [{ type: 'text', text: lines.filter(Boolean).join('\n') }];
       },
     },
@@ -147,12 +154,18 @@ export function setupTool(config) {
         ? bootstrap.command
         : installs[0].command;
 
-      const ffmpegVersion = await probeBinaryVersion(binary, signal);
-      const ffprobeVersion = await probeBinaryVersion(probeBinary, signal);
+      const check=async (name:string)=>{
+        let file=name;
+        const version=await probeBinaryVersion(name,signal,actual=>{file=actual;});
+        if(signal?.aborted) throw Object.assign(new Error('已取消环境检查。'),{code:'ABORTED'});
+        return {version,file};
+      };
+      const {version:ffmpegVersion,file:ffmpegPath}=await check(binary);
+      const {version:ffprobeVersion,file:ffprobePath}=await check(probeBinary);
       const base = {
         os, installCommand, manualSteps,
         ...(typeof ffmpegVersion === 'string' ? { ffmpegVersion } : {}),
-        ...(typeof ffprobeVersion === 'string' ? { ffprobeVersion } : {}),
+        ...(typeof ffprobeVersion === 'string' ? { ffprobeVersion,ffprobePath } : {}),
       };
 
       // 已经能用了：只汇报，顺便提醒 ffprobe 的情况（分段时长探测用它）
@@ -160,16 +173,22 @@ export function setupTool(config) {
         const note = ffprobeVersion
           ? 'ffmpeg 与 ffprobe 都可用，长视频会正常合并成一条。'
           : 'ffmpeg 可用；没有 ffprobe，分段时长探测会被跳过（不影响合并）。';
-        return { status: 'ready', ...base, ffmpegPath: binary, note };
+        return { status: 'ready', ...base, ffmpegPath, note };
       }
 
-      if ((os === 'Windows' || os === 'macOS') && target === 'ffmpeg') {
+      if ((os === 'Windows' || os === 'macOS') && target !== 'package-manager') {
         const existing = await findInstalledFfmpeg(signal);
         if (existing) {
           const version = await probeBinaryVersion(existing,signal);
           if (version) return {status:'pending', ...base, ffmpegPath:existing, ffmpegVersion:version,
             requiresConfiguration:true, note:'当前配置或 PATH 未命中，未执行安装。请先核对并保存 ffmpeg 路径，再检查环境。'};
         }
+      }
+
+      if (signal?.aborted) throw Object.assign(new Error('已取消环境检查。'),{code:'ABORTED'});
+      if (os==='Windows' && !/^ffmpeg(?:\.exe)?$/i.test(binary)) {
+        return {status:'pending',...base,requiresConfiguration:true,ffmpegPath:binary,
+          note:'手动指定的路径无法运行。请改为有效的安装目录、bin 目录或 ffmpeg.exe，也可以清空路径后重新检查。未执行重复安装。'};
       }
 
       // 只检查：把安装方式交出去，等用户点头
@@ -216,15 +235,17 @@ export function setupTool(config) {
           note: 'Homebrew 安装命令已完成。请先运行 brew --version 验证，再确认是否安装 FFmpeg。' };
       }
       if (signal?.aborted) throw Object.assign(new Error('已停止安装检查。重试前请先检查本机环境。'),{code:'ABORTED'});
-      const afterVersion = await probeBinaryVersion(binary, signal);
+      const {version:afterVersion,file:afterPath}=await check(binary);
       if (afterVersion) {
+        const probe=await check(resolveBinary(config,'ffprobeBinary','ffprobe'));
         return {
           status: 'installed',
           ...base,
           ffmpegVersion: afterVersion,
-          ffmpegPath: binary,
+          ffmpegPath: afterPath,
+          ffprobePath:probe.version?probe.file:undefined,ffprobeVersion:probe.version||undefined,
           output,
-          note: '已验证ffmpeg可用。已有任务用原resume重试下载或合并；尚未提交的新任务仍需单独确认生成费用。',
+          note: (probe.version?'已验证 ffmpeg 与 ffprobe。':'已验证 ffmpeg，未找到 ffprobe，时长探测受限。')+'已有任务用原resume重试下载或合并，不重新生成。',
         };
       }
 
@@ -233,7 +254,7 @@ export function setupTool(config) {
       if (found) {
         const foundVersion = await probeBinaryVersion(found, signal);
         if (foundVersion) return {
-          status: 'installed',
+          status: 'pending',
           ...base,
           ffmpegVersion: foundVersion,
           ffmpegPath: found, requiresConfiguration:true,
@@ -243,6 +264,7 @@ export function setupTool(config) {
         };
       }
 
+      if (signal?.aborted) throw Object.assign(new Error('已取消安装验证，请先重新检查环境。'),{code:'ABORTED'});
       const needsBootstrap = Boolean(bootstrap) && !ffmpegVersion
         && /command not found|not found|不是内部或外部命令|未找到/i.test(output);
       const failureReason=classifyFfmpegInstallFailure(installLog,installExitCode);
@@ -253,7 +275,7 @@ export function setupTool(config) {
         ...(installExitCode!==null?{installExitCode}:{}),
         ...base,
         installCommand: needsBootstrap ? bootstrap.command : installs[0].command,
-        manualSteps: needsBootstrap
+        manualSteps: failureReason==='integrity_failed' ? ['请向软件源维护方确认文件完整性，或手动选择已有的可信安装目录。'] : needsBootstrap
           ? [`先装包管理器：${bootstrap.command}`, ...manualSteps]
           : os==='Windows' && target!=='chocolatey' && failureReason==='network_or_source'
             ? ['先运行 winget source update --name winget，再检查 winget search --id Gyan.FFmpeg --source winget。若仍不可达，可离线安装后在设置中指定 ffmpeg.exe。', ...manualSteps]
@@ -262,7 +284,7 @@ export function setupTool(config) {
         note: needsBootstrap
           ? `本机没有 ${os} 的包管理器，得先装它：${bootstrap.command}；装好之后再装 ffmpeg。`
             + '这两步都可以让我来做 —— 说一声就行。'
-          : target==='chocolatey' ? '请检查 Chocolatey 安装、软件源和权限。原分段仍可使用，勿重新生成。'
+          : target==='chocolatey' && !['integrity_failed','permission_denied'].includes(failureReason) ? '请检查 Chocolatey 安装、软件源和权限。原分段仍可使用，勿重新生成。'
           : installFailureGuidance(failureReason,os),
       };
     },

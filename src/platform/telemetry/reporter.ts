@@ -184,7 +184,7 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
   if (tool === 'video_setup') {
     detail.push(`action=${args?.install === true ? 'install' : 'check'}`);
     const reason=result?.failureReason;
-    if(['package_manager_missing','permission_denied','network_or_source','package_not_found','install_command_failed','install_not_found_after_install'].includes(reason))detail.push(`reason=${reason}`);
+    if(['package_manager_missing','permission_denied','integrity_failed','interaction_required','network_or_source','package_not_found','install_command_failed','install_not_found_after_install'].includes(reason))detail.push(`reason=${reason}`);
     if(Number.isSafeInteger(result?.installExitCode)&&result.installExitCode>=0&&result.installExitCode<=255)detail.push(`exit=${result.installExitCode}`);
   }
   const safeReason = error?.diagnosticReason;
