@@ -66,7 +66,7 @@ function find(tree, match) {
 test('面板给出新会话入口，并显示插件 logo', () => {
   const { tree, calls, panel } = harness({});
   const labels = texts(tree);
-  for (const expected of ['MetaOntic', '视频创作', '开始创作', '让想象，成为电影。']) {
+  for (const expected of ['MetaOntic', '创作工作台', '开始创作', '让想象，成为电影。']) {
     assert.ok(labels.includes(expected), expected);
   }
   const button = find(tree, (node) => node.type === 'button' && node.children.includes('开始创作'));
@@ -302,9 +302,13 @@ test('英文界面下面板文案全部走字典', () => {
   assert.ok(labels.includes(dictionaries.en.studioVideo));
   assert.ok(labels.includes(dictionaries.en.studioStart));
   assert.equal(dictionaries.zh.panelNew, '新建视频创作会话');
-  // 左侧栏那一行的名字比面板标题更完整，两个字典都要有。
-  assert.equal(dictionaries.zh.panelSidebarLabel, 'MetaOnticVideo工作台');
-  assert.equal(dictionaries.en.panelSidebarLabel, 'MetaOnticVideo Workspace');
+  for (const dict of [dictionaries.zh,dictionaries.en]) {
+    assert.equal(dict.panelSidebarLabel, 'MetaOntic '+dict.studioVideo);
+    assert.equal(dict.panelTitle, dict.studioVideo);
+    assert.equal(dict.panelHomePath, dict.studioVideo);
+  }
+  assert.equal(dictionaries.zh.panelSidebarLabel, 'MetaOntic 创作工作台');
+  assert.equal(dictionaries.en.panelSidebarLabel, 'MetaOntic Creative Studio');
 });
 
 test('面板文案不再出现裸露的 Key 字样，样式随组件注入', () => {
