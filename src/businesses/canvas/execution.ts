@@ -26,13 +26,14 @@ function topology(project:CanvasProject,steps:Step[],nodes:Map<string,CanvasNode
   ]);
 }
 
-export function planExecution(project:CanvasProject,selectedOnly=false,updatesOnly=false):Execution {
+export function planExecution(project:CanvasProject,selectedOnly=false,updatesOnly=false,continueSelection=false,refresh?:ReadonlySet<string>):Execution {
   const updates=updatesOnly ? revisions(project) : undefined;
   if (updates && !updates.size) throw Error('没有待更新的结果。');
   const nodes=new Map(project.nodes.map(n=>[n.id,n]));
   const targets=project.nodes.filter(n=>kind(n) && (updates ? updates.has(n.id) : !selectedOnly || n.selected));
   if (!targets.length) throw Error('请先添加或选中生成、续拍或合并节点。');
-  const forced=new Set(selectedOnly || updatesOnly ? targets.map(n=>n.id):[]);
+  const forced=new Set((selectedOnly && !continueSelection) || updatesOnly ? targets.map(n=>n.id):[]);
+  for(const id of refresh || [])forced.add(id);
   const steps:Step[]=[];
   const visiting=new Set<string>();
   const done=new Set<string>();
@@ -90,10 +91,22 @@ export function planExecution(project:CanvasProject,selectedOnly=false,updatesOn
     if (node.data.config) generationConfig(project,node.id);
     else preflightVideo(project,node.id,scheduled);
   }
+  // Reuse the visible export only when every cut and its order are unchanged.
+  const rendered=new Set(steps.filter(s=>s.kind==='video' && !s.reused).map(s=>s.node));
+  for(const step of steps) {
+    if(step.kind!=='export' || step.attempt || forced.has(step.node))continue;
+    const output=nodes.get(step.node)?.data.exports?.[0];
+    if(output?.state!=='complete' || !output.localPath)continue;
+    const clips=connectedClips(project,step.node);
+    if(clips.length===output.clips?.length && clips.every(({edge,clip},i)=>clip && !rendered.has(edge.source) && clip.id===output.clips[i])){
+      step.attempt=output.id;step.reused=true;
+    }
+  }
   const plan:Execution={steps,topology:topology(project,steps,nodes)};
-  if (updates) {
+  if (updates || refresh) {
+    const changing=updates || new Set(steps.filter(s=>!s.reused).map(s=>s.node));
     // Follow only cuts that referenced the adopted clip when the user approved the update.
-    plan.refreshEdges=project.edges.filter(e=>updates.has(e.target) && updates.has(e.source) &&
+    plan.refreshEdges=project.edges.filter(e=>changing.has(e.target) && changing.has(e.source) &&
       e.sourceHandle==='video' && (!e.data?.clipId || e.data.clipId===selectedVideo(nodes.get(e.source))?.id)).map(e=>e.id);
   }
   return plan;
