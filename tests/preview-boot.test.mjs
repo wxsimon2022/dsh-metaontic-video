@@ -61,7 +61,7 @@ test('standalone preview host mounts the real client and registers settings and 
     assert.equal(typeof components[key], 'function', key);
   }
   assert.equal(host.locale.bind('settings.metaonticVideo')('save'), '保存');
-  assert.equal(host.locale.bind('settings.metaonticVideo')('panelTitle'), '视频创作');
+  assert.equal(host.locale.bind('settings.metaonticVideo')('panelTitle'), '创作工作台');
   assert.equal(typeof components['plugins.bundle.config:dsh-metaontic-video'], 'function', '设置页');
   assert.equal(typeof components['tool.call.toolview:video_generate'], 'function', '工具卡片');
   assert.equal(typeof components['conversation.input.dock:metaontic-video-progress'], 'function', '输入框进度');
