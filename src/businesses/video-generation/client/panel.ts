@@ -2,7 +2,7 @@ import { createHostHeaderRef } from '../../../ui/host-header.js';
 import { studioLayout, LAYOUT_CSS, DESIGN_CSS } from './studio-layout.js';
 import { imageRequest } from '../../canvas/canvas-store.js';
 import { finishLibraryImage } from '../../canvas/characters.js';
-import { independentCanvases, mentioned, newBoard, replaceTemplate, roleReference, roleReferences, useStudioValue, workspaceTarget } from './studio-state.js';
+import { independentCanvases, StudioRoleError, mentioned, newBoard, replaceTemplate, roleReference, roleReferences, useStudioValue, workspaceTarget } from './studio-state.js';
 import { studioPages, canvasRecords } from './studio-pages.js';
 import { composerTools } from './studio-composer.js';
 import { STUDIO_TOOLS_CSS } from './studio-theme.js';
@@ -414,6 +414,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       if (needsSetup) { openSettings?.(); return; }
       if (uploading || startPending.current || typeof startWorkbenchSession !== 'function') return;
       setStartError(false);
+      setUploadError('');
       startPending.current = true;
       setStarting(true);
       try {
@@ -422,7 +423,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
           setUploadError(t('studioMismatch'));
           return;
         }
-        const selectedRoles = mentioned(idea,roles);
+        const selectedRoles = mentioned(idea,roles,true);
         if (new Set(selectedRoles.map(r=>r.data.character.profile.name.trim())).size !== selectedRoles.length) {
           setUploadError(t('stDuplicate')); return;
         }
@@ -435,7 +436,10 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
           ...refs.map(ref=>'@'+JSON.stringify(ref.localPath))].filter(Boolean).join('\n');
         await startNativeConversation(prompt,mode==='image'?'image-creator':'video-director');
       }
-      catch { setStartError(true); }
+      catch (error) {
+        if (error instanceof StudioRoleError) setUploadError(t(error.key)+' @'+error.message);
+        else setStartError(true);
+      }
       finally { startPending.current = false; setStarting(false); }
     };
     const saveCommerceProduct = (product:any) => {
@@ -561,7 +565,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       try {
         const seed = action==='idea' ? idea.trim() : '';
         const name = source ? source.name+' · '+t('stCopy') : seed.slice(0,32) || t('stBlank')+' '+new Date().toLocaleString();
-        const cast=mentioned(seed,roles);
+        const cast=mentioned(seed,roles,true);
         if (cast.length!==new Set(cast.map(r=>r.data.character.profile.name.trim())).size) return setUploadError(t('stDuplicate'));
         if (action==='idea' && refs.some(r=>r.kind==='video')) return setUploadError(t('stBoardVideo'));
         if (action==='idea' && spec.ratio && !['16:9','9:16'].includes(spec.ratio)) return setUploadError(t('stRatioHint'));
@@ -570,7 +574,10 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
         if (images.some(image=>!image.runId && !image.assetId)) return setUploadError(t('stMissing'));
         const id = newBoard(currentCwd,name,source,seed,action==='idea'?{spec,roles:cast,refs:images}:undefined);
         openBoard(id,action,seed);
-      } catch { setCanvasError(t('canvasStorageError')); }
+      } catch (error) {
+        if (error instanceof StudioRoleError) setUploadError(t(error.key)+' @'+error.message);
+        else setCanvasError(t('canvasStorageError'));
+      }
     };
     const addAsset = item => {
       const localPath = item.localPath || item.url;

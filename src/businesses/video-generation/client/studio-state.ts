@@ -15,27 +15,40 @@ export function replaceTemplate(value:string, choices:string[], next:string) {
   return [...value.split('\n').filter(line => !choices.includes(line.trim())), next].join('\n').trim().slice(0,4000);
 }
 
-export function mentioned(text:string, roles:CharacterEntry[]) {
+export class StudioRoleError extends Error {
+  readonly key:'stRoleMissing'|'stRoleInvalid';
+  constructor(key:'stRoleMissing'|'stRoleInvalid',role:string) {
+    super(role);
+    this.key=key;
+  }
+}
+
+export function mentioned(text:string, roles:CharacterEntry[],strict=false) {
   const selected = new Set<string>();
   const names = roles.map(item => item.data.character.profile.name.trim()).filter(Boolean).sort((a,b) => b.length-a.length);
-  for (const part of text.split('@').slice(1)) {
-    const match = names.find(name => part.startsWith(name));
+  for (const mention of text.matchAll(/(?<![\w.])@([^@，。！？、,!?\s]+)/gu)) {
+    const match = names.find(name => text.startsWith('@'+name,mention.index));
     if (match) selected.add(match);
+    else if (strict) throw new StudioRoleError('stRoleMissing',mention[1].slice(0,20));
   }
   return roles.filter(item => selected.has(item.data.character.profile.name.trim()));
 }
 
-export function roleReferences(entry:CharacterEntry) {
-  return castReferences(entry.data).map(image=>{
-    const path=referencePath(image);
-    if (!path) throw Error('角色参考图不可用，请重新选择。');
-    return path;
-  });
+export function roleReferences(entry:CharacterEntry,single=false) {
+  try {
+    const images=castReferences(entry.data);
+    return (single ? images.slice(0,1) : images).map(image=>{
+      const path=referencePath(image);
+      if (!path) throw Error('Missing reference');
+      return path;
+    });
+  } catch {
+    throw new StudioRoleError('stRoleInvalid',entry.data.character.profile.name);
+  }
 }
 
 export function roleReference(entry:CharacterEntry) {
-  const image=castReferences(entry.data)[0];
-  return image ? referencePath(image) : '';
+  return roleReferences(entry,true)[0] || '';
 }
 
 function referencePath(image:{url?:string}) {

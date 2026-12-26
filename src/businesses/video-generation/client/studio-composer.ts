@@ -55,7 +55,12 @@ export function composerTools({React, h, t}:any) {
     const choices = roles.filter(item => open || suffix && item.data.character.profile.name.includes(suffix[1]));
     return h('div',{className:'mov-st-mentions'},
       h('button',{type:'button',className:'mov-wb-button',onClick:()=>toggle(!open),'aria-expanded':open},t('stMention')),
-      selected.map(item=>h('span',{key:item.id},item.data.character.profile.name,' · ',t(roleReference(item)?'stWithImage':'roleProfile'))),
+      selected.map(item=>{
+        let label='roleProfile';
+        try { if (roleReference(item)) label='stWithImage'; }
+        catch { label='stRoleInvalid'; }
+        return h('span',{key:item.id},item.data.character.profile.name,' · ',t(label));
+      }),
       (open || suffix && choices.length>0) && h('div',{className:'mov-st-options'},
         !choices.length && t('roleEmpty'),
         choices.map(item=>h('button',{key:item.id,type:'button',className:'mov-wb-button',onClick:()=>{
@@ -65,3 +70,4 @@ export function composerTools({React, h, t}:any) {
   }
   return { Polish, References, Mentions };
 }
+

@@ -8,7 +8,7 @@ MetaOnticVideo 是 DeepSeek Harness（DSH）的 AI 视频与图片创作插件�
 
 ## 能做什么
 
-- **视频创作**：从创意、脚本和分镜走到文生视频、图生视频、分段续拍与本机合并。支持按题材设计镜头、核对分镜与执行词、本地抽帧回看构图和切换，并按段拟定补拍方案。
+- **视频创作**：从创意、脚本和分镜走到文生视频、图生视频、分段续拍与本机合并。支持按题材设计镜头、核对分镜与执行词、本地抽帧回看构图和切换，并按段拟定补拍方案。普通对话不会自动创建画布。选择画布模式可独立编排，也可以从项目手动打开关联画布。
 - **图片创作**：按描述生成图片或基于一张原图修改，支持 7 种比例；先出约 1K 预览，确认后可另付费生成约 2K 高清。
 
 脚本、图片和视频分别使用插件设置中配置的文本、图片和视频模型；普通对话仍使用 Harness 会话模型。文本脚本调用按渠道实际用量计费，不单独弹审批；视频生成仍须审核并确认费用。
@@ -36,3 +36,4 @@ https://github.com/wxsimon2022/dsh-metaontic-video/releases/latest/download/meta
 ## 相关链接
 
 [官网与使用说明](https://ai.mybfs.cn) · [AI 可读产品摘要](https://ai.mybfs.cn/llms.txt) · [问题反馈](https://github.com/wxsimon2022/dsh-metaontic-video/issues) · [更新记录](./CHANGELOG.md) · [开发文档](./docs/engineering/development.md) · [源码许可：禁止修改、禁止出售源码](./LICENSE)
+

@@ -50,7 +50,7 @@ export function dictionReview(source:string,seconds:number) {
   if (!crowded && !hints.size) return null;
   const advice=[...hints].slice(0,8);
   if (crowded) advice.push('含停顿约需'+duration.toFixed(1)+'秒，当前'+seconds+'秒。优先调整句间切点，勿抢读、删词');
-  return {crowded,summary:'朗读复核（普通话参考，原文不变）'+advice.join('；')};
+  return {crowded,estimatedMs:Math.round(duration*1000),summary:'朗读复核（普通话参考，原文不变）'+advice.join('；')};
 }
 
 // Keep the approved spelling in both dialogue and captions. Only cue the voice track.

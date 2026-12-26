@@ -2,7 +2,7 @@ import { cameraSequence, repeatedMoves } from '../director/direction.js';
 import { dictionReview } from '../director/diction.js';
 import { AUDIO_MARKER } from '../../../agents/audio/audio-timeline.js';
 import { resolveAudioStrategy } from '../../../agents/audio/audio-strategy-resolver.js';
-import { estimateDialogueMs, exceedsDialogueBudget } from '../../../agents/optimization/dialogue-budget.js';
+import { exceedsDialogueBudget } from '../../../agents/optimization/dialogue-budget.js';
 import { isOmniExtendModel } from './connection.js';
 import { videoCapabilities } from './capabilities.js';
 import { buildExtensionPrompt, buildGenerationPrompt } from '../prompts/generation.js';
@@ -118,15 +118,17 @@ export function compileSeedancePrompt(spec: VideoPromptSpecification) {
 
   const dialogue = [...creativeIntent.matchAll(/\{([^{}\r\n]+)\}|(?:^|[\n；])(?!字幕[：:]|标题[：:]|画面[：:]|文字[：:])[^：:\r\n]{1,32}[：:]“([^”\r\n]+)”/gm)]
     .map(match => match[1] || match[2]);
-  const spoken = dialogue.join('');
+  const spoken = dialogue.join(' ');
   if (generateAudio && spoken) {
     const reading=dictionReview(spoken,seconds);
-    if (reading) report('WARNING','SEEDANCE_DICTION',reading.summary);
+    if (reading) {
+      report('WARNING','SEEDANCE_DICTION',reading.summary);
+      if (exceedsDialogueBudget(reading.estimatedMs,seconds*1000))
+        report('ERROR','SEEDANCE_DIALOGUE_BUDGET','原台词含停顿约需 '+(reading.estimatedMs/1000).toFixed(1)+' 秒，超过本段 '+seconds+' 秒。请确认延长或精简，未自动删词。');
+    }
   }
   if (dialogue.length && !generateAudio)
     report('WARNING', 'SEEDANCE_MUTED_DIALOGUE', '本段含已标注台词但音频关闭，模型不会输出对白音轨。');
-  if (generateAudio && exceedsDialogueBudget(estimateDialogueMs(spoken), seconds * 1000))
-    report('ERROR', 'SEEDANCE_DIALOGUE_BUDGET', '本段原台词按自然中文口速初估明显超时。请由用户选择延长或精简原话，未自动删词。');
 
   // 2.0 receives the same authored events in order. Do not rewrite any line carrying locked text.
   let shotNumber = 0;
