@@ -26,8 +26,11 @@ export async function appendVideoExecution(exec, phase) {
     // Never record the request, prompt, credentials or media URLs in progress events.
     const toolName=exec.name;
     const active=phase==='start' && ['video_generate','video_extend'].includes(toolName);
+    const step=exec.videoStep;
+    const segment=active && step && [step.index,step.total,step.seconds].every(n=>Number.isSafeInteger(n)&&n>0)
+      && step.index<=step.total ? {segment:{index:step.index,total:step.total,seconds:step.seconds}} : {};
     await append(exec.agent.session, 'plugin:metaontic-video/execution', {
-      callId:exec.callId, phase, ...(active ? {toolName,startedAt:Date.now()} : {}),
+      callId:exec.callId, phase, ...segment, ...(active ? {toolName,startedAt:Date.now()} : {}),
     });
   } catch {
     // A missing display capability must never fail or repeat a paid request.

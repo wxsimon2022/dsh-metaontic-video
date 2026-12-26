@@ -58,6 +58,12 @@ export function scriptTool(config: any) {
     }, required: ['projectId'] },
     output: {
       schema: { type: 'object' },
+      presentationMeta(_args:any,value:any) {
+        // The visible script stays in the existing text channel. No second copy in session metadata.
+        const check=value?.qualityCheck;
+        return {metaonticScript:{version:1,mode:value?.direction?.mode||'',seconds:value?.totalSeconds||0,
+          segments:check?.segments||0,shots:check?.shots||0,warnings:check?.totalWarnings||0}};
+      },
       render(_args: any, value: any) {
         const plan = Array.isArray(value?.plan) ? value.plan.map((step: any) => `${step.seconds}秒`).join(' + ') : '';
         const header = [`文本模型：${String(value?.model || '未注明')}`, `目标时长：${Number(value?.totalSeconds) || 0} 秒`, `生成计划：${plan || '未注明'}`, `画幅/清晰度：${String(value?.ratio || '')} / ${String(value?.resolution || '')}`];

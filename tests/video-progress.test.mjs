@@ -23,7 +23,7 @@ test('video views register immediately when the host declares the tool slot and 
     },
   });
   const disposers = waiting.filter(([name]) => name === 'tool.call.toolview').map(([, install]) => install());
-  assert.deepEqual([...registrations.keys()], ['video_generate', 'video_extend', 'video_status', 'video_prepare_image', 'video_project', 'video_estimate']);
+  assert.deepEqual([...registrations.keys()], ['video_generate', 'video_extend', 'video_status', 'video_prepare_image', 'video_project', 'video_estimate', 'video_script']);
   for (const dispose of disposers.reverse()) dispose();
   assert.equal(registrations.size, 0);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -216,4 +216,62 @@ test('产品建议仅在视频成功后出现，排除分段审核、待交付�
   for (const state of [{paused:true},{partial:true},{deliveryError:'offline'},{status:'failed'},{pendingTaskId:'a'}]) {
     assert.doesNotMatch(render(state), /product-suggestion/);
   }
+});
+
+test('中文结果使用实际媒体元数据，区分续查、下载、审片与提交不明，保留播放器',()=>{
+  const tool=api.withMediaPreview({name:'video_generate',output:{}});
+  const h=(tag,props,children)=>({tag,props,children});
+  const {ToolResultView}=api.createToolResultView({h,MediaPreview:'player'});
+  for(const [value,expected] of [
+    [{status:'timeout',pendingTaskId:'id'},'等待原任务'],
+    [{status:'succeeded',ffmpegMissing:true},'待恢复交付'],
+    [{status:'submission_unknown'},'提交待核实'],
+    [{paused:true,remainingSeconds:15,segments:[{status:'succeeded',index:1,localPath:'/part.mp4'}]},'待审片'],
+  ]){
+    const meta=tool.output.presentationMeta({},{...value,resumeDir:'/private/path'});
+    const node=ToolResultView({toolName:tool.name,block:{kind:'result',meta,content:[{type:'text',text:'任务返回中文正文。'}]}});
+    assert.equal(node.children[0].tag,'player');
+    const guide=JSON.stringify(node.children[1]);
+    assert.ok(guide.includes(expected));
+    assert.doesNotMatch(guide,/private|参考进度/);
+    if(value.paused)assert.match(guide,/剩余片长.*15 秒/);
+  }
+});
+
+test('项目卡按制作阶段展示，审核通过不能推断交付成功',()=>{
+  const summary=production=>api.toolSummary('video_project',{kind:'result',content:[{type:'text',
+    text:JSON.stringify({status:'approved',planning:{steps:[{},{}]},production})}]});
+  const review=summary({phase:'segment_review',segment:{completed:1,remaining:12}});
+  assert.equal(review.stateLabel,'待审片');
+  assert.deepEqual(review.rows.slice(0,2),[['已生成','1 / 2 段'],['剩余片长','12 秒']]);
+  assert.equal(summary({phase:'segment_approved'}).stateLabel,'本段已通过');
+  assert.equal(summary({phase:'approved'}).stateLabel,'脚本已通过');
+  assert.equal(summary({phase:'other'}).stateLabel,'进度待核实');
+  assert.equal(summary({phase:'complete'}).stateLabel,'已完成');
+});
+
+test('脚本卡仅投影模式、时长与检查统计，原稿保留在原有正文',()=>{
+  const value={script:'用户原稿',direction:{mode:'quick'},totalSeconds:15,qualityCheck:{segments:1,shots:3,totalWarnings:2}};
+  const meta=api.scriptTool({}).output.presentationMeta({},value);
+  assert.doesNotMatch(JSON.stringify(meta),/用户原稿/);
+  const summary=api.toolSummary('video_script',{kind:'result',meta,content:[{type:'text',text:value.script}]});
+  assert.equal(summary.title,'快速创作');
+  assert.equal(summary.raw,value.script);
+  assert.match(JSON.stringify(summary.rows),/3 镜.*2 条建议/);
+});
+
+test('分组任务隐藏时仍显示本段时长和序号，旧事件不得沿用上次段号',()=>{
+  const events=[];
+  const source=api.videoExecutionSource({getSnapshot:()=>events.slice()});
+  const React={useState:v=>[v,()=>{}],useEffect(){}};
+  const h=(tag,props,children)=>({tag,props,children});
+  const {VideoTaskProgress,VideoProgressDock}=api.createVideoProgress({React,h,TOKENS:{}});
+  const display=segment=>{
+    events.push({type:'plugin:metaontic-video/execution',data:{callId:'a',toolName:'video_generate',phase:'start',startedAt:100,segment}});
+    const dock=VideoProgressDock({useVideoExecutions:f=>f(source.getSnapshot())});
+    return JSON.stringify(VideoTaskProgress(dock.children[0].props));
+  };
+  assert.match(display({index:2,total:3,seconds:10}),/第 2 \/ 3 段.*本段时长 10 秒/);
+  assert.doesNotMatch(display({index:4,total:3,seconds:10}),/本段时长/);
+  assert.doesNotMatch(display(undefined),/本段时长/);
 });

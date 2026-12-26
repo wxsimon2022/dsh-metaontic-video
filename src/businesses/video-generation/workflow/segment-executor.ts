@@ -42,7 +42,8 @@ export async function executeSegmentPlan({ config, ctx, exec, args, plan, doneBe
                 : await buildStep({ step, position, state });
             const firstWait = position === 0 && !state.pendingTask && !saved.originalTaskId ? Date.now() : null;
             const final = await runTask(config, body, exec?.signal, {
-                ctx, exec, state: saved, saveState: checkpoint,
+                ctx, exec: { ...exec, videoStep: { index: position + 1, total: doneBefore + plan.length, seconds } },
+                state: saved, saveState: checkpoint,
                 imageOutputDir: segmentsDir,
                 scope: `${segmentsDir}:${position}`,
                 referenceImagesReviewed: args?.referenceImagesReviewed === true,
