@@ -5,7 +5,7 @@ import { videoResultState } from '../workflow/result-state.js';
 
 /** 需要摘要卡片的结构化工具。<key> 是工具名，值是卡片标题。 */
 const SUMMARY_TOOLS: Record<string, string> = { video_project: '脚本审核', video_estimate: '费用试算', video_script: '脚本生成' };
-const ACTION_LABELS: Record<string, string> = { prepare: '准备项目', review: '脚本审核', review_segment: '分段结果审核', status: '读取项目状态', storyboard:'分镜检查',plan_retake:'补拍方案' };
+const ACTION_LABELS: Record<string, string> = { prepare: '准备项目', review: '脚本审核', review_segment: '分段结果审核', status: '读取项目状态', storyboard:'分镜检查',plan_retake:'补拍方案',inspect_film:'成片质检',compose_retake:'补拍审片' };
 const STATUS_LABELS: Record<string, string> = { approved: '已通过', draft: '待修改', pending: '待确认', blocked: '未通过校验', running: '进行中' };
 
 const PHASES:Record<string,[string,string,string]> = {
@@ -89,8 +89,26 @@ export function toolSummary(toolName: string, block: any) {
     push('价目日期', data.priceDate);
     return { title, state: 'ok', stateLabel: '已试算', rows, raw };
   }
-  if(data.production?.phase)return phaseCard(data.production.phase,data.production,raw,data.planning);
   const action=block.call?.args?.action??parseJson(String(block.call?.argsRaw||''))?.action;
+  if(['film_review','retake_composed','retake_draft'].includes(data.status)){
+    const draft=data.status==='retake_draft',review=data.status==='film_review';
+    if(data.segment)push('补拍范围','第 '+data.segment+' 段');
+    if(draft){push('修改意见',data.feedback);push('保留内容',data.preserve);}
+    if(data.quality){
+      push('本地抽检',data.quality.sampledSeconds?'抽样 '+Number(data.quality.sampledSeconds).toFixed(1)+' 秒，'+data.quality.findings.length+' 处需回看':'不可用，请播放原片核对');
+      push('回看位置',data.quality.findings.slice(0,4).map(f=>(f.segments?.length?'第 '+f.segments.join('、')+' 段 · ':'')+f.at.toFixed(1)+' 秒 '+f.issue).join('\n'));
+    }
+    push('下一步',data.nextAction);
+    return {title:draft?'补拍方案':review?'成片质检':'补拍合成',state:draft||review?'done':'ok',
+      stateLabel:draft?'待核对':review?'请回看':data.reused?'已保留新版':'已另存新版',rows,raw};
+  }
+  if(action==='compose_retake'&&data.status==='paused')return {title:'补拍合成',state:'done',stateLabel:'已暂停',rows:[['说明',data.reason]],raw};
+  if(data.retake&&data.production?.phase==='complete'){
+    push('补拍范围','第 '+data.retake.segment+' 段');
+    push('下一步',data.retake.nextAction);
+    return {title:'补拍进度',state:'ok',stateLabel:data.retake.videoPath?'新版已合成':'补拍片已生成',rows,raw};
+  }
+  if(data.production?.phase)return phaseCard(data.production.phase,data.production,raw,data.planning);
   if(data.status==='route'&&data.nextTool==='film_project'){
     push('下一步','确认片名后分阶段审核创意和剧本。');
     return {title:'专业创作',state:'done',stateLabel:'待准备',rows,raw};

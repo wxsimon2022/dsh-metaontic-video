@@ -1,3 +1,4 @@
+import { bindRetake, composeRetake, inspectFilm, retakeStatus } from '../workflow/retake.js';
 import { collectBrief, dialogueMode, qualityCheck } from '../workflow/dialogue.js';
 import { dialogueStatus } from '../workflow/dialogue-status.js';
 import { transferNotes } from '../director/direction.js';
@@ -97,14 +98,16 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
   );
   return {
     name: 'video_project',
-    description: 'plan_retake 只读提取已审生成段和修改意见，不提交任务。先在完善创意的同一轮合并询问时长、画幅和清晰度，用户回答后prepare创建独立projectId并传已确认duration；主体类型必须区分人物、商品、空镜和已有参考图。人物选person；fixed_subject仅兼容旧项目。商品已有图片选provided_images；无图但用户明确希望补图时选product，商品图只能用create_image，不能进入人物角色图或真人风格流程。普通项目脚本只在正文生成一次：从video_script结果复制完整Markdown脚本路径scriptPath，贴出完整脚本后调storyboard并传captureScript:true，插件据此落script.md并就地渲染本版分镜示意图；若脚本已保存且路径确实存在才用captureScript:false。把示意图正文发出，再调review（复用scriptPath，不再传captureScript、不再重贴同版脚本）；普通项目review必须带上当前video_script返回的完整生成参数，尤其prompt、duration、ratio、resolution，不得省略。专业项目编译后直接用已绑定projectId调storyboard，省略scriptPath与captureScript；必须将工具返回的reviewArguments原样作为下一次调用参数，不重建、不翻译、不附加完整specification。使用presentation和reviewArguments。不要自己写绘图代码/SVG，也不要用写文件工具再把脚本写一遍。原始需求未写时长但已在完善创意中回答，也必须传确认的duration，禁止省略造成重复询问；只有从未确认时长才由工具兜底询问，未答不继续，禁止自行默认15秒。无出镜人物或角色的纯风景、空镜、物件展示、仅旁白视频选scenery，不询问角色图。主体素材路线绑定项目不随提示词改变。脚本、分镜、逐段生成提示词及完整制作参数准备后，正文完整展示，再review弹本版脚本审核（同版已通过不重复，改稿需重审）；通过后直接调用对应生成工具，工具付费审批即开始制作确认，不另弹开始制作问题。改稿或参数改变须review，status只读取真实状态。每段完成后先展示视频，再调用review_segment并传resume弹结果确认窗；这不属于重复制作确认，禁止跳过。不会生成或扣费。',
+    description: 'inspect_film 本地抽检已交付成片。compose_retake 传独立补拍项目 projectId，审片确认后只在本地导出新版。plan_retake 只读提取已审生成段和修改意见，不提交任务。先在完善创意的同一轮合并询问时长、画幅和清晰度，用户回答后prepare创建独立projectId并传已确认duration；主体类型必须区分人物、商品、空镜和已有参考图。人物选person；fixed_subject仅兼容旧项目。商品已有图片选provided_images；无图但用户明确希望补图时选product，商品图只能用create_image，不能进入人物角色图或真人风格流程。普通项目脚本只在正文生成一次：从video_script结果复制完整Markdown脚本路径scriptPath，贴出完整脚本后调storyboard并传captureScript:true，插件据此落script.md并就地渲染本版分镜示意图；若脚本已保存且路径确实存在才用captureScript:false。把示意图正文发出，再调review（复用scriptPath，不再传captureScript、不再重贴同版脚本）；普通项目review必须带上当前video_script返回的完整生成参数，尤其prompt、duration、ratio、resolution，不得省略。专业项目编译后直接用已绑定projectId调storyboard，省略scriptPath与captureScript；必须将工具返回的reviewArguments原样作为下一次调用参数，不重建、不翻译、不附加完整specification。使用presentation和reviewArguments。不要自己写绘图代码/SVG，也不要用写文件工具再把脚本写一遍。原始需求未写时长但已在完善创意中回答，也必须传确认的duration，禁止省略造成重复询问；只有从未确认时长才由工具兜底询问，未答不继续，禁止自行默认15秒。无出镜人物或角色的纯风景、空镜、物件展示、仅旁白视频选scenery，不询问角色图。主体素材路线绑定项目不随提示词改变。脚本、分镜、逐段生成提示词及完整制作参数准备后，正文完整展示，再review弹本版脚本审核（同版已通过不重复，改稿需重审）；通过后直接调用对应生成工具，工具付费审批即开始制作确认，不另弹开始制作问题。改稿或参数改变须review，status只读取真实状态。每段完成后先展示视频，再调用review_segment并传resume弹结果确认窗；这不属于重复制作确认，禁止跳过。不会生成或扣费。',
     parameters: { type: 'object', properties: {
       idea:{type:'string',minLength:1,maxLength:4000,description:'prepare 保存用户确认的创意原文，续做只传变化。'},
       creationMode:{type:'string',enum:['auto','quick','standard','professional'],description:'普通创作可选快速或标准，auto 仅在普通路线内推荐。专业创作转 film_project。'},
+      sourceProjectId:{type:'string',description:'仅新建补拍项目时沿用 prepareDraft 中的原项目编号。'},
+      sourcePlan:{type:'string',description:'原方案版本，来自 plan_retake 的 prepareDraft。'},
       segmentIndex: {type:'integer',minimum:1,description:'plan_retake 要独立补拍的生成段号，从1开始，不是镜头号'},
       feedback: {type:'string',minLength:1,maxLength:1000,description:'plan_retake 用户的具体修改意见和回看时间点'},
       resume: { type: 'string', description: 'review_segment审核已完成分段，传原resumeDir；先正文展示视频，再调用本动作弹结果确认窗。' },
-      action: { type: 'string', enum: ['prepare', 'review', 'storyboard', 'status', 'review_segment', 'plan_retake'] }, projectId: { type: 'string', description: '项目ID始终放在顶层参数，不能塞进specification。' },
+      action: { type: 'string', enum: ['prepare', 'review', 'storyboard', 'status', 'review_segment', 'plan_retake', 'inspect_film', 'compose_retake'] }, projectId: { type: 'string', description: '项目ID始终放在顶层参数，不能塞进specification。' },
       useCompiledPlan: { type: 'boolean', description: '专业项目 review 可读取已绑定的编译参数。specification 仅需补充已确认的参考图或其他执行选项，不能覆盖编译内容。' },
       materialPart: { type: 'integer', minimum: 1, description: '专业项目制作脚本页码；按返回的 nextArguments 逐页展示。' },
       captureScript: { type: 'boolean', description: '普通项目首次storyboard且完整脚本已作为独立消息发到用户可见正文后传true；必须同时传从video_script结果复制的scriptPath。若返回SCRIPT_CAPTURE_MISSING，不要原样重试，先补发正文再调用一次。仅在确认该路径文件已存在时传false；专业编译项目省略此参数。' },
@@ -122,6 +125,8 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
     timeoutMs: 600000,
     isConcurrencySafe() { return false; },
     async execute(args, exec) {
+      if(args.action==='inspect_film')return inspectFilm(config,exec,args.projectId);
+      if(args.action==='compose_retake')return lockProject(args.projectId,()=>composeRetake(config,ctx,exec,args.projectId));
       if (args.action === 'review_segment') {
         if (!segmentReview) throw new Error('结果审核服务不可用');
         return segmentReview.review(args, exec);
@@ -137,11 +142,16 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
           if (!current) throw Error('原制作方案未批准或已过期，请核对项目版本。');
           const draft=retakeDraft(data,planning,args.segmentIndex,args.feedback);
           const ids=source?.production?.segments?.[args.segmentIndex-1]?.shot_ids;
-          return {...draft,...(Array.isArray(ids)?{shotIds:ids}:{})};
+          const idea=[draft.preserve,'已审原段：'+draft.originalPrompt,'本次修改：'+draft.feedback,...draft.retakeNotes,draft.boundary].filter(Boolean).join('\n');
+          return {...draft,prepareDraft:{...draft.prepareDraft,sourceProjectId:data.id,sourcePlan:approvedPlanReference(data),segmentIndex:args.segmentIndex,
+            ...(idea.length<=4000?{idea}:{})},
+            ...(Array.isArray(ids)?{shotIds:ids}:{})};
         }
         const production=await dialogueStatus(data,current,exec);
         const segment=production.segment;
-        return { brief:data.brief,production,...(segment?.revisionFeedback?{segmentFeedback:{done:segment.completed,text:segment.revisionFeedback,resume:segment.resume}}:{}),
+        return { ...(data.retake?{retake:{segment:data.retake.span.index,sourceProjectId:data.retake.sourceId,
+          ...(current&&production.phase==='complete'?await retakeStatus(config,exec,data).catch(()=>({nextAction:'请重新核对本地补拍片。'})):{})}}:{}),
+          brief:data.brief,production,...(segment?.revisionFeedback?{segmentFeedback:{done:segment.completed,text:segment.revisionFeedback,resume:segment.resume}}:{}),
           ...(data.choice!=='no_characters' && data.characterFeedback?{characterFeedback:data.characterFeedback}:{}),
           ...(data.clarifications?.length?{clarifications:data.clarifications}:{}),
           projectId: data.id, subjectType: data.subjectType, choice: data.choice, duration: data.duration, planning: planningSummary(planning), status: current ? 'approved' : 'draft',...(!current && data.reviewFeedback ? {revisionFeedback:data.reviewFeedback.text}:{}),...(staleReason?{approval_stale:true,reason:staleReason}:{}) };
@@ -236,6 +246,9 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
           ratio:args.ratio||data?.planning?.ratio,resolution:args.resolution||data?.planning?.resolution,
           nextAction:'沿用已答需求，确认片名后用 film_project create 分阶段制作，原项目保持不变。'};
       }
+      if(data && (args.sourcePlan||args.sourceProjectId))throw Error('补拍应新建独立项目，不得传入旧 projectId。');
+      const binding=args.action==='prepare' && !data && (args.sourceProjectId||args.sourcePlan)
+        ? await bindRetake(config,exec,args):null;
       if (!data) {
         if (args.action === 'prepare' && !args.subjectType) return {status:'pending',missingFields:['subjectType'],nextAction:'请先明确主体类型 subjectType，再用 prepare 继续。人物选 person，商品选 product，无出镜角色选 scenery，已有参考图选 provided_images。尚未创建项目。'};
         if (args.action !== 'prepare') throw Object.assign(new Error('review 必须使用 prepare 返回的 projectId，不能使用专业项目编号或新建项目代替。'),{code:'INVALID_PROJECT_ID',diagnosticField:'projectId'});
@@ -245,6 +258,11 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
       return lockProject(data.id, async () => {
         data = await readProject(data.id, exec);
         if (args.action === 'prepare') {
+          if(binding)data.retake=binding;
+          const bound=data.retake;
+          if(bound && (['duration','ratio','resolution'].some(k=>args[k]!=null && args[k]!==bound[k]) ||
+              (args.segmentSeconds!=null && args.segmentSeconds<bound.duration)))
+            throw Error('补拍需要沿用原段规格，不能拆分或改变片长。');
           const samePerson=['person','fixed_subject'].includes(args.subjectType)&&['person','fixed_subject'].includes(data.subjectType);
           if (args.subjectType && args.subjectType !== data.subjectType && !samePerson) throw Object.assign(new Error('新主体方案请创建新项目，不覆盖原项目。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'subjectType' });
           if (data.filmSource) {
@@ -278,6 +296,8 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         const planning = await resolveProjectPlanning(data);
         if (planning && !data.planning) data.planning = planning;
         const name = args.toolName || 'video_generate';
+        if(data.retake && (name!=='video_generate'||args.specification?.resume||planning?.steps?.length!==1))
+          throw Error('独立补拍只允许审核单段新生成方案。');
         if (!['video_generate', 'video_extend'].includes(name)) throw Object.assign(new Error('未知生成工具'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'toolName' });
         const { toolName: nestedToolName, projectId: nestedProjectId, ...input } = args.specification ?? {};
         if (nestedProjectId !== undefined && nestedProjectId !== data.id) {

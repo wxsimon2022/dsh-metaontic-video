@@ -22,7 +22,12 @@ export async function recordOutcome(root:string, project:any, plan:string, value
   const temp = file + '.' + randomUUID();
   await mkdir(dir, { recursive:true, mode:0o700 });
   try {
-    await writeFile(temp, JSON.stringify({ owner:project.owner, plan, resume:value.resumeDir, ...outcomeFor(value) }), { flag:'wx', mode:0o600 });
+    const outcome=outcomeFor(value);
+    const stat=outcome.video?await lstat(outcome.video).catch(()=>null):null;
+    await writeFile(temp, JSON.stringify({ owner:project.owner, plan, resume:value.resumeDir,
+      ...(stat?.isFile()?{stamp:[stat.size,stat.mtimeMs]}:{}),
+      lengths:Array.isArray(value.segments)?value.segments.map(s=>s.durationSeconds):undefined,
+      cuts:value.seamCuts, ...outcome }), { flag:'wx', mode:0o600 });
     await rename(temp, file);
   } finally { await rm(temp, { force:true }); }
 }
@@ -41,7 +46,7 @@ export async function readOutcome(root:string, project:any, plan:string, recover
       const media = await lstat(video);
       if (!media.isFile() || !media.size) return null;
     }
-    return { ...(recovery?{resume:result.resume}:{}),status, video:status === 'completed' ? video : undefined, phase, seconds, completed, total,
+    return { ...(recovery?{resume:result.resume,lengths:result.lengths,cuts:result.cuts,stamp:result.stamp}:{}),status, video:status === 'completed' ? video : undefined, phase, seconds, completed, total,
       error:typeof error === 'string' ? error : undefined, updatedAt:info.mtimeMs };
   } catch { return null; }
 }

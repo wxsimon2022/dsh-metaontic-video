@@ -22,6 +22,7 @@ export {migrationManager} from './src/ui/installation/bundle-migration.ts';
 export {readBundleInventory} from './src/platform/migration/bundle-inventory.ts';
 export * from './src/businesses/film-production/profiles/index.ts';
 export {normalizeReviewScores,normalizeReviewIssueReferences} from './src/businesses/film-production/reviews/independent-review.ts';
+export {measuredSpans} from './src/businesses/video-generation/workflow/retake.ts';
 export {qualityCheck,dialogueMode} from './src/businesses/video-generation/workflow/dialogue.ts';
 export {approvedPlanReference,scriptDigest} from './src/businesses/video-generation/workflow/project.ts';
 export {recordOutcome} from './src/businesses/video-generation/workflow/studio-outcome.ts';
