@@ -6,7 +6,7 @@ export const profileFields={
   costume:'服装与配饰',personality:'性格与气质',voice:'声线备注',style:'视觉风格',
 } as const;
 export const views={
-  portrait:['正面半身','3:4','正面平视半身肖像，头顶至腰部完整入镜，神情放松，嘴唇自然闭合，双眼看向镜头。清晰呈现五官与发际线，保留自然皮肤纹理。'],
+  portrait:['人脸特写','1:1','仅一张单人正脸大头照。平视镜头，表情中性，嘴唇自然闭合，双眼清晰。完整保留发际线、脸部轮廓和下巴，脸部占据画面主体，尽量不露肩颈。无遮挡、无拼图，不展示服装或全身。'],
   full:['正面全身','9:16','正面平视站立，从头顶到鞋底完整入镜，双手自然垂放，双脚着地。头顶和鞋底均留出边距，清晰展示服饰、鞋履与身材比例。'],
   side:['侧面全身','9:16','严格的左侧面全身站姿，完整呈现鼻梁、发型、衣服与鞋履轮廓。'],
   back:['背面全身','9:16','正背面全身站姿，背朝镜头，不回头，完整展示发型及服装背部结构。'],
@@ -35,8 +35,9 @@ export function characterCover(data:CanvasNodeData) {
 }
 
 // Leave previous views readable in existing boards and saved image histories.
-export const essentials = ['portrait','full','turnaround'] as const;
-type Essential = typeof essentials[number];
+export const essentials = ['portrait','full'] as const;
+export const designViews = [...essentials,'turnaround'] as const;
+type Essential = typeof designViews[number];
 
 export function essentialView(view:Character['view']):Essential {
   return view==='full' || view==='turnaround' ? view : 'portrait';
@@ -45,6 +46,7 @@ export function essentialView(view:Character['view']):Essential {
 // Existing versions persist the render prompt and original reference, not the editor selection.
 function renderedView(item:ImageVersion) {
   const title=item.config.prompt.split('\n',1)[0];
+  if (title==='短剧角色设定图 · 正面半身') return 'portrait'; // Legacy locks remain usable.
   return Object.keys(views).find(key=>title==='短剧角色设定图 · '+views[key as Character['view']][0]);
 }
 
@@ -69,6 +71,17 @@ export function characterSet(data:CanvasNodeData) {
   return {images,next,count:essentials.filter(key=>images[key]).length};
 }
 
+// Only a full shot generated from the current locked face may accompany it.
+// The displayed design sheet and unrelated historical versions are never cast.
+export function castReferences(data:CanvasNodeData):ImageRef[] {
+  const cover=characterCover(data);
+  if (!cover && data.character?.lockedId) throw Error('锁定的版本已丢失，请重新选择。');
+  if (!cover) return [];
+  if (!canAnchor(cover)) throw Error('请锁定单人正脸图作为主形象。三视图和其他造型图不能作为人脸参考。');
+  const full=characterSet(data).images.full?.image;
+  return full && !sameReference(full,cover.image) ? [cover.image,full] : [cover.image];
+}
+
 export function characterModel(c:Character,models:string[]) {
   return c.model || models.find(m=>m.includes('seedream-5-5')) || models[0] || '';
 }
@@ -78,18 +91,19 @@ export function characterConfig(data:CanvasNodeData,models:string[]):ImageConfig
   if (!c.profile.name.trim()) throw Error('请填写角色名称。');
   const model=characterModel(c,models);
   if (!models.includes(model)) throw Error('请选择当前可用的图片模型。');
-  const reference=characterCover(data)?.image;
+  const cover=characterCover(data);
+  const reference=canAnchor(cover)?cover?.image:undefined;
   if (c.lockedId && !reference) throw Error('锁定的版本已丢失，请解除锁定后重新选择。');
   const view=essentialView(c.view);
   if (view!=='portrait' && !characterSet(data).images.portrait)
-    throw Error('请先生成或导入正面半身照，并锁定为主形象。');
+    throw Error('请先生成或导入单人正脸特写，并锁定为主形象。');
   const [label,ratio,direction]=views[view];
   const traits=(Object.keys(profileFields) as (keyof Character['profile'])[])
-    .filter(key=>key!=='voice' && c.profile[key].trim())
+    .filter(key=>key!=='voice' && (view!=='portrait' || !['costume','build'].includes(key)) && c.profile[key].trim())
     .map(key=>profileFields[key]+'：'+c.profile[key].trim());
   const prompt=['短剧角色设定图 · '+label,...traits,direction,
     reference?'以参考图中人物为准，保留面部骨相、五官比例、发色、肤色与辨识特征。':'',
-    view!=='portrait'?'严格延续主形象的服装款式、配色、配饰和年龄感，不换装，不改变身份。':'',
+    view!=='portrait'?'按角色设定展示服装款式、配色、配饰与体态，保持主形象面容和年龄感，不改变身份。':'',
     '浅灰色无缝纯色背景（#E5E5E5），摄影棚柔和均匀布光，自然比例，避免过度美颜与强烈光影。无文字、标注、水印及无关人物。'].filter(Boolean).join('\n');
   return {prompt,quality:c.quality,ratio,model,reference};
 }

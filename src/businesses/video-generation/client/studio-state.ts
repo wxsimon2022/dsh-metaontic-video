@@ -1,6 +1,6 @@
 import { canvasId } from '../../canvas/canvas-id.js';
 import { loadCanvas, saveCanvas, type CanvasProject } from '../../canvas/canvas-store.js';
-import { characterCover, type CharacterEntry } from '../../canvas/characters.js';
+import { castReferences, type CharacterEntry } from '../../canvas/characters.js';
 
 export const studioKey = 'metaontic-video.studio.v1.';
 export function readLocal(key:string, fallback:any) {
@@ -25,8 +25,20 @@ export function mentioned(text:string, roles:CharacterEntry[]) {
   return roles.filter(item => selected.has(item.data.character.profile.name.trim()));
 }
 
+export function roleReferences(entry:CharacterEntry) {
+  return castReferences(entry.data).map(image=>{
+    const path=referencePath(image);
+    if (!path) throw Error('角色参考图不可用，请重新选择。');
+    return path;
+  });
+}
+
 export function roleReference(entry:CharacterEntry) {
-  const image = characterCover(entry.data)?.image;
+  const image=castReferences(entry.data)[0];
+  return image ? referencePath(image) : '';
+}
+
+function referencePath(image:{url?:string}) {
   if (!image?.url) return '';
   try {
     const url = new URL(image.url,document.baseURI);

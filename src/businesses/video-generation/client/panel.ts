@@ -2,7 +2,7 @@ import { createHostHeaderRef } from '../../../ui/host-header.js';
 import { studioLayout, LAYOUT_CSS, DESIGN_CSS } from './studio-layout.js';
 import { imageRequest } from '../../canvas/canvas-store.js';
 import { finishLibraryImage } from '../../canvas/characters.js';
-import { independentCanvases, mentioned, newBoard, replaceTemplate, roleReference, useStudioValue, workspaceTarget } from './studio-state.js';
+import { independentCanvases, mentioned, newBoard, replaceTemplate, roleReference, roleReferences, useStudioValue, workspaceTarget } from './studio-state.js';
 import { studioPages, canvasRecords } from './studio-pages.js';
 import { composerTools } from './studio-composer.js';
 import { STUDIO_TOOLS_CSS } from './studio-theme.js';
@@ -428,8 +428,8 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
         }
         const settings = mode==='image' ? [spec.ratio] : [spec.ratio,spec.duration && spec.duration+t('studioSeconds'),spec.quality];
         const profiles = selectedRoles.map(entry=>{
-          const image = roleReference(entry);
-          return [t('roleProfile')+' '+JSON.stringify(entry.data.character.profile),image && '@'+JSON.stringify(image)].filter(Boolean).join('\n');
+          const images = mode==='image' ? [roleReference(entry)].filter(Boolean) : roleReferences(entry);
+          return [t('roleProfile')+' '+JSON.stringify(entry.data.character.profile),...images.map((image,i)=>t(i?'stLookRef':'stFaceRef')+' @'+JSON.stringify(image))].filter(Boolean).join('\n');
         });
         const prompt = [mode==='video' && t('stVideoSeed'),idea.trim(), settings.filter(Boolean).join(' · '),...profiles,
           ...refs.map(ref=>'@'+JSON.stringify(ref.localPath))].filter(Boolean).join('\n');

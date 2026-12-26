@@ -1,3 +1,4 @@
+import { characterFraming, characterViewError } from '../character-view.js';
 import { IMAGE_RATIOS, imageSize, type ImageRatio } from '../../image-spec.js';
 export { IMAGE_RATIOS, imageSize };
 import { artifactLink } from '../../media/assets/link.js';
@@ -65,7 +66,8 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
         seed: { type: 'integer', description: '可选随机种子。用户要求重新出图时使用不同 seed 并确认费用；相同参数的重复调用会复用已提交任务。' },
         ratio: { type: 'string', enum: [...IMAGE_RATIOS], description: '图片比例。图片创作/改图必须先取得用户确认；未指定时先询问并展示常用选项。视频参考图沿用项目已确认的画幅。' },
         quality: { type: 'string', enum: ['preview', 'high'], description: 'preview为约1K低分辨率预览；high为约2K高清图。图片创作助手先用preview，用户看过并确认后再询问是否另行付费出high。未提供时为high以保持既有视频参考图行为。' },
-        image: { type: 'string', description: 'edit_image 或 convert_reference 使用的原图公网URL、base64或本机路径。继续改图时传指定成果的 imageUrl。' },
+        image: { type: 'string', description: 'edit_image、convert_reference 或 create_character 的 full 视图使用的原图公网URL、base64或本机路径。继续改图时传指定成果的 imageUrl。' },
+        characterView: { type:'string', enum:['portrait','full'], description:'仅 create_character 使用。默认 portrait 单人正脸特写。full 为独立的正面全身照，需用 image 指定本人已审核的正脸特写，分别确认费用。' },
         characterType: { type: 'string', enum: ['realistic', 'stylized'], description: '仅create_character：realistic真人写实（风格选项第一位），stylized非真人动画/插画。须用户明确选择；未指定沿用stylized。convert_reference只允许stylized。' },
         style: { type: 'string', description: '已与用户确定的画面风格。真人写实选项仅用于人物create_character；商品、场景、道具按其材质和用途描述风格。convert_reference必须使用非真人艺术风格。' },
       },
@@ -99,6 +101,8 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
     timeoutMs: 480000,
     isConcurrencySafe() { return true; },
     async execute(args, exec) {
+      const viewError=characterViewError(args);
+      if (viewError) throw Object.assign(new Error(viewError),{code:'TOOL_INPUT_INVALID',diagnosticField:'characterView'});
       if (args?.operation === 'list_history') {
         if (['taskId', 'sourceTaskId', 'image', 'prompt', 'approvalSummary', 'ratio', 'quality', 'style', 'seed']
           .some(key => args?.[key] !== undefined)) throw Object.assign(new Error('list_history 只读列出版本，不能同时传入生成、编辑或任务参数。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'operation' });
@@ -117,7 +121,7 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
       if (!SEEDREAM_MODELS.includes(model)) throw Object.assign(new Error('请选择受支持的 Seedream 图片模型。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'imageModel' });
       if (args?.taskId !== undefined && !String(args.taskId).trim()) throw Object.assign(new Error('图片 taskId 不能为空白。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'taskId' });
       if (args?.taskId) {
-        const hasGenerationInput = ['prompt', 'approvalSummary', 'image', 'sourceTaskId', 'ratio', 'quality', 'style', 'seed']
+        const hasGenerationInput = ['prompt', 'approvalSummary', 'characterView', 'image', 'sourceTaskId', 'ratio', 'quality', 'style', 'seed']
           .some(key => args?.[key] !== undefined);
         if (hasGenerationInput || ![undefined, 'create_image', 'edit_image', 'create_character', 'convert_reference'].includes(args?.operation)) {
           throw Object.assign(new Error('taskId 仅用于查询已提交任务，不能同时携带新建、编辑或其他操作参数。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'taskId' });
@@ -180,11 +184,11 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
       } else if (operation === 'create_character') {
         const character = String(args?.prompt || '').trim();
         if (!character) throw Object.assign(new Error('请先确认角色外形设定，再生成角色参考图。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'prompt' });
-        if (args?.image) throw Object.assign(new Error('文生角色图不需要原图；已有图片请使用转换操作。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'image' });
+        if (args.characterView==='full') input=await resolveImageInput(args.image,'已确认的人脸特写',null,{allowRecentUpload:false});
         const appearance = characterType === 'realistic'
           ? '采用真人写实摄影风格，自然的皮肤纹理、真实的人体比例与柔和光影，不使用卡通、插画或动画造型。'
           : '采用明显的非真人插画或动画造型，不要输出摄影或看起来仍是真人的照片。';
-        prompt = `生成一张用于统一人物素材库的角色定妆参考图。角色设定：${character}。已确认风格：${style}。${appearance}清晰呈现角色的脸部、发型、服装及体型特征；画面仅一位对应角色。背景默认采用均匀、低对比的浅灰色纯色无缝背景，不出现纹理、渐变、场景物件或环境景观；若用户在角色设定或已确认要求中明确指定了其他背景，则严格采用该指定背景。不要画人物多视图拼图、分身或额外人物，不添加文字、字幕、Logo或水印。`;
+        prompt = `生成一张用于统一人物素材库的角色定妆参考图。角色设定：${character}。已确认风格：${style}。${appearance}${characterFraming(args.characterView)}画面仅一位对应角色。背景默认采用均匀、低对比的浅灰色纯色无缝背景，不出现纹理、渐变、场景物件或环境景观；若用户在角色设定或已确认要求中明确指定了其他背景，则严格采用该指定背景。不要画人物多视图拼图、分身或额外人物，不添加文字、字幕、Logo或水印。`;
       } else {
         input = await resolveImageInput(args?.image, '真人参考图');
         prompt = `将参考照片中的真人转换为明显的非真人艺术角色，风格：${style}。保留服装、发型、姿态、构图和场景关系，使用清晰的绘画或动画材质与造型，不要输出摄影、写实皮肤或看起来仍是真人照片的画面。不添加文字。`;

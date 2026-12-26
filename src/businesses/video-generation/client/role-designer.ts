@@ -1,5 +1,5 @@
 import { addCharacterImage, beginLibraryImage, characterConfig, characterModel, finishLibraryImage,
-  profileFields, saveCharacter, views, essentials, essentialView, canAnchor, characterSet } from '../../canvas/characters.js';
+  profileFields, saveCharacter, views, essentials, designViews, essentialView, canAnchor, characterSet } from '../../canvas/characters.js';
 import { versionKey, displayedVersion } from '../../canvas/types.js';
 import { imageRequest } from '../../canvas/canvas-store.js';
 import { canvasSpec } from '../../image-spec.js';
@@ -93,11 +93,11 @@ export function createRoleDesigner({React,h,t}:any) {
     const form = !offer && h('form',{onSubmit:e=>{e.preventDefault();if(!busy) void once(()=>commit(saveCharacter(draft)));}},
       h('h2',null,t('roleProfile')),
       h('div',{className:'mov-role-steps'},
-        ...essentials.map((key,i)=>h('button',{type:'button',key,disabled:busy || (i>0 && !images.portrait),
+        ...designViews.map((key,i)=>h('button',{type:'button',key,disabled:busy || (i>0 && !images.portrait),
           'aria-pressed':character.view===key,onClick:()=>update({...draft,character:{...character,view:key},
             displayVersion:images[key]?versionKey(images[key]):draft.displayVersion})},
-          h('strong',null,images[key]?'✓ ':String(i+1)+' ',t('stView_'+key)),h('small',null,views[key][1])))),
-      h('p',{role:'status'},t('stSet')+' '+count+'/3 · ',t(!images.portrait?'stFirst':count===3?'stReady':'stLockHint')),
+          h('strong',null,images[key]?'✓ ':i<essentials.length?String(i+1)+' ':'',t('stView_'+key)),h('small',null,views[key][1])))),
+      h('p',{role:'status'},t('stSet')+' '+count+'/'+essentials.length+' · ',t(!images.portrait?'stFirst':count===essentials.length?'stReady':'stLockHint')),
       h('fieldset',{disabled:busy,className:'mov-design-grid'},
         h('div',{className:'mov-design-stage'},
           current ? h('a',{href:current.image.url,target:'_blank',rel:'noreferrer'},h('img',{src:current.image.url,alt:current.image.name})) :

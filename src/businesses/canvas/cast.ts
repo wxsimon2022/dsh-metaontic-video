@@ -1,6 +1,6 @@
 import { maxImageInputs } from './image-inputs.js';
 import type { CanvasProject } from './canvas-store.js';
-import { characterCover, profileFields } from './characters.js';
+import { castReferences, characterCover, profileFields } from './characters.js';
 import type { ImageRef } from './types.js';
 
 // Resolve names only in this canvas. Explicit edges retain identity across renames.
@@ -41,20 +41,22 @@ export function castPrompt(project:CanvasProject,id:string,prompt:string,existin
   const images:ImageRef[]=[];
   const lines=cast.actors.map(({data})=>{
     const p=data.character.profile;
-    const ref=characterCover(data)?.image;
-    let label='';
-    if (ref) {
+    const numbers=castReferences(data).map(ref=>{
       const index=[...existing,...images].findIndex(r=>ref.assetId?
         r.assetId===ref.assetId && r.workspace===ref.workspace:ref.runId?r.runId===ref.runId:r.url===ref.url);
-      if (index<0) images.push(ref);
-      label='（参考图'+(index<0?existing.length+images.length:index+1)+'）';
-    }
+      if (index>=0) return index+1;
+      images.push(ref);
+      return existing.length+images.length;
+    });
+    const label=numbers.length===2
+      ? '（面部特征参考图片'+numbers[0]+'，身形、服装与配饰参考图片'+numbers[1]+'，两图是同一个人）'
+      : numbers.length?'（参考图'+numbers[0]+'）':'';
     const traits=(Object.keys(profileFields) as (keyof typeof p)[]).filter(k=>k!=='name' && (video || k!=='voice') && p[k]?.trim());
     return p.name.trim()+label+' '+traits.map(k=>profileFields[k]+'：'+p[k].trim()).join('，');
   });
   if (!lines.length) return {prompt,images};
   if (!prompt.trim()) throw Error('请描述镜头中发生的事。');
-  const result=cast.text+'\n\n出镜角色（保持各自的五官、发型和服装，不互换身份）\n'+lines.join('\n');
+  const result='出镜角色（保持各自的五官、发型和服装，不互换身份）\n'+lines.join('\n')+'\n\n'+cast.text;
   if (result.length>5000) throw Error('加入角色档案后描述超过 5000 字，请精简档案或镜头描述。');
   if (!video && existing.length+images.length>maxImageInputs) throw Error('普通参考图和角色图合计最多 6 张，请减少角色或参考图。');
   return {prompt:result,images};
