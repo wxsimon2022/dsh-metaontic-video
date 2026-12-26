@@ -15,9 +15,18 @@ export function CanvasEmptyState({create,template,browse,plan,roles}:{
   const [ratio,setRatio]=useState<'9:16'|'16:9'>('9:16');
   const update=(text:string)=>setDrafts({...drafts,[kind]:text});
   return <section className="mov-start" aria-label="快速开始">
+    <svg className="mov-start-scene" viewBox="0 0 220 96" aria-hidden="true">
+      <circle cx="147" cy="43" r="35" fill="currentColor" opacity=".07"/>
+      <circle cx="147" cy="43" r="21" fill="currentColor" opacity=".15"/>
+      <circle cx="147" cy="43" r="13" fill="#efa553"/>
+      <path d="M8 77Q46 72 68 48L89 60 115 33 158 62 189 43 220 56V96H8Z" fill="currentColor" opacity=".16"/>
+      <path d="M25 93Q87 46 137 61T220 50V96H25Z" fill="currentColor" opacity=".28"/>
+      <path d="M73 96Q149 65 171 71T220 59V96Z" fill="currentColor" opacity=".56"/>
+      <path d="M67 31q6-1 9 4 3-7 10-7m4-8q4 0 6 3 2-4 7-5M28 30V10h21m134 0h22v20m0 35v20h-22M49 85H28V65" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round"/>
+    </svg>
     <small className="mov-start-kicker"><CanvasIcon name="storyboard"/> METAONTIC CANVAS</small>
     <h2>从第一个镜头开始</h2>
-    <p>选择起点，创建可编辑草稿。生成前会单独确认费用。</p>
+    <p>写下想法，或选择一种方式开始。生成前会确认费用。</p>
     <div className="mov-start-choices">
       <button onClick={plan}><CanvasIcon name="plan"/><strong>AI 智能编排</strong><small>故事拆成分镜</small></button>
       <button onClick={roles}><CanvasIcon name="character"/><strong>选择演员</strong><small>从角色库开始</small></button>

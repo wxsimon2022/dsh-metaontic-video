@@ -953,7 +953,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
         <button className="mov-canvas-primary" disabled={busy || !!video.preparing || !!confirmation || !!video.offer}
           onClick={()=>{setReviewSelection(false);setRunner(true);}}><CanvasIcon name="run"/>{project.execution?'查看工作流':stale.size?'运行工作流 · '+stale.size+' 待更新':'运行工作流'}</button>
         <button onClick={()=>choose('')} title="素材库"><CanvasIcon name="assets"/><span>素材库</span></button>
-        <button aria-pressed={tasks} onClick={()=>setTasks(!tasks)}><CanvasIcon name="tasks"/>任务 · {attention ? activity.filter(item=>item.state==='failed'||item.state==='unknown').length+' 需处理' : active+' 进行中'}</button>
+        <button aria-pressed={tasks} onClick={()=>setTasks(!tasks)}><CanvasIcon name="tasks"/>任务{attention ? ' · '+ activity.filter(item=>item.state==='failed'||item.state==='unknown').length+' 需处理' : active?' · '+active+' 进行中':''}</button>
         <details className="mov-more-tools" onBlur={e=>{if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open=false;}}
           onKeyDown={e=>{if (e.key==='Escape') e.currentTarget.open=false;}}>
           <summary title="更多工具" aria-label="更多工具"><span>更多</span><CanvasIcon name="down"/></summary>
@@ -1024,7 +1024,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
       }}/>}
     {templatesOpen && <TemplateCenter project={project} workspace={workspace} upload={uploadAsset}
       apply={applyTemplate} close={()=>setTemplatesOpen(false)}/>}
-    {runner && <ExecutionDialog selectedInitially={reviewSelection} project={project} request={request} close={()=>setRunner(false)}
+    {runner && <ExecutionDialog updatesCount={stale.size} add={kind=>{setRunner(false);quick(kind);}} selectedInitially={reviewSelection} project={project} request={request} close={()=>setRunner(false)}
       save={execution=>change(old=>({...old,execution}))} send={item=>sendBatch(item,true)}
       merge={(node,clips)=>video.exportClips(node,clips,true)}
       query={node=>current.current.nodes.find(n=>n.id===node)?.data.video ? video.query(node,true) : resume(node)}/>}

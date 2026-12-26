@@ -2,19 +2,27 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CanvasProject, imageRequest } from '../../../businesses/canvas/canvas-store.js';
 import { currentStep, nextAction, planExecution, stepStatus, type Execution } from '../../../businesses/canvas/execution.js';
 import type { Job, Offer } from '../../../businesses/canvas/workbench.js';
+import { CanvasIcon } from './CanvasIcon.js';
 import { BatchDialog } from './BatchDialog.js';
 
 const states={ready:'待执行',running:'运行中',complete:'已完成',failed:'失败',unknown:'待核对',missing:'记录不匹配'};
 const kinds={image:'图片',video:'视频',export:'本地合并'};
 
-export function ExecutionDialog({selectedInitially=false,project,save,request,send,merge,query,close}:{
+export function ExecutionDialog({selectedInitially=false,add,updatesCount,project,save,request,send,merge,query,close}:{
+  add:(kind:'image'|'video')=>void; updatesCount:number;
   selectedInitially?:boolean; project:CanvasProject; save:(run?:Execution)=>boolean; request:typeof imageRequest;
   send:(offer:Offer)=>Promise<boolean>; merge:(node:string,clips:string[])=>Promise<boolean>;
   query:(node:string)=>Promise<void>; close:()=>void;
 }) {
   const dialog=useRef<HTMLDialogElement>(null);
-  const [selected,setSelected]=useState(selectedInitially);
-  const [updates,setUpdates]=useState(false);
+  const [mode,setMode]=useState<'all'|'selected'|'updates'>(selectedInitially?'selected':'all');
+  const targets=project.nodes.filter(n=>n.data.config||n.data.video||n.type==='video-merge');
+  const selection=targets.filter(n=>n.selected).length;
+  const options=[
+    {id:'all',label:'完整流程',hint:'复用已有结果',count:targets.length},
+    {id:'selected',label:'重做所选',hint:selection?'补齐上游素材':'请先选中生成节点',count:selection},
+    {id:'updates',label:'仅更新变化',hint:updatesCount?'保留旧版本':'暂无待更新结果',count:updatesCount},
+  ] as const;
   const [active,setActive]=useState(false);
   const [jobs,setJobs]=useState<Job[]>();
   const [error,setError]=useState('');
@@ -27,7 +35,7 @@ export function ExecutionDialog({selectedInitially=false,project,save,request,se
   let problem='';
   let step:Execution['steps'][number] | undefined;
   try {
-    plan=run || planExecution(project,selected,updates);
+    plan=run || planExecution(project,mode==='selected',mode==='updates');
     step=currentStep(project,plan,nodes);
   } catch (e) { problem=e.message; }
   const state=step && stepStatus(project,step);
@@ -67,32 +75,62 @@ export function ExecutionDialog({selectedInitially=false,project,save,request,se
 
   return <dialog ref={dialog} aria-label="工作流执行" className="mov-canvas-media-dialog mov-execution"
     onKeyDown={e=>e.stopPropagation()} onCancel={e=>{e.preventDefault();close();}}>
-    <header><h2>运行工作流</h2><strong>{done} / {plan?.steps.length || 0}</strong></header>
-    {!run && <label><input type="checkbox" checked={selected} onChange={e=>{setSelected(e.target.checked);setUpdates(false);setPage(0);}}/>
-      只重做所选节点，并补齐缺失的上游素材</label>}
-    {!run && <label><input type="checkbox" checked={updates} onChange={e=>{setUpdates(e.target.checked);setSelected(false);setPage(0);}}/>
-      只重做待更新结果及必要的上游依赖</label>}
-    <p>{updates?'保留原版本，更新计划内引用当前片段的连线，已固定的其他版本不变。':'默认复用已有图片和视频。'}每次付费生成前确认，本地合并自动进行。</p>
-    {!run && plan && <p>需生成 {plan.steps.filter(s=>!s.attempt && s.kind!=='export').length} 项 · 复用 {plan.steps.filter(s=>s.reused).length} 项</p>}
+    <header className="mov-run-title">
+      <span><CanvasIcon name="run"/></span><h2>运行工作流</h2>
+      {run && run.steps.length>0 && <strong aria-live="polite">{done} / {run.steps.length} 已完成</strong>}
+      <button aria-label="关闭工作流窗口" title={run&&step?'暂停并返回画布':'返回画布'} onClick={close}><CanvasIcon name="close"/></button>
+    </header>
+    <div className="mov-run-body">
+    {!run && !targets.length ? <section className="mov-run-empty">
+      <div aria-hidden="true"><CanvasIcon name="prompt"/><i/><CanvasIcon name="image"/><i/><CanvasIcon name="video"/></div>
+      <h3>先添加一个生成节点</h3>
+      <p>角色、文字和参考图可作为素材。添加节点后，在画布上连接素材并填写描述。</p>
+      <div className="mov-run-add">
+        <button onClick={()=>add('image')}><CanvasIcon name="image"/>添加图片节点</button>
+        <button onClick={()=>add('video')}><CanvasIcon name="video"/>添加视频节点</button>
+      </div>
+      <small>添加节点不会提交生成任务。</small>
+    </section> : <>
+    {!run && <fieldset className="mov-run-modes">
+      <legend>运行范围</legend>
+      {options.map(option=><label key={option.id}>
+        <input type="radio" name="executionMode" value={option.id} checked={mode===option.id} disabled={!option.count}
+          onChange={()=>{setMode(option.id);setPage(undefined);setError('');}}/>
+        <strong>{option.label}</strong><small>{option.hint}</small>
+      </label>)}
+    </fieldset>}
+    {mode==='updates' && !run && <p>更新计划内引用当前片段的连线，已固定的其他版本保持不变。</p>}
+    {run && run.steps.length>0 && <progress aria-label="工作流进度" value={done} max={run.steps.length}/>}
+    {!run && plan && <div className="mov-run-stats">
+      <strong>执行计划</strong><span>需生成 {plan.steps.filter(s=>!s.attempt && s.kind!=='export').length} 项</span>
+      <span>复用 {plan.steps.filter(s=>s.reused).length} 项</span>
+      {plan.steps.some(s=>s.kind==='export'&&!s.attempt) && <span>本地合并 {plan.steps.filter(s=>s.kind==='export'&&!s.attempt).length} 项</span>}
+    </div>}
     {pages>1 && <header>
       <button disabled={!visible} onClick={()=>setPage(visible-1)}>上一页</button>
       <button onClick={()=>setPage(undefined)}>跟随进度 · {visible+1}/{pages}</button>
       <button disabled={visible+1===pages} onClick={()=>setPage(visible+1)}>下一页</button>
     </header>}
-    <ol>{plan?.steps.slice(visible*pageSize,(visible+1)*pageSize).map(s=>{
+    {plan && <ol>{plan.steps.slice(visible*pageSize,(visible+1)*pageSize).map(s=>{
       const node=nodes.get(s.node);
       const data=node?.data;
       const status=stepStatus(project,s,node);
       const message=data?.pending?.run?.message || data?.videoPending?.run?.message || data?.exportRun?.message;
-      return <li key={s.node} aria-current={step===s?'step':undefined}>
+      return <li key={s.node} data-state={status} aria-current={step===s?'step':undefined}>
+        <i><CanvasIcon name={s.kind==='export'?'layout':s.kind}/></i>
         <strong>{node?.data.title || (node?.type==='video-extend'?'续拍':kinds[s.kind])} · 节点 {numbers.get(s.node) || '已移除'}</strong>
         <span>{s.reused && status==='complete'?'复用':states[status]}</span>
         <small>{(status!=='ready' && status!=='complete' && message) || data?.video?.prompt || data?.config?.prompt || data?.exportRun?.localPath}</small>
       </li>;
-    })}</ol>
+    })}</ol>}
     {(problem || error) && <p role="alert">{problem || error}</p>}
     {state==='missing' && <p>任务记录已变化，请核对原任务后重新规划。</p>}
     {run && !step && !problem && <p role="status">全部步骤已完成，结果保存在对应节点。</p>}
+    {!run && plan && !step && <p role="status">所有结果均可复用，无需再次生成。</p>}
+    {run && <small>暂停后可以继续。结束计划会清除进度并保留节点结果。已提交的任务不会取消。</small>}
+    {!run && plan && step && <small>每次付费生成前都需确认，本地合并自动进行。</small>}
+    </>}
+    </div>
     <footer>
       <button onClick={close}>{run && step?'暂停并返回画布':'返回画布'}</button>
       {run && !active && <button onClick={()=>{if (save(undefined)) setError('');}}>结束计划</button>}
@@ -100,7 +138,6 @@ export function ExecutionDialog({selectedInitially=false,project,save,request,se
       {!problem && step && !active && (state==='ready' || state==='failed' || state==='running') &&
         <button className="mov-canvas-primary" onClick={start}>{state==='failed'?'重试当前步骤':run?'继续执行':'开始执行'}</button>}
     </footer>
-    <small>暂停后可重新打开继续执行。结束计划会清除执行进度，保留节点结果。两种操作都不会取消已提交的任务。</small>
     {jobs && <BatchDialog jobs={jobs} request={request} send={async item=>{
       const ok=await send(item);
       if (!ok) setActive(false);
