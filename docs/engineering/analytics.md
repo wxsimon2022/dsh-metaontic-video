@@ -2,6 +2,8 @@
 
 插件在后台向服务端 `/api/v1/analytics/events` 发送白名单事件；控制台 `/admin/#/plugin-analytics` 通过登录后接口查看聚合与设备列表。服务端代码位于独立的 MetaOnticVideoService 仓库。
 
+查询入口见[拉取插件上报的服务端报错](pull-reported-errors.md)，包含控制台定位、管理员接口、游标分页和按版本汇总示例。
+
 只有 `release` 构建渠道且版本为正式格式 `X.Y.Z` 才参与统计：测试版（如 `3.22.9-test.2`）、未注入版本号的开发构建，以及 `npm run install:local` 生成的本地安装包都直接返回空实现，不写匿名身份文件、不起定时器、不发任何请求，也不占用队列。本地包仍保留 package.json 版本用于 DSH 安装、版本显示和更新兼容；构建渠道 `local` 单独关闭统计。匿名统计开关关闭时，正式版也不发送。
 
 ## 不影响创作
