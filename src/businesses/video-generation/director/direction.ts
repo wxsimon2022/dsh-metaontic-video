@@ -1,5 +1,7 @@
 // Advice for the author, never injected as new facts into an approved take.
 const genres = [
+  ['电影预告片',/电影预告片|先导片|film trailer/i,'先抛出未解问题，再逐步提高风险，最后留下悬念。不要提前泄露结局。'],
+  ['旅行日志',/vlog|旅行日志|旅行日记/i,'保持行进方向，以第一视角细节串起出发、途中发现和抵达。'],
   ['喜剧',/喜剧|搞笑|段子|反转|COMEDY/i,'先让观众相信一个预期，用动作或一句原话推翻它。笑点前让出半拍，笑点后看听者反应，不用旁白解释。'],
   ['真人口播',/口播|出镜讲解|talking.?head/i,'先给观看理由，视线落镜头，换气时自然移开再回来。手势只强调关键词，景别稳定，不切断一句话。'],
   ['音乐影像',/\bMV\b|音乐短片|music.video/i,'按已有节拍或歌词段落安排动作落点，同一意象在段落间变化。不猜 BPM，不虚构已有音轨。'],
@@ -25,7 +27,10 @@ export function direction(idea:string, kind='', role='quick', scenery=false) {
   const acting=scenery?'空镜只写环境中的运动，不补人物或表演。':'有人物才写视线落点、重心和动作反馈；交接先托稳再松手，听者反应不抢词。';
   const sound='有声时让声源与动作同步，保留换气和反应时间；无声不补声音。跨镜承接方向、道具归属、光源和声场。';
   const audit='按创意、因果、镜头、表演、摄影、连续性、声音、可执行性核对。只标问题镜号与证据，区分缺少描述和实际错误。';
-  const camera=scenery?'远景先交代地形与日照方向，长焦压缩远近层次，留自然运动作切点。':
+  const constrained=/固定机位|固定镜头|锁定机位|不运镜|一镜到底|不切镜|单镜头|static camera|one take|single shot/i.test(idea);
+  const camera=constrained
+    ?'镜头约束优先：固定机位只安排画内运动，一镜到底时只用连续走位、景深与焦点变化承接情绪，忽略冲突的切镜建议。'
+    :scenery?'远景先交代地形与日照方向，长焦压缩远近层次，留自然运动作切点。':
     /对话|短剧|对白/.test(idea+kind)?'建立双人位置后在180度轴线同侧拍正反打，50mm中近景保留视线空间。先说话再切听者反应，标明持物手、道具归属和下镜起始姿态。':
     /商品|产品|美食/.test(idea+kind)?'先交代产品比例，再用85mm近摄和侧逆光展示材质，操作动作中切细节，保持包装方向。':
     '根据空间用广角交代前后景、标准焦段跟随动作或长焦收取细节。主光、轮廓光和色温服从现场，逆光时保留主体层次。';
@@ -35,7 +40,7 @@ export function direction(idea:string, kind='', role='quick', scenery=false) {
     'prompt-engineer':'用主体与起始构图、动作变化、机位与落点、光线、声音的顺序写当前镜头。逐字保留台词、说话人和约束，删除策划解释及重复修饰，禁止把审核意见写进画面。'+sound,
     director:premise+audit,quick:premise+shot+acting+sound,
   };
-  return '【导演建议 · '+label+'】仅在符合原需求时采用，已确认的事实、风格、声音和对白优先。'+(rules[role] || premise)+cinematography(label,role)+(['quick','storyboard','director'].includes(role)?camera:'');
+  return '【导演建议 · '+label+'】仅在符合原需求时采用，已确认的事实、风格、声音和对白优先。'+(rules[role] || premise)+(constrained?'':cinematography(label,role))+(['quick','storyboard','director'].includes(role)?camera:'');
 }
 
 export interface Take {
@@ -90,9 +95,19 @@ export function reviewTakes(takes:Take[],scenery=false) {
     return shots;
   });
   const motionNote=repeatedMoves(sequence);
+  const joins:string[]=[];
+  for(let i=1;i<takes.length;i++) {
+    const left=takes[i-1],right=takes[i];
+    const a=left.visual,b=right.visual;
+    for(const [first,second,label] of [['左手','右手','持物手'],['向左','向右','运动方向'],['左侧光','右侧光','主光方向']]) {
+      if((a.includes(first)&&!a.includes(second)&&b.includes(second)&&!b.includes(first))||
+        (a.includes(second)&&!a.includes(first)&&b.includes(first)&&!b.includes(second)))
+        joins.push(left.id+'→'+right.id+' '+label+'变化，复核动作或转场依据。');
+    }
+  }
   const action=motionNote?'核对重复运镜':score<80?'重构问题镜头':score<90?'局部优化':'进入人工复核';
   const gaps=dimensions.filter(d=>d.targets.length).map(d=>d.name+'（'+d.targets.join('、')+'）'+d.advice);
-  return {score,action,dimensions,motionNote,summary:motionNote+'分镜描述覆盖度 '+score+'/100，建议'+action+'。仅为规则提示，不代表成片质量或审批。'+gaps.join('；')};
+  return {score,action,dimensions,motionNote,summary:motionNote+joins.slice(0,4).join('')+'分镜描述覆盖度 '+score+'/100，建议'+action+'。仅为规则提示，不代表成片质量或审批。'+gaps.join('；')};
 }
 
 

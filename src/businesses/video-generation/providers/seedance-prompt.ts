@@ -53,9 +53,10 @@ function timelineOf(source: string) {
 function markedCameraConflict(text: string) {
   const groups = [...text.matchAll(/^\s*【(?:镜头运动|运镜)】([^\r\n]*)/gm)];
   return groups.some(([, rule]) => {
+    if (/随后|然后|先固定|再切|转为|[“”「」"]/.test(rule)) return false;
     const instructions = rule.split(/[、，,；;]/).map(value => value.trim());
-    return instructions.some(value => /^(固定机位|固定|不运镜)$/.test(value)) &&
-      instructions.some(value => /^(?:缓慢|快速)?(?:推进|拉远|横移|环绕|升降|跟拍)$/.test(value));
+    return instructions.some(value => /^(固定机位|固定镜头|锁定机位|固定|不运镜)$/.test(value)) &&
+      instructions.some(value => /^(?:缓慢|快速)?(?:推进|推近|拉远|横移|环绕|升降|跟拍)(?:至.+|到.+)?$/.test(value));
   });
 }
 

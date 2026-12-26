@@ -11,8 +11,13 @@ export function readLocal(key:string, fallback:any) {
   return fallback;
 }
 
-export function replaceTemplate(value:string, choices:string[], next:string) {
-  return [...value.split('\n').filter(line => !choices.includes(line.trim())), next].join('\n').trim().slice(0,4000);
+export function replaceTemplate(value:string, choices:string[], next:string, preserveDetails=false) {
+  if(!preserveDetails) return [...value.split('\n').filter(line=>!choices.includes(line.trim())),next].join('\n').trim().slice(0,4000);
+  const lines=value.split('\n').map(line=>{
+    const seed=choices.find(choice=>line.startsWith(choice));
+    return seed?line.slice(seed.length):line;
+  });
+  return [...lines,next].join('\n').replace(/\n{3,}/g,'\n\n').trim();
 }
 
 export class StudioRoleError extends Error {

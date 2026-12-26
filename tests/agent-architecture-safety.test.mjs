@@ -7,7 +7,7 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 const root=process.cwd(),folder=await mkdtemp(path.join(tmpdir(),'agent-architecture-'));
 const modules=['contracts/json-content','approvals/presentation.guard','approvals/approval.presenter','projects/operation.repository','contracts/commands','projects/project.service','roles/context.composer','reviews/global-review','evaluation/benchmark','workflows/compile.handler'];
-await build({stdin:{contents:modules.map(m=>`export * from '${root}/src/businesses/film-production/${m}.ts';`).join('\n'),resolveDir:root},outfile:path.join(folder,'api.mjs'),bundle:true,platform:'node',format:'esm'});
+await build({stdin:{contents:modules.map(m=>`export * from './src/businesses/film-production/${m}.ts';`).join('\n'),resolveDir:root},outfile:path.join(folder,'api.mjs'),bundle:true,platform:'node',format:'esm'});
 const api=await import(pathToFileURL(path.join(folder,'api.mjs')).href);
 after(()=>rm(folder,{recursive:true,force:true}));
 const artifact=(revision=1)=>({revision,data:{theme:'等待之后伸出手',logline:'女孩放下工具，将椅子递给父亲。'}});

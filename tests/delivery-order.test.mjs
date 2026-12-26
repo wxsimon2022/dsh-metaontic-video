@@ -5,14 +5,17 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 // 交付副本可能被改名，守卫要靠文件大小认领，所以用一张可控的大小表替掉真实文件系统。
 const sizes=new Map();
+const sizeKey=target=>path.resolve(target);
+const registerSize=(file,bytes)=>sizes.set(sizeKey(file),bytes);
 const stat=async target=>{
+ target=sizeKey(target);
  if(!sizes.has(target)){const error=new Error(`ENOENT ${target}`);error.code='ENOENT';throw error;}
  return {isFile:()=>true,size:sizes.get(target)};
 };
 const ctx=vm.createContext({path,process,stat,reportOutcome:()=>{},appendRequestLog:async()=>{}});
 vm.runInContext(sourceOf('businesses/video-generation/workflow/result-state','businesses/video-generation/workflow/delivery-order')+'\nObject.assign(globalThis,{createDeliveryOrderGuard});',ctx);
 
-const merged='/w/merged-30s.mp4';
+const merged=path.resolve('/w/merged-30s.mp4');
 const segments=['/w/01-generate.mp4','/w/02-extend.mp4'];
 const runDir='/w/segments/20261102-201600';
 const dir=runDir.split('/').slice(0,-1).join('/');
@@ -74,11 +77,11 @@ test('相对路径按会话工作目录解析，同样能识别顺序',async()=>
 
 test('成片与分段被改名到交付目录后，按文件字节数认领并照样拦顺序',async()=>{
  // 真实现场：成片另存为 final/naiman-60s.mp4，分段换成交付目录里的 15s 副本，路径与记录的完全不同，只有大小对得上。
- sizes.set(merged,900);sizes.set(segments[0],300);sizes.set(segments[1],301);
+ registerSize(merged,900);registerSize(segments[0],300);registerSize(segments[1],301);
  const h=await setup();
- sizes.set('/w/final/naiman-60s.mp4',900);
- sizes.set('/w/20261102-200111-15s.mp4',300);
- sizes.set('/w/20261102-200830-15s.mp4',301);
+ registerSize('/w/final/naiman-60s.mp4',900);
+ registerSize('/w/20261102-200111-15s.mp4',300);
+ registerSize('/w/20261102-200830-15s.mp4',301);
  const copies=['/w/20261102-200111-15s.mp4','/w/20261102-200830-15s.mp4'];
  const decision=await h.guard.gate(h.present(...copies,'/w/final/naiman-60s.mp4'));
  assert.equal(decision.kind,'deny');
@@ -88,7 +91,7 @@ test('成片与分段被改名到交付目录后，按文件字节数认领并�
 
 test('暂停时只有部分合并也不能登记卡片，改用正文交付',async()=>{
  const earlier='/w/20261102-201600-30s.mp4';
- sizes.set(earlier,700);sizes.set(merged,900);sizes.set(segments[0],300);sizes.set(segments[1],301);
+ registerSize(earlier,700);registerSize(merged,900);registerSize(segments[0],300);registerSize(segments[1],301);
  const guard=ctx.createDeliveryOrderGuard();
  const session={header:{cwd:'/w'}};
  const present=(...paths)=>({name:'present',agent:{session},arguments:{files:paths.map(p=>({path:p}))}});
@@ -100,7 +103,7 @@ test('暂停时只有部分合并也不能登记卡片，改用正文交付',asy
 });
 
 test('部分交付（有分段失败）时不许登记卡片',async()=>{
- sizes.set(merged,900);sizes.set(segments[0],300);
+ registerSize(merged,900);registerSize(segments[0],300);
  const guard=ctx.createDeliveryOrderGuard();
  const session={header:{cwd:'/w'}};
  await guard.remember(session,{status:'succeeded',partial:true,merged:true,videoPath:merged,segmentsDir:'/w/segments/20261102-201600',segments:[{index:1,status:'succeeded',localPath:segments[0]}]});
@@ -110,7 +113,7 @@ test('部分交付（有分段失败）时不许登记卡片',async()=>{
 });
 
 test('待查询（pendingTaskId）时不许登记卡片',async()=>{
- sizes.set(merged,900);sizes.set(segments[0],300);
+ registerSize(merged,900);registerSize(segments[0],300);
  const guard=ctx.createDeliveryOrderGuard();
  const session={header:{cwd:'/w'}};
  await guard.remember(session,{status:'succeeded',merged:true,pendingTaskId:'task-x',videoPath:merged,segmentsDir:'/w/segments/20261102-201600',segments:[{index:1,status:'succeeded',localPath:segments[0]}]});
@@ -119,7 +122,7 @@ test('待查询（pendingTaskId）时不许登记卡片',async()=>{
 
 test('登记里带中间版本的成片会被拦下',async()=>{
  const earlier='/w/20261102-201600-30s.mp4';
- sizes.set(earlier,700);sizes.set(merged,900);sizes.set(segments[0],300);sizes.set(segments[1],301);
+ registerSize(earlier,700);registerSize(merged,900);registerSize(segments[0],300);registerSize(segments[1],301);
  const guard=ctx.createDeliveryOrderGuard();
  const session={header:{cwd:'/w'}};
  const present=(...paths)=>({name:'present',agent:{session},arguments:{files:paths.map(p=>({path:p}))}});
