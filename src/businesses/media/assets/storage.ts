@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, realpath, lstat, readdir, readFile, writeFile, rename, rm, open, link } from 'node:fs/promises';
+import { mkdir, realpath, lstat, readdir, readFile, writeFile, rm, open, link } from 'node:fs/promises';
+import { publishFile as rename } from '../../../shared/utils/atomic-rename.js';
 import { dshHome } from '../../../shared/paths/index.js';
 
 const LIMIT = 100 * 1024 * 1024;

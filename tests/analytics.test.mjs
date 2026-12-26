@@ -532,6 +532,8 @@ test('reported configuration and review errors use fixed field names without exp
     ['film_project',{action:'create'},Object.assign(Error('UNKNOWN_PROFILE_DIMENSION:format:private'),{diagnosticField:'format'}),'UNKNOWN_PROFILE_DIMENSION: field=format'],
     ['film_project',{action:'configure_profile'},Error('INVALID_PROFILE_SELECTION:private'), 'INVALID_PROFILE_SELECTION: action=configure_profile field=projectSpec'],
     ['video_script', {}, Object.assign(Error('请填写私密渠道的密钥值'), { code: 'CONFIG_MISSING', missingField: 'textApiKey' }), 'CONFIG_MISSING: field=textApiKey'],
+    ['film_project',{action:'submit'},Error('SCHEMA_REQUIRED_ARRAY:dialogue:private'),'SCHEMA_REQUIRED_ARRAY: field=dialogue'],
+    ['video_prepare_image',{operation:'create_image'},Object.assign(Error('private'),{code:'CONFIG_MISSING',missingField:'metaonticApiKey'}),'CONFIG_MISSING: operation=create_image field=metaonticApiKey'],
     ['video_project', { action: 'review' }, Object.assign(Error('未知字段=secretCredential'), { code: 'REVIEW_SPEC_FIELDS_INVALID', diagnosticField: 'unsupported_parameter' }), 'REVIEW_SPEC_FIELDS_INVALID: action=review field=unsupported_parameter'],
     ['video_project', { action: 'storyboard' }, Object.assign(Error('/Users/private/script.md'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'scriptPath' }), 'TOOL_INPUT_INVALID: action=storyboard field=scriptPath'],
     ['video_project', { action: 'review', projectId: 'project-123', specification: { prompt: 'private prompt', ratio: '16:9' } }, Object.assign(Error('private validation'), { code: 'TOOL_INPUT_INVALID' }), 'TOOL_INPUT_INVALID: action=review input_fields=projectId,specification.prompt,specification.ratio'],

@@ -207,3 +207,52 @@ test('winget 源不可用与查询无结果分别处理',()=>{
    assert.equal(api.classifyFfmpegInstallFailure(msg,1),'network_or_source');
  assert.equal(api.classifyFfmpegInstallFailure('No package found matching input criteria',1),'package_not_found');
 });
+
+test('粘贴 Authorization 请求头时，独立和共享密钥只保留一次令牌',()=>{
+  const config={connectionMode:'metaontic',metaonticApiKey:' Bearer video ',imageUseVideoKey:false,
+    textApiKey:'Authorization: Bearer test-text',imageApiKey:'bearer test-image'};
+  assert.equal(api.resolveApiKey(config),'video');
+  assert.equal(api.resolveTextApiKey(config),'test-text');
+  assert.equal(api.resolveApiKey(api.textConfig(config)),'test-text');
+  assert.equal(api.resolveApiKey(api.imageConfig(config)),'test-image');
+  assert.equal(config.metaonticApiKey,' Bearer video ');
+  for(const metaonticApiKey of ['Bearer','Bearer Bearer invalid','one\ntwo','Authorization: Basic invalid'])
+    assert.equal(api.resolveApiKey({metaonticApiKey}),'');
+});
+
+test('Windows 备用安装命令与本次审批一致，默认只执行一次 winget',async()=>{
+  const commands=[];
+  const context=vm.createContext({
+    approvalPolicy:()=> 'ask',resolveBinary:(_,key,fallback)=>fallback,
+    ffmpegInstallOptions:(_,target)=>api.ffmpegInstallOptions('win32',target),
+    findInstalledFfmpeg:async()=>null, probeBinaryVersion:async()=>null,
+    tail:value=>value,runProcess:async cmd=>{commands.push(cmd);return {code:1,stderr:'network error'};},
+  });
+  vm.runInContext(sourceOf('businesses/video-generation/tools/video-setup','businesses/video-generation/workflow/approval'),context);
+  for(const target of ['ffmpeg','chocolatey']) {
+    const args={target,install:true};
+    const approval=context.setupGate({},{arguments:args});
+    assert.equal(approval.kind,'ask');
+    const result=await context.setupTool({}).execute(args,{});
+    assert.equal(result.failureReason,'network_or_source');
+    assert.ok(approval.reason.includes(commands.at(-1)));
+    assert.equal(result.installCommand,commands.at(-1));
+  }
+  assert.equal(commands.length,2);
+  assert.match(commands[0],/^winget install /);
+  assert.equal(commands[1],'choco install ffmpeg');
+  assert.throws(()=>api.ffmpegInstallOptions('linux','chocolatey'),{code:'TOOL_INPUT_INVALID'});
+  assert.equal(api.resolveBinary({ffmpegBinary:'"C:\\Program Files\\ffmpeg.exe"'},'ffmpegBinary','ffmpeg'),'C:\\Program Files\\ffmpeg.exe');
+});
+
+test('重复的旧版主风格不再引入冲突，保留其他明确选择和真实冲突校验',()=>{
+  for(const preset of ['cinematic_realism','rural_documentary','minidv','stylized_animation']){
+    for(const styles of [preset,[preset]]) {
+      const profile=api.scriptCreativeProfile(JSON.stringify({styles,cinematography:['fixed']}),preset);
+      assert.deepEqual(profile,{cinematography:['fixed']});
+      assert.ok(api.scriptPrompt({idea:'民勤',style_profile:preset,creative_profile:profile,totalSeconds:15}));
+    }
+  }
+  const profile=api.scriptCreativeProfile('{"styles":["commercial"]}','minidv');
+  assert.throws(()=>api.scriptPrompt({idea:'民勤',style_profile:'minidv',creative_profile:profile,totalSeconds:15}),/CREATIVE_PROFILE_CONFLICT/);
+});

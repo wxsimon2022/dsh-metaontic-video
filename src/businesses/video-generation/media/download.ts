@@ -1,6 +1,7 @@
 /** media/download：从宿主入口拆出的独立职责模块。 */
 import { type RunOptions } from '../providers/types.js';
-import { mkdir, rename, rm } from 'node:fs/promises';
+import { mkdir, rm } from 'node:fs/promises';
+import { publishFile as rename } from '../../../shared/utils/atomic-rename.js';
 import path from 'node:path';
 import { uniqueSuffix } from '../utils/files.js';
 import { pipeline } from 'node:stream/promises';

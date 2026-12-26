@@ -43,7 +43,7 @@ export function classifyError(statusCode, data) {
     const hint = statusCode === 401
       ? '请在插件设置核对当前接入的 API密钥是否填写正确、未过期或撤销，并确认已保存。'
       : '请在插件设置核对当前接入，并向服务商确认账号权限、额度以及该 API密钥是否可调用所选模型和渠道。';
-    return { code: 'provider_auth', message: `服务鉴权未通过（${statusCode}）。${hint}若配置无误，请联系客服核查。` };
+    return { code: 'provider_auth', message: `服务鉴权未通过（${statusCode}）。${hint}请先运行设置页的连接检查，修正前不要原样重试。已有任务请保留任务 ID，恢复后先查原任务。若配置无误，请联系客服核查。` };
   }
   if (statusCode === 404) {
     return {
@@ -96,13 +96,13 @@ export function abortError(): CodedError {
 }
 
 /**
- * 轮询查询失败里哪些值得重试：网络中断、超时、5xx、限流、以及现有策略允许有界重查的 401/403（鉴权失败，不猜测成因）。
+ * 轮询查询失败里哪些值得重试：网络中断、超时、5xx 和限流。鉴权失败保留任务，修正配置后由用户恢复。
  * 4xx 里那些明确的请求错误（比如路径不对、任务 ID 非法）重试也没用，重试只是白等。
  */
 export function isRetryablePollError(failure): boolean {
-  if (!failure || failure.code === 'ABORTED') return false;
+  if (!failure || failure.code === 'ABORTED' || failure.code === 'provider_auth') return false;
   const status = Number(failure.status);
   if (!Number.isFinite(status)) return true;
   if (status >= 500) return true;
-  return status === 401 || status === 403 || status === 408 || status === 429;
+  return status === 408 || status === 429;
 }

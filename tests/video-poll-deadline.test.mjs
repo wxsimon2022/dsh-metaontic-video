@@ -64,3 +64,16 @@ test('a successful provider response without a video remains queryable', async t
   assert.equal(result.status, 'unknown');
   assert.equal(result.errorCode, 'provider_bad_response');
 });
+
+test('401/403 stop polling immediately with the original ID even with a retry budget',async t=>{
+  let status=401;
+  const calls=t.mock.method(globalThis,'fetch',async()=>Response.json({error:{message:'denied'}},{status}));
+  for(status of [401,403]){
+    const before=calls.mock.callCount();
+    const result=await waitForCompletion({maxWaitMs:5000,pollIntervalMs:10,pollErrorRetries:5},'saved-task',undefined);
+    assert.equal(calls.mock.callCount()-before,1);
+    assert.equal(result.status,'unknown');
+    assert.equal(result.errorCode,'provider_auth');
+    assert.equal(result.taskId,'saved-task');
+  }
+});

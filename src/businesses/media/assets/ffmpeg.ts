@@ -10,7 +10,9 @@ import { FFMPEG_INSTALLS } from '../../../shared/constants/plugin.js';
 /* ---------------- 分段下载与 ffmpeg 合并 ---------------- */
 
 export function resolveBinary(config, key, fallback) {
-  return String(ref(config, key, '')).trim() || fallback;
+  const path = String(ref(config, key, '')).trim();
+  // Windows “Copy as path” wraps the whole executable name in double quotes.
+  return path.replace(/^"([^"]+)"$/, '$1') || fallback;
 }
 
 /** 跑一个子进程并收全输出；找不到可执行文件时归一化成 ffmpeg_missing。 */
@@ -101,7 +103,9 @@ const HOMEBREW_BOOTSTRAP = FFMPEG_INSTALLS.macosBootstrap.command;
  * 只给「装一次就完事」的官方渠道：macOS 走 Homebrew，Windows 走 winget（备选 choco），
  * Linux 同时给 Debian 系与 Fedora 系——用户照着抄一行就行。
  */
-export function ffmpegInstallOptions(platform = currentPlatform()) {
+export function ffmpegInstallOptions(platform = currentPlatform(), target='ffmpeg') {
+  if (target==='chocolatey' && platform!=='win32')
+    throw Object.assign(new Error('Chocolatey 仅适用于 Windows。'),{code:'TOOL_INPUT_INVALID',diagnosticField:'target'});
   if (platform === 'darwin') {
     return {
       os: 'macOS',
@@ -119,10 +123,9 @@ export function ffmpegInstallOptions(platform = currentPlatform()) {
   if (platform === 'win32') {
     return {
       os: 'Windows',
-      installs: [
-        FFMPEG_INSTALLS.windows,
-        FFMPEG_INSTALLS.windowsChoco,
-      ],
+      installs: target==='chocolatey'
+        ? [FFMPEG_INSTALLS.windowsChoco, FFMPEG_INSTALLS.windows]
+        : [FFMPEG_INSTALLS.windows, FFMPEG_INSTALLS.windowsChoco],
       bootstrap: null,
     };
   }
@@ -188,7 +191,7 @@ export async function wingetFfmpegPaths(env: NodeJS.ProcessEnv, list = (dir:stri
           .map(entry=>entry.name).sort((a,b)=>b.localeCompare(a,'en',{numeric:true})).slice(0,6);
       } catch { return []; }
     };
-    for (const name of await dirs(root,/^Gyan\.FFmpeg_Microsoft\.Winget\.Source_[a-z0-9]+$/i)) {
+    for (const name of await dirs(root,/^Gyan\.FFmpeg(?:\.Essentials)?_Microsoft\.Winget\.Source_[a-z0-9]+$/i)) {
       const pkg=win.join(root,name);
       for (const folder of await dirs(pkg,/^(?:ffmpeg-[a-z0-9._-]+|bin)$/i)) {
         paths.add(folder.toLowerCase()==='bin' ? win.join(pkg,folder,'ffmpeg.exe') : win.join(pkg,folder,'bin','ffmpeg.exe'));

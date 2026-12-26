@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile, rename, rm } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { publishFile as rename } from '../../../shared/utils/atomic-rename.js';
 import path from 'node:path';
 import { dshHome } from '../../../shared/paths/index.js';
 import { DATA_DIR } from '../../../shared/constants/plugin.js';

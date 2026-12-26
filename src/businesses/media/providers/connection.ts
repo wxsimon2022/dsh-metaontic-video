@@ -24,9 +24,16 @@ export function connectionLabel(config) {
   return isMetaontic(config) ? 'MetaOntic AI' : '火山引擎';
 }
 
+// Accept a pasted Authorization header without sending a duplicate Bearer prefix.
+export function normalizeCredential(raw:unknown) {
+  const value=String(raw??'').trim();
+  const token=value.replace(/^(?:authorization:[ \t]*)?bearer(?:[ \t]+|$)/i,'');
+  return /\s|^authorization:|^bearer$/i.test(token) ? '' : token;
+}
+
 export function resolveApiKey(config) {
-  if (isMetaontic(config)) return String(ref(config, 'metaonticApiKey', '')).trim();
-  if (isVolcengine(config)) return String(ref(config, 'volcengineApiKey', '')).trim();
+  if (isMetaontic(config)) return normalizeCredential(ref(config, 'metaonticApiKey', ''));
+  if (isVolcengine(config)) return normalizeCredential(ref(config, 'volcengineApiKey', ''));
   throw Object.assign(new Error('请在设置页选择 MetaOntic AI 或火山引擎直连并保存配置。'), {
     code: 'CONFIG_MISSING', missingField: 'connectionMode',
   });
@@ -124,14 +131,14 @@ export function snapshotConfig(config) {
 /** 文本模型这次调用实际用哪把密钥：共用时就是视频密钥，关了共用就用文本模型自己的那把（没填返回空）。 */
 export function resolveTextApiKey(config) {
   if (!isMetaontic(config) || ref(config, 'imageUseVideoKey', true) !== false) return resolveApiKey(config);
-  return String(ref(config, 'textApiKey', '')).trim();
+  return normalizeCredential(ref(config, 'textApiKey', ''));
 }
 
 /** 文本模型沿用当前地址；关了共用密钥时用文本模型自己的 API密钥，没填就停下来让用户补。 */
 export function textConfig(config) {
   const snapshot = snapshotConfig(config);
   if (!isMetaontic(snapshot) || ref(snapshot, 'imageUseVideoKey', true) !== false) return snapshot;
-  const key = String(ref(snapshot, 'textApiKey', '')).trim();
+  const key = normalizeCredential(ref(snapshot, 'textApiKey', ''));
   if (!key) throw Object.assign(new Error('已关闭模型共用 API密钥，请单独填写文本模型 API密钥。'), { code: 'CONFIG_MISSING', missingField: 'textApiKey' });
   return Object.freeze({ ...snapshot, metaonticApiKey: key });
 }
@@ -140,7 +147,7 @@ export function textConfig(config) {
 export function imageConfig(config) {
   const snapshot = snapshotConfig(config);
   if (!isMetaontic(snapshot) || ref(snapshot, 'imageUseVideoKey', true) !== false) return snapshot;
-  const key = String(ref(snapshot, 'imageApiKey', '')).trim();
+  const key = normalizeCredential(ref(snapshot, 'imageApiKey', ''));
   if (!key) throw Object.assign(new Error('已关闭图片与视频共用 API密钥，请单独填写图片模型 API密钥。'), { code: 'CONFIG_MISSING', missingField: 'imageApiKey' });
   return Object.freeze({ ...snapshot, [isMetaontic(snapshot) ? 'metaonticApiKey' : 'apiKey']: key });
 }

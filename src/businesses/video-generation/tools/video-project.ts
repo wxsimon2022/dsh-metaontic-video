@@ -206,6 +206,8 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
           ...(!pages ? {reviewPreparation:{
             action:'review', projectId:project.id, scriptPath,
             ...(!project.filmSource && args.toolName!=='video_extend' ? {
+              specificationDefaults:{duration:planning.duration,ratio:planning.ratio,resolution:planning.resolution},
+              specificationHint:'将 specificationDefaults 复制到 specification 后补齐 prompt 和已确认的素材。duration 为全片总秒数，不使用单段秒数。',
               cameraPlan:inspectStoryboardTable(script).rows.map((row,i)=>({
                 segment:i+1,firstCamera:row.camera,visual:row.visual,
               })),

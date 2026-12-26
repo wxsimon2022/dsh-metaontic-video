@@ -1,7 +1,8 @@
 /** 提交前写入防重记录；未知结果不重发。只承诺本机防重，不假设上游支持幂等。 */
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile, rename, rm, link, readdir } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rm, link, readdir } from 'node:fs/promises';
+import { publishFile as rename } from '../../../shared/utils/atomic-rename.js';
 import { dshHome } from '../../../shared/paths/index.js';
 import { DATA_DIR } from '../../../shared/constants/plugin.js';
 import { imageConfig, resolveApiKey, resolveBaseUrl, isVolcengine } from './connection.js';
