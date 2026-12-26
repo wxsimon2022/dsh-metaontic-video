@@ -9,7 +9,7 @@ export { DATA_DIR, DEFAULT_OUTPUT_DIR } from '../../shared/constants/plugin.js';
 import z from '@deepseek-ai/schemastery';
 
 export const videoConfigFields = {
-  sidebarAssistantEnabled: z.boolean().default(false).description('显示左侧视频创作助手入口（默认关闭）；仅控制侧栏与对应面板，不改变会话助手或已有任务。').volatile(),
+  sidebarAssistantEnabled: z.boolean().default(false).description('在左侧显示 MetaOntic 创作工作台（默认关闭）；仅控制侧栏与对应面板，不改变会话助手或已有任务。').volatile(),
   connectionMode: z.union(['metaontic', 'volcengine']).default('metaontic')
     .description('接入方式：MetaOntic AI（metaontic）；火山引擎直连（volcengine，当前设置页暂不提供选择）').volatile(),
   metaonticApiKey: z.string().default('').description('MetaOntic AI API密钥').volatile(),
