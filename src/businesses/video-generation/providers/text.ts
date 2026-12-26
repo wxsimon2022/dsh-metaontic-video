@@ -68,6 +68,9 @@ export function scriptPrompt(brief: any) {
     SCRIPT_GENERATION_GUIDANCE,
     dictionGuide,
     ...(brief.lockedDialogue?.length ? [dictionReview(brief.lockedDialogue.map(line=>line.text).join(' '),seconds)?.summary || ''] : []),
+    brief.creationMode==='quick'
+      ? '快速创作：保留完整脚本格式和既定镜次。围绕一个动作设计开场与落点，用稳定机位观察关键细节，不为炫技增加切镜。'
+      : '标准创作：以动作或视线串起空间、细节与反应。明确主光方向、焦点转移、机位起止和停稳时机，跨段沿用上一镜人物站位与运动方向。用户指定长镜头优先。',
     directorPlan(idea,effectiveWorkType||'',seconds,brief.subjectType==='scenery'||brief.choice==='no_characters',ratio),
     direction(idea, [brief.creative_profile?.genres,brief.style_profile,effectiveWorkType].filter(Boolean).join(' '),'quick',brief.subjectType==='scenery'||brief.choice==='no_characters'),
     '只在本次写作内进行最多两轮自检。首轮排查重复推进、无动机切镜、事件无因果或时长超载，次轮只修问题段并复核接缝和原话。每段内按事件写出开始、变化和落点，短句也留反应时间。保持表头、每段一行、原时长及台词不变。不要输出自检、分数或分析过程。',

@@ -22,12 +22,12 @@ export async function recordOutcome(root:string, project:any, plan:string, value
   const temp = file + '.' + randomUUID();
   await mkdir(dir, { recursive:true, mode:0o700 });
   try {
-    await writeFile(temp, JSON.stringify({ owner:project.owner, plan, ...outcomeFor(value) }), { flag:'wx', mode:0o600 });
+    await writeFile(temp, JSON.stringify({ owner:project.owner, plan, resume:value.resumeDir, ...outcomeFor(value) }), { flag:'wx', mode:0o600 });
     await rename(temp, file);
   } finally { await rm(temp, { force:true }); }
 }
 
-export async function readOutcome(root:string, project:any, plan:string) {
+export async function readOutcome(root:string, project:any, plan:string, recovery=false) {
   try {
     if (!WORKBENCH_PROJECT_ID.test(project.id)) return null;
     const file = path.join(root, 'studio-results', project.id + '.json');
@@ -41,7 +41,7 @@ export async function readOutcome(root:string, project:any, plan:string) {
       const media = await lstat(video);
       if (!media.isFile() || !media.size) return null;
     }
-    return { status, video:status === 'completed' ? video : undefined, phase, seconds, completed, total,
+    return { ...(recovery?{resume:result.resume}:{}),status, video:status === 'completed' ? video : undefined, phase, seconds, completed, total,
       error:typeof error === 'string' ? error : undefined, updatedAt:info.mtimeMs };
   } catch { return null; }
 }

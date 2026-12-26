@@ -3,7 +3,7 @@ import { resolveBinary, runProcess } from '../media/ffmpeg.js';
 import path from 'node:path';
 import { dshHome } from '../../../shared/paths/index.js';
 import { DATA_DIR } from '../../../shared/constants/plugin.js';
-import { recordOutcome } from './studio-outcome.js';
+import { readOutcome, recordOutcome } from './studio-outcome.js';
 import { assertCompiledProduction, readCompiledSource } from '../../film-production/production.binding.js';
 import { assertSegmentReviewed } from './segment-review.js';
 /** 项目身份、真实审核答复与制作参数的持久化。无密钥、无付费调用。 */
@@ -160,10 +160,21 @@ export function withProjectApproval(tool, config) {
   return { ...tool, async execute(args, exec) {
     await assertSegmentReviewed(exec, args || {});
     const checked = await assertProjectApproved(config, { ...exec, name: tool.name }, args || {});
+    // Query/delivery-only resumes bypass billing approval. Update only their original outcome.
+    let tracked=checked;
+    if(!checked && args?.resume && !args.cumulativePreview) {
+      try {
+        const dir=resumeDirOf(args.resume);
+        const saved=await readPauseFile(dir);
+        const project=await readProject(saved.options.projectId,exec);
+        const prior=await readOutcome(path.join(dshHome(),DATA_DIR),project,approvedPlanReference(project),true);
+        if(saved.toolName===tool.name && resumeDirOf(prior?.resume)===dir)tracked=project;
+      } catch { /* Legacy unbound pause. */ }
+    }
     const record = async value => {
       // Read-only previews and unbound legacy recoveries never establish a delivery.
-      if (!checked?.approved || args?.cumulativePreview) return;
-      await recordOutcome(path.join(dshHome(), DATA_DIR), checked, approvedPlanReference(checked), value);
+      if (!tracked?.approved || args?.cumulativePreview || (!checked && value.status==='failed')) return;
+      await recordOutcome(path.join(dshHome(), DATA_DIR), tracked, approvedPlanReference(tracked), value);
     };
     try {
       const result = await tool.execute(args, exec);

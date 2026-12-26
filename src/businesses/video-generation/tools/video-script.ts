@@ -1,4 +1,4 @@
-import { dictionReview } from '../director/diction.js';
+import { dialogueMode, qualityCheck } from '../workflow/dialogue.js';
 import { reviewTakes } from '../director/direction.js';
 import path from 'node:path';
 import { CREATIVE_PROFILE_OPTIONS } from '../../../agents/core/creative-profile.js';
@@ -55,13 +55,13 @@ export function scriptTool(config: any) {
       ratio: { type: 'string', enum: ['16:9', '9:16'] },
       creativeProfile: { type: 'string', description: '可选创作配置JSON，按已解析用户意图指定 genres/styles/narrative/cinematography/mood；不要要求用户逐项填写。可用ID：' + JSON.stringify(CREATIVE_PROFILE_OPTIONS) },
       styleProfile: { type: 'string', enum: Object.keys(PROFILE_REGISTRY.style_profile), description: '用户已明确选择的视觉风格，可独立于作品类型；未指定时省略。' },
-    }, required: ['projectId', 'idea'] },
+    }, required: ['projectId'] },
     output: {
       schema: { type: 'object' },
       render(_args: any, value: any) {
         const plan = Array.isArray(value?.plan) ? value.plan.map((step: any) => `${step.seconds}秒`).join(' + ') : '';
         const header = [`文本模型：${String(value?.model || '未注明')}`, `目标时长：${Number(value?.totalSeconds) || 0} 秒`, `生成计划：${plan || '未注明'}`, `画幅/清晰度：${String(value?.ratio || '')} / ${String(value?.resolution || '')}`];
-        if (value?.dictionNotes?.length) header.push(...value.dictionNotes);
+        if(value?.qualityCheck)header.push('生成前检查 · '+(value.direction.mode==='quick'?'快速':'标准')+' · '+value.qualityCheck.segments+'段，识别到'+value.qualityCheck.shots+'镜',...value.qualityCheck.warnings);
         if (value?.directorReview) header.push(value.directorReview);
         if (value?.storyboardArguments) header.push(`先把下方完整脚本作为独立消息发到用户可见正文，发送完成后再调用 video_project 保存脚本并生成分镜；勿在同一条消息中并行调用。若返回 SCRIPT_CAPTURE_MISSING，先补发正文，不要原样重试。参数：${JSON.stringify(value.storyboardArguments)}`);
         const note=value?.commercialDisclosureStatus==='SAFE_DISCLOSURE_ADDED'?'\n注意：脚本未提供可追溯商品资料清单，已加入安全占位说明，商品主张需按原始资料核对。':'';
@@ -83,6 +83,9 @@ export function scriptTool(config: any) {
       if (project.filmSource) throw Object.assign(new Error('专业项目不使用video_script；请按film_project当前角色任务创作并submit。'), {
         code: 'TOOL_INPUT_INVALID', diagnosticField: 'projectId',
       });
+      const idea=args.idea?.trim()||project.brief?.idea;
+      if(!idea)throw Object.assign(Error('请先确认创意并提供 idea。'),{code:'TOOL_INPUT_INVALID',diagnosticField:'idea'});
+      const direction=dialogueMode(idea,project.duration,project.brief?.creationMode);
       let planning = project.planning;
       if (!planning) {
         const spec = project.approved?.specification;
@@ -111,9 +114,9 @@ export function scriptTool(config: any) {
         // Historical projects may contain a retired profile. Keep their stored planning intact.
         const candidate = canonicalWorkType(planning.workType);
         const workType = typeof candidate === 'string' && WORK_TYPES.includes(candidate) ? candidate : undefined;
-        const commercial=isCommercialRequest({work_type:workType,idea:args.idea,productInfo:args.productInfo,creative_profile:creativeProfile});
+        const commercial=isCommercialRequest({work_type:workType,idea,productInfo:args.productInfo,creative_profile:creativeProfile});
         const result = await writeScript(live, {
-          idea: args.idea,
+          idea, creationMode:direction.mode,
           work_type: workType,
           subjectType: project.subjectType,
           choice: project.choice,
@@ -155,14 +158,11 @@ export function scriptTool(config: any) {
         assertLockedDialogue(lockedDialogue, rows.flatMap(row => row.dialogue.map(entry => entry.line)));
         // 这里只提供项目独立的目标路径，待可见正文和分镜计划校验通过后再写入。
         const scriptPath = path.resolve(exec?.agent?.session?.header?.cwd || process.cwd(), 'metaontic-video', args.projectId, 'script.md');
+        const check=qualityCheck(rows);
         return {
           projectId: project.id,
           scriptPath,
-          dictionNotes: rows.flatMap((row,i)=>{
-            const lines=row.dialogue.map(d=>d.line.replace(/(?:^|[；;])[^：“”{}]{1,16}[：:](?=[“「{])/g,'')).join(' ');
-            const review=dictionReview(lines,row.duration);
-            return review?['第'+(i+1)+'段 '+review.summary]:[];
-          }).slice(0,8),
+          direction,qualityCheck:check,dictionNotes:check.dictionNotes,
           directorReview: reviewTakes(rows.map((row,i)=>({id:'第'+(i+1)+'段',visual:row.visual,camera:row.camera,
             seconds:row.duration,sound:row.sfx,spoken:row.dialogue.map(d=>d.line).join('')})),
             project.subjectType==='scenery'||project.choice==='no_characters')?.summary,
