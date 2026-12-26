@@ -15,7 +15,7 @@ export function createPromptScope() {
       let scope: 'creation' | 'production';
       if (name === 'film_project' && ['create','read','next','route','submit','approve','revise','configure_profile','chapter_plan','chapter_submit','compile'].includes(args.action)) {
         scope = args.action === 'compile' && result.production?.videoProjectId ? 'production' : 'creation';
-      } else if (name === 'video_project' && ['prepare','status','storyboard','review','review_segment'].includes(args.action)) {
+      } else if (name === 'video_project' && ['prepare','status','storyboard','review','review_segment','inspect_film','plan_retake','compose_retake'].includes(args.action)) {
         scope = 'production';
       } else return;
       if (idOf(session)) {
