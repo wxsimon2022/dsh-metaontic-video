@@ -15,11 +15,20 @@ export async function appendVideoExecution(exec, phase) {
     // Local linked plugins may resolve outside the host's node_modules tree.
     const resolver = createRequire(import.meta.url);
     const modulePath = resolver.resolve('@deepseek-ai/dsh-session', {
-      paths: [path.dirname(process.argv[1] || process.execPath), path.dirname(fileURLToPath(import.meta.url))],
+      paths: [path.dirname(process.argv[1] || process.execPath), path.dirname(fileURLToPath(import.meta.url)),
+        path.dirname(process.execPath)],
     });
     progressRecordModule ??= import(pathToFileURL(modulePath).href);
-    const { appendPluginRecord } = await progressRecordModule;
-    appendPluginRecord(exec.agent.session, 'plugin:metaontic-video/execution', { callId: exec.callId, phase });
+    const api = await progressRecordModule.catch(error => { progressRecordModule=undefined; throw error; });
+    const append = api.appendPluginRecord ?? api.default?.appendPluginRecord;
+    if (typeof append !== 'function') return;
+    // A grouped tool can disappear from the chat tree while the provider is still working.
+    // Never record the request, prompt, credentials or media URLs in progress events.
+    const toolName=exec.name;
+    const active=phase==='start' && ['video_generate','video_extend'].includes(toolName);
+    await append(exec.agent.session, 'plugin:metaontic-video/execution', {
+      callId:exec.callId, phase, ...(active ? {toolName,startedAt:Date.now()} : {}),
+    });
   } catch {
     // A missing display capability must never fail or repeat a paid request.
   }

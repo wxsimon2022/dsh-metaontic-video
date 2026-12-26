@@ -70,7 +70,7 @@ const SUMMARY_CSS = `
   .mov-summary-text { margin-top: 6px; color: var(--dsw-alias-label-caption,#737b8b); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 `;
 
-export function createToolResultView({ h, MediaPreview, suggestion }: any) {
+export function createToolResultView({ h, MediaPreview, suggestion, InlineVideoProgress }: any) {
   /** 摘要卡片没有状态，直接算成节点返回，省一层组件。 */
   function summaryView(props: any) {
     const summary = toolSummary(props?.toolName, props?.block);
@@ -115,6 +115,12 @@ export function createToolResultView({ h, MediaPreview, suggestion }: any) {
       return note ? h('div', { 'data-field': 'video-recovery-guidance' }, [media,
         h('p', { key: 'recovery', role: 'status', className: 'mov-summary-text' }, note),
       ]) : media;
+    }
+    const toolName=props.toolName || props.block?.name;
+    const callId=props.callId || props.block?.callId;
+    if (InlineVideoProgress && callId && props.useVideoExecutions &&
+        ['video_generate','video_extend'].includes(toolName) && ['start','running'].includes(props.block?.phase)) {
+      return h(InlineVideoProgress,{...props,toolName,callId});
     }
     return null;
   }
