@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { characterCover, characterSet, essentials, essentialView, canAnchor, characterModel, profileFields, views, type Character } from '../../../../businesses/canvas/characters.js';
+import { characterCover, characterSet, essentials, designViews, essentialView, canAnchor, characterModel, profileFields, views, type Character } from '../../../../businesses/canvas/characters.js';
 import { displayedVersion, versionKey, type CanvasNodeData, type ImageRef } from '../../../../businesses/canvas/types.js';
 import { ImageDownload, ImagePreview } from '../MediaPreview.js';
 import { imageModelLabel } from './ImageGenerationNode.js';
@@ -50,14 +50,14 @@ export function CharacterNode({data,patch,models,preview,upload,choose,generate,
         </div>
         {cover && <small>生成参考 · {c.lockedId?'锁定版本':'当前预览'} V{versions.length-versions.indexOf(cover)}</small>}
       </>}
-      <small>必备角色图 {count}/3 · {images.portrait ? essentials.filter(k=>images[k]).map(k=>views[k][0]).join('、') : '请先锁定正面半身照，再生成全身照和三视图'}</small>
+      <small>必备角色图 {count}/{essentials.length} · {images.portrait ? essentials.filter(k=>images[k]).map(k=>views[k][0]).join('、') : '先锁定单人正脸特写，再生成全身照'}</small>
       <div className="mov-role-fields">{field('name')}{field('role')}</div>
       <details open={!shown}><summary>外貌、服装与声音</summary>
         <div className="mov-role-fields">{(Object.keys(profileFields) as (keyof Character['profile'])[]).slice(2).map(field)}</div>
       </details>
       <div className="mov-role-fields">
         <label>设定图<select value={view} onChange={e=>update({view:e.target.value as Character['view']})}>
-          {essentials.map(key=><option disabled={key!=='portrait' && !images.portrait} value={key} key={key}>{views[key][0]} · {views[key][1]}</option>)}
+          {designViews.map(key=><option disabled={key!=='portrait' && !images.portrait} value={key} key={key}>{views[key][0]}{key==='turnaround'?'（选做，仅供设计）':''} · {views[key][1]}</option>)}
         </select></label>
         <label>清晰度<select value={c.quality} onChange={e=>update({quality:e.target.value as Character['quality']})}>
           <option value="preview">1K 预览</option><option value="high">2K 高清</option>

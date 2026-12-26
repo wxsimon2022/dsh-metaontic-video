@@ -146,7 +146,7 @@ export function compileSeedancePrompt(spec: VideoPromptSpecification) {
 
   const prompt = [
     spec.mode === 'extend' && refs
-      ? `固定主体外观以图片1至图片${refs}中的最初角色设定为准，保持对应主体的面部、发型、服饰与体型；图片仅约束主体外观，不重演图片中的动作或强制恢复其背景。视频1负责本段动作、机位与声音衔接。`
+      ? `固定主体外观以图片1至图片${refs}中的最初角色设定为准，按已确认编号区分面部与妆造，同一人的不同参考图不新增人物，保持对应主体的面部、发型、服饰与体型；图片仅约束主体外观，不重演图片中的动作或强制恢复其背景。视频1负责本段动作、机位与声音衔接。`
       : '',
     text,
     ...[...new Set(spec.lockedConstraints || [])].filter(line => !creativeIntent.includes(line)),

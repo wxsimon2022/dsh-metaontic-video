@@ -1,3 +1,4 @@
+import { characterViewError } from './character-view.js';
 import { resolveHighPreview } from './tools/prepare-image.js';
 import { IMAGE_RATIOS as ratios } from '../image-spec.js';
 import { approvalPolicy } from '../media/approval-policy.js';
@@ -32,9 +33,11 @@ function approvalImageSource(value: unknown) {
 }
 
 export async function preflightImage(ctx: DshContext, exec): Promise<DshPreExecuteDecision> {
+  const viewError=characterViewError(exec.arguments);
+  if (viewError) return {kind:'deny',reason:viewError};
   if (String(exec.arguments?.taskId || '').trim()) {
     const args = exec.arguments;
-    const hasGenerationInput = ['prompt', 'approvalSummary', 'image', 'sourceTaskId', 'ratio', 'quality', 'style', 'seed']
+    const hasGenerationInput = ['prompt', 'approvalSummary', 'characterView', 'image', 'sourceTaskId', 'ratio', 'quality', 'style', 'seed']
       .some(key => args[key] !== undefined);
     if (hasGenerationInput || ![undefined, 'create_image', 'edit_image', 'create_character', 'convert_reference'].includes(args.operation)) {
       return { kind: 'deny', reason: 'taskId 仅用于查询已提交任务，不能同时携带新建、编辑或其他操作参数。未提交新任务，也不会产生新的生成费用。' };
@@ -108,11 +111,13 @@ export async function preflightImage(ctx: DshContext, exec): Promise<DshPreExecu
   if (!creating && exec.arguments?.characterType === 'realistic') return { kind: 'deny', reason: '真人限制转换必须使用非真人风格，不能转换为真人写实。' };
   const characterLabel = exec.arguments?.characterType === 'realistic' ? '真人写实' : '非真人';
   if (creating) {
+    const full=exec.arguments?.characterView==='full';
+    const source=full ? approvalImageSource(exec.arguments.image) : '';
     const content = approvalExcerpt(exec.arguments?.prompt);
     const style = approvalExcerpt(exec.arguments?.style, 100);
-    return { kind: 'ask', reason: '调用Seedream按文字生成角色参考图，图片单独计费。完成后先展示并核对角色和风格，确认后才用于视频；视频生成另行确认和计费。', displayReason: {
-      zh: `生成1张${characterLabel}角色参考图\n角色设定：${content}\n画面风格：${style}\n图片调用单独计费。生成后先看图确认；现在不会生成视频。是否同意？`,
-      en: `Generate one ${exec.arguments?.characterType === 'realistic' ? 'photorealistic' : 'stylized'} character reference image.\nCharacter: ${content}\nStyle: ${style}\nBilled separately; review it before any separately confirmed video generation.`,
+    return { kind: 'ask', reason: '调用Seedream生成单张角色参考图，图片单独计费。完成后先展示并核对角色和风格，确认后才用于视频；视频生成另行确认和计费。', displayReason: {
+      zh: `生成1张${characterLabel}${full?'正面全身照，面部参考：'+source:'人脸特写'}\n角色设定：${content}\n画面风格：${style}\n图片调用单独计费。生成后先看图确认；现在不会生成视频。是否同意？`,
+      en: `Generate one ${exec.arguments?.characterType === 'realistic' ? 'photorealistic' : 'stylized'} ${full?'full-length portrait using the approved face reference: '+source:'face close-up'}.\nCharacter: ${content}\nStyle: ${style}\nBilled separately; review it before any separately confirmed video generation.`,
     } };
   }
   const source = approvalImageSource(exec.arguments?.image);

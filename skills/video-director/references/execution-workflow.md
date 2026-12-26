@@ -315,6 +315,12 @@ ffmpeg -y -f concat -safe 0 -i clips/concat.txt \
 
 角色图选择由video_project(action:prepare)提前取得；以projectId持久化，修改提示词/时长/清晰度不重复问。提交入口只核验已有选择；新项目重新prepare。仅在需求缺失时用ask_user_question一次合并询问所有必要信息：创意方向、总时长、画幅和清晰度；放在同一次调用的独立问题中，已明确的项不重复问。用户创意原文已写明时长、横竖屏或分辨率时，直接记录对应值，不再询问或要求二次确认；仅询问缺失项。比如“30秒竖屏720P”直接记录duration=30、ratio=9:16、resolution=720p，这三项都不出现在提问中。已明确规格不会因选择完善创意而清空；仅用户改动或参数不受支持时说明问题并确认可执行替代方案，不静默更改。总时长提供15秒、30秒、45秒、60秒和“自定义时长”五个单选项，并允许自由输入；选择自定义而未输入数值时只补问秒数。等用户回答后才调用video_project(action:prepare)，duration传用户已指定或本轮确认的总秒数；禁止自行默认15秒。遗漏时工具补问仅作兜底，不把时长另排到完善创意之后。出镜人物选person，无出镜角色的风景、空镜、物件或仅旁白选scenery，跳过角色图询问，已有参考图选provided_images；新创作必须创建新projectId，同项目改稿沿用ID。角色图选择在prepare内完成，不在提交视频时临时询问，也不另弹重复问题。脚本、分镜和逐段执行提示词全部准备后，完整展示当前版脚本正文、费用预估和内嵌分镜图，再调用video_project(action:review,projectId,scriptPath,toolName,specification)。specification须与随后生成参数完整一致，含prompt、segmentPrompts、duration、ratio、resolution及参考素材。只有工具返回approved才可调用对应video_generate/video_extend并带projectId；生成工具自带的付费审批即第二道制作确认，不另用ask_user_question询问开始制作。未答、取消、拒绝不算通过。审核后不改写script.md状态或时间戳，审核状态以video_project(action:status)为准；脚本、生成参数或接入配置变化须重审。
 
+人物形象参考按火山方舟 [Seedance 2.0 提示词指南](https://docs.volcengine.com/docs/ark/seedance-2-0-prompt-guide?lang=zh) 的人脸一致性建议准备。优先使用独立正脸特写和正面全身照。不要以三视图、九宫格或拼贴图替代。视频角色图沿用已确认项目规格，角色库的方形特写和竖版全身照是产品默认值。
+
+- 先用 create_character 的 characterView=portrait 生成中性、无遮挡的正脸特写。用户认可后，确需补充妆造时另行确认费用，设置 characterView=full，image 明确指向该特写。禁止用 latest 代替。已有单张合规素材可以直接使用，不自动补图。
+- 按真实上传顺序逐人标注，例如“林知夏面部参考图片1，身形与服装参考图片2，两张是同一个人”。已上传的场景图也占用编号。将身份说明放在动作前面，续拍保持已审核编号。图片不足或超限时先确认取舍，不能静默丢图。
+- 火山直连的真人素材须满足[平台肖像和可信素材规则](https://docs.volcengine.com/docs/ark/video-generation-tutorial?lang=zh)，不要承诺任意真人照片可直接用于生成。其他渠道按实际能力处理。
+
 角色图真人写实仅用于create_character，characterType=realistic；建议顺序真人写实第一，其后二维动画、卡通、插画。未指定类型保持原stylized行为，不能推断用户同意写实。真人限制转换仍必须非真人，不改变审核/单次重试规则；写实出图被拒就停止并如实报错，不自动去图、换风格、重画或重提视频，另选风格需用户同意及重新费用确认。
 
 暂停默认只下载并展示新段，完整计划结束后再合并；明确需要累计预览时仅传原resume和cumulativePreview:true，只做已有视频交付，不生成下一段。

@@ -7,7 +7,7 @@ const hooks=registerHooks({resolve(s,c,next){
 }});
 after(()=>hooks.deregister());
 const base='../src/businesses/canvas/';
-const {newCharacter,characterConfig,characterSet,essentials,characterCover,addCharacterImage,saveCharacter,listCharacters,removeCharacter,views}=await import(base+'characters.ts');
+const {castReferences,newCharacter,characterConfig,characterSet,essentials,characterCover,addCharacterImage,saveCharacter,listCharacters,removeCharacter,views}=await import(base+'characters.ts');
 const {duplicateSelection}=await import(base+'video-flow.ts');
 const {planExecution}=await import(base+'execution.ts');
 const {batchJobs}=await import(base+'workbench.ts');
@@ -29,7 +29,7 @@ const second={url:'https://mock.invalid/b',assetId:'b',name:'b'};
 
 test('essential views prefer Seedream 5.5 and include visual traits only',()=>{
   const data=role();
-  assert.deepEqual(essentials,['portrait','full','turnaround']);
+  assert.deepEqual(essentials,['portrait','full']);
   for (const view of essentials) {
     const [label,ratio]=views[view];
     if (view==='full') {
@@ -39,7 +39,11 @@ test('essential views prefer Seedream 5.5 and include visual traits only',()=>{
     data.character.view=view;
     const c=characterConfig(data,models);
     assert.ok(c.prompt.includes(label));
-    assert.match(c.prompt,/米白色西装/);
+    if (view==='portrait') {
+      assert.doesNotMatch(c.prompt,/米白色西装/);
+      assert.match(c.prompt,/表情中性/);
+      assert.equal(c.ratio,'1:1');
+    } else assert.match(c.prompt,/米白色西装/);
     assert.doesNotMatch(c.prompt,/温柔低沉/);
     assert.equal(c.ratio,ratio);
     assert.equal(c.model,models[1]);
@@ -221,20 +225,20 @@ test('a complete set follows the locked portrait, never the last preview',()=>{
   assert.equal(characterSet(data).count,0);
   data.character.lockedId='p';
   for (const view of ['full','turnaround']) {
-    assert.equal(characterSet(data).next,view);
+    assert.equal(characterSet(data).next,view==='full'?'full':undefined);
     data.character.view=view;
     const config=characterConfig(data,models);
     assert.equal(config.reference,first);
     data.results.unshift({id:view,image:{runId:view},config});
   }
-  assert.equal(characterSet(data).count,3);
+  assert.equal(characterSet(data).count,2);
   data.character.lockedId='full';
   assert.equal(characterSet(data).count,0);
   Object.assign(data,addCharacterImage(data,second));
   data.character.lockedId=data.displayVersion;
   assert.equal(characterSet(data).count,1);
   data.character.lockedId='p';
-  assert.equal(characterSet(data).count,3);
+  assert.equal(characterSet(data).count,2);
 });
 
 test('collapsed host controls clear the brand without double padding in an expanded slot',async()=>{
@@ -272,4 +276,48 @@ test('macOS reserves both traffic lights and DSH actions, then releases the spac
   rect.left=0;
   doc.defaultView.dispatchEvent(new Event('resize'));
   assert.equal(style.get('--mov-host-offset'),'0px');
+});
+
+test('paired casting follows the locked face across image and video nodes and excludes design sheets',()=>{
+  const g=scene(), data=g.nodes[0].data;
+  for (const view of ['full','turnaround']) {
+    data.character.view=view;
+    data.results.unshift({id:view,config:characterConfig(data,models),image:{runId:view,url:'https://mock.invalid/'+view,name:view}});
+  }
+  data.displayVersion='turnaround';
+  const set=characterSet(data);
+  assert.ok(set.images.turnaround);
+  const expected=[first,set.images.full.image,second];
+  assert.deepEqual(imageInputs(generationConfig(g,'i')),expected);
+  g.edges.push(edge('a','v','cast'),edge('b','v','cast'));
+  const input=videoConfig(g,'v');
+  assert.deepEqual(input.images.map(x=>x.image),expected);
+  assert.match(input.prompt,/面部特征参考图片1，身形、服装与配饰参考图片2/);
+  assert.match(input.prompt,/林知（参考图3）/);
+  data.character.lockedId=data.results.find(r=>r.image===second).id;
+  assert.deepEqual(castReferences(data),[second]);
+  data.character.lockedId=undefined;
+  assert.throws(()=>castReferences(data),/三视图/);
+  data.character.view='portrait';
+  assert.equal(characterConfig(data,models).reference,undefined);
+});
+
+test('existing half-length portraits remain usable',()=>{
+  const data=role();
+  data.results=[{id:'p',config:{model:models[1],prompt:'短剧角色设定图 · 正面半身\n旧版'},image:first}];
+  data.character.lockedId='p';
+  assert.deepEqual(castReferences(data),[first]);
+  assert.equal(characterSet(data).next,'full');
+});
+
+test('dialogue full shot requires an explicit face and a separate request',async()=>{
+  const {characterViewError,characterFraming}=await import('../src/businesses/image-generation/character-view.ts');
+  const args={operation:'create_character',characterView:'full'};
+  for (const image of [undefined,' ','latest']) assert.ok(characterViewError({...args,image}));
+  assert.equal(characterViewError({...args,image:first.url}),'');
+  assert.ok(characterViewError({...args,operation:'edit_image',image:first.url}));
+  assert.ok(characterViewError({...args,characterView:'portrait',image:first.url}));
+  assert.equal(characterViewError({operation:'create_character'}),'');
+  assert.match(characterFraming(),/正脸/);
+  assert.match(characterFraming('full'),/鞋底/);
 });
