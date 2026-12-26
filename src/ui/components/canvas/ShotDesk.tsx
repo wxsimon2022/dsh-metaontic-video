@@ -118,8 +118,17 @@ export function ShotDesk({project,workspace,close,commit,locate,prepare}:{
   const editable=canEditShot(project,node);
   const key='metaontic-video.review.backup.'+JSON.stringify([workspace,project.id]);
   useEffect(()=>{dialog.current?.showModal();},[]);
+  function mayDiscard(action:string) {
+    return !draft || window.confirm(action+'将放弃未保存的补拍草稿，继续？');
+  }
+  function leave() {
+    if(!mayDiscard('退出审片台')) return false;
+    close();
+    return true;
+  }
   function go(id:string) {
-    if(draft && !window.confirm('切换镜头将放弃未保存的补拍草稿，继续？')) return false;
+    if(id===shot?.key) {toggle(false);return true;}
+    if(!mayDiscard('切换镜头')) return false;
     select(id);setDraft('');pick('');notify('');toggle(false);return true;
   }
   function save(next:CanvasProject) {
@@ -154,12 +163,13 @@ export function ShotDesk({project,workspace,close,commit,locate,prepare}:{
   const spoken=shot?spokenText(shot.config.prompt):'';
   const reading=shot?.config.generateAudio && spoken ? dictionReview(spoken,shot.config.duration):null;
   const gaps=previous?continuity(previous.config.prompt,shot.config.prompt):[];
-  return <dialog ref={dialog} className="mov-desk" aria-label="分镜审片台" onCancel={close}
+  return <dialog ref={dialog} className="mov-desk" aria-label="分镜审片台"
+    onCancel={event=>{event.preventDefault();leave();}}
     onKeyDown={e=>e.stopPropagation()} onPaste={e=>e.stopPropagation()}>
     <style>{css}</style>
     <header><strong>分镜审片台</strong>
       <button onClick={()=>backup()}>备份</button><button onClick={()=>backup(true)}>恢复为副本</button>
-      <button onClick={close}>关闭</button></header>
+      <button onClick={leave}>关闭</button></header>
     <footer><select aria-label="镜头顺序" value={cut} onChange={e=>{if(go(''))setCut(e.target.value);}}>
       <option value="">全部视频节点 · 创建顺序</option>
       {project.nodes.filter(n=>n.type==='video-merge').map((n,i)=><option key={n.id} value={n.id}>{n.data.title||'合并序列 '+(i+1)}</option>)}</select>
@@ -173,12 +183,12 @@ export function ShotDesk({project,workspace,close,commit,locate,prepare}:{
       {s.clip && <video preload="metadata" controls src={s.clip.url}/>}
       <p>{s.config.prompt.slice(0,140)}</p><button onClick={()=>go(s.key)}>查看镜 {i+1} · {s.config.duration}s</button></section>)}</div>:
       shot && <><header><strong>镜 {index+1} · {node.data.title||'视频'}</strong>
-        <button onClick={()=>{close();locate(node.id);}}>定位节点</button>
+        <button onClick={()=>{if(leave()) locate(node.id);}}>定位节点</button>
         <button disabled={!editable||!!draft} onClick={()=>{
           const copy=duplicateSelection({...project,nodes:project.nodes.map(n=>({...n,selected:n.id===node.id}))});
           if(save(copy)){setCut('');go(copy.nodes.at(-1)!.id);}
         }}>复制为新镜</button>
-        <button disabled={!editable || !!draft || historic} onClick={()=>{close();prepare(node.id);}}>单镜生成预检</button></header>
+        <button disabled={!editable || !!draft || historic} onClick={()=>{if(leave()) prepare(node.id);}}>单镜生成预检</button></header>
       {historic && <p>此序列锁定了历史版本。复制与修改使用当前节点的参数。若要按历史版本重拍，请先回到节点核对并恢复参数。</p>}
       {clip && <><div className="frames">{[clip,other].map(v=>v && <div key={v.id}><video controls preload="metadata" src={v.url}/>
         <p>{v===clip?'当前':'对照'} · {v.config.duration}s · {v.completedAt}</p></div>)}</div>
