@@ -98,10 +98,10 @@ test('新版审核保存失败报告但不放行，评分和阻断数不能伪�
  api.validateArtifact('review',{...report,review_status:'PASS',issues:[],blocking_issue_count:0,delivery_allowed:true},state);
 });
 test('全部角色使用已提供的完整版本且职责独立',()=>{
- const blocks=[...readFileSync('docs/engineering/agent-prompts.md','utf8').matchAll(/```markdown\n([\s\S]*?)\n```/g)].map(m=>m[1]);
+ const blocks=[...readFileSync('docs/engineering/agent-prompts.md','utf8').replaceAll('\r\n','\n').matchAll(/```markdown\n([\s\S]*?)\n```/g)].map(m=>m[1]);
  assert.equal(blocks.length,9);
  for(const [i,role] of ['director','creative','screenwriter','character','scene','storyboard','prompt-engineer','reviewer'].entries()) {
-  assert.ok(api.roleInstructions(initial(),role).startsWith(blocks[i+1]),`prompt source drift: ${role}`);
+  assert.ok(api.roleInstructions(initial(),role).replaceAll('\r\n','\n').startsWith(blocks[i+1]),`prompt source drift: ${role}`);
   assert.ok(api.roleInstructions(initial(),role).includes('共同约束'));
   assert.match(api.roleInstructions(initial(),role),/当前工具数据适配/);
  }

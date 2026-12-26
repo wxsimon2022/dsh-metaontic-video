@@ -21,7 +21,7 @@ test('merge failure preserves all segments and does not label the last upstream 
 });
 for (const name of ['renderResult', 'renderVideoResult']) test(`${name}: presents a single finished video once and retains its task ID`, () => {
  const [result] = ctx[name]({status:'succeeded',plannedSeconds:30,segments:[{...segments[0],seconds:30}],merged:true,videoPath:'/out/direct.mp4',videoUrl:segments[0].videoUrl});
- assert.deepEqual([...result.text.matchAll(/\[观看成片\]\(<([^>]+)>\)/g)].map(match=>match[1]), ['/out/direct.mp4']);
+ assert.deepEqual([...result.text.matchAll(/\[观看成片\]\(<([^>]+)>\)/g)].map(match=>match[1]), [resolve('/out/direct.mp4')]);
  assert.match(result.text,/files 只登记该原始本地文件一次/);
  assert.match(result.text,/任务 ID：task-1/);
  assert.doesNotMatch(result.text,/第一段：|第 1 段：|part-1\.mp4|https:\/\/media/);
@@ -47,7 +47,7 @@ for(const name of ['renderResult','renderVideoResult']) test(`${name}: reference
 for(const status of ['timeout','unknown','failed','cancelled']) test(`partial ${status} keeps clickable completed segments only`,()=>{
  const text=ctx.renderResult({status,segments:[segments[0],{index:2,status:'unknown',taskId:'pending'}]}).map(x=>x.text).join('\n');
  assert.ok(text.includes('[第一段](<https://media.invalid/1.mp4>)'));
- assert.ok(text.includes('[本地视频文件](</out/part-1.mp4>)'));
+ assert.ok(text.includes(`[本地视频文件](<${resolve('/out/part-1.mp4')}>)`));
  assert.ok(!text.includes('[第二段]')); assert.ok(!text.includes('](<undefined>)'));
 });
 test('status query and standalone image processing provide actual Markdown links',()=>{
@@ -56,7 +56,7 @@ test('status query and standalone image processing provide actual Markdown links
  const status=tools.taskTool({}).output.render({}, {status:'succeeded',taskId:'existing',videoUrl:'https://media.invalid/done.mp4'})[0].text;
  assert.ok(status.includes('[观看视频](<https://media.invalid/done.mp4>)'));
  const image=tools.prepareImageTool({}).output.render({}, {imageUrl:'https://media.invalid/image.png',localPath:'/out/image.png',model:'seedream'})[0].text;
- assert.ok(image.includes('[下载图片](</out/image.png>)'));
+ assert.ok(image.includes(`[下载图片](<${resolve('/out/image.png')}>)`));
  assert.ok(!image.includes('https://media.invalid/image.png'));
  assert.ok(!image.includes('打开原图') && !image.includes('打开参考图'));
  assert.match(image,/明确确认后/);

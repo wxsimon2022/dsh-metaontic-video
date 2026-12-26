@@ -540,3 +540,17 @@ test('智能、视频和图片只启动对话，显式画布模式才写入独�
     assert.equal(writes.filter(key=>key.startsWith('metaontic-video.canvas.')).length,mode==='canvas'?1:0,mode);
   }
 });
+
+test('模板预览只在视频相关入口展示，未填模板不创建会话或画布',()=>{
+  const {t}=harness();
+  const seed='【创作模板 · 城市宣传片】'+t('panelIdeaSeed_city');
+  for(const mode of ['smart','canvas','image']) {
+    const writes=[];
+    const {tree,calls}=harness({idea:seed,mode,writes});
+    const preview=find(tree,n=>n.type==='summary' && texts(n).join('').includes(t('panelPreview')));
+    assert.equal(Boolean(preview),mode!=='image');
+    find(tree,node=>node.type==='form').props.onSubmit({preventDefault(){}});
+    assert.equal(calls.length,0);
+    assert.equal(writes.some(k=>k.startsWith('metaontic-video.canvas.')),false);
+  }
+});

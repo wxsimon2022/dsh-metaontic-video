@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { existsSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
 import { sourceOf } from './source.mjs';
@@ -93,10 +93,11 @@ test('Windows 的 CRLF 锁文件保持同样的换行风格', () => {
 });
 
 test('profile 目录从最近一级 node_modules 推出，兼容 dist 入口与 Windows 盘符', () => {
-  assert.equal(locateProfileDir('file:///Users/name/.dsh/profiles/desktop/node_modules/metaontic-video/index.js'),
-    path.normalize('/Users/name/.dsh/profiles/desktop'));
-  assert.equal(locateProfileDir('file:///Users/name/.dsh/profiles/desktop/node_modules/metaontic-video/dist/index.js'),
-    path.normalize('/Users/name/.dsh/profiles/desktop'));
+  const profileRoot=path.join(os.tmpdir(),'中文 profile #1','profiles','desktop');
+  for (const entry of ['index.js','dist/index.js']) {
+    const moduleUrl=pathToFileURL(path.join(profileRoot,'node_modules','metaontic-video',entry)).href;
+    assert.equal(locateProfileDir(moduleUrl),profileRoot);
+  }
   // Windows 盘符在 macOS 上会被 fileURLToPath 认成 /C:/…，这里只核对 profile 根目录这一步
   assert.equal(path.basename(locateProfileDir('file:///C:/Users/name/.dsh/profiles/desktop/node_modules/metaontic-video/index.js')),
     'desktop');
@@ -110,7 +111,7 @@ test('修复真实锁文件：清掉坏记录、留备份、再跑一次是 clea
   await mkdir(path.join(dir, 'node_modules', 'metaontic-video'), { recursive: true });
   await writeFile(path.join(dir, 'package.json'), '{"name":"dsh-profile-desktop","private":true}\n');
   await writeFile(path.join(dir, 'pnpm-lock.yaml'), lockfile(url => `{tarball: ${url}}`));
-  const moduleUrl = new URL('dist/index.js', `file://${dir}/node_modules/metaontic-video/`).href;
+  const moduleUrl = pathToFileURL(path.join(dir,'node_modules','metaontic-video','dist','index.js')).href;
   try {
     const lines = [];
     const first = repairUpdateLockfile(moduleUrl, message => lines.push(message));
@@ -131,7 +132,7 @@ test('修复真实锁文件：清掉坏记录、留备份、再跑一次是 clea
 });
 
 test('源码方式运行（没有 profile 锁文件）时什么都不做', () => {
-  assert.equal(repairUpdateLockfile('file:///repo/src/internal/update-lockfile.js').status, 'unavailable');
+  assert.equal(repairUpdateLockfile(pathToFileURL(path.join(os.tmpdir(),'repo','src','internal','update-lockfile.js')).href).status, 'unavailable');
 });
 
 test('定期检查只认变化过的锁文件，dispose 后不再动手', async () => {
@@ -141,7 +142,7 @@ test('定期检查只认变化过的锁文件，dispose 后不再动手', async 
   await writeFile(path.join(dir, 'package.json'), '{"name":"dsh-profile-desktop","private":true}\n');
   const lockfilePath = path.join(dir, 'pnpm-lock.yaml');
   await writeFile(lockfilePath, lockfile(url => `{integrity: sha512-AAA=, tarball: ${url}}`));
-  const moduleUrl = new URL('dist/index.js', `file://${dir}/node_modules/metaontic-video/`).href;
+  const moduleUrl = pathToFileURL(path.join(dir,'node_modules','metaontic-video','dist','index.js')).href;
   try {
     const stop = startUpdateLockfileRepair(moduleUrl, 20);
     await writeFile(lockfilePath, lockfile(url => `{tarball: ${url}}`));
@@ -201,7 +202,7 @@ test('profile 下 staging 子目录里的锁文件也在扫描范围内', async 
   await mkdir(staging, { recursive: true });
   await writeFile(path.join(staging, 'pnpm-lock.yaml'), lockfile(url => `{tarball: ${url}}`));
   const found = Array.from(locateLockfiles(root), file => path.relative(root, file)).sort();
-  assert.deepEqual(found, ['.plugin-manager/staging/pnpm-lock.yaml']);
+  assert.deepEqual(found, [path.normalize('.plugin-manager/staging/pnpm-lock.yaml')]);
   await rm(root, { recursive: true, force: true });
 });
 
@@ -247,8 +248,8 @@ test('同级 staging 目录（宿主换 profile 时的临时副本）里的锁�
   await mkdir(staging, { recursive: true });
   await writeFile(path.join(staging, 'pnpm-lock.yaml'), lockfile(url => `{tarball: ${url}}`));
   try {
-    assert.deepEqual(Array.from(locateStagingLockfiles(profile), file => path.relative(root, file)), ['.desktop.staging-abcd/pnpm-lock.yaml']);
-    assert.deepEqual(Array.from(updateLockfilesToWatch(profile), file => path.relative(root, file)), ['.desktop.staging-abcd/pnpm-lock.yaml']);
+    assert.deepEqual(Array.from(locateStagingLockfiles(profile), file => path.relative(root, file)), [path.normalize('.desktop.staging-abcd/pnpm-lock.yaml')]);
+    assert.deepEqual(Array.from(updateLockfilesToWatch(profile), file => path.relative(root, file)), [path.normalize('.desktop.staging-abcd/pnpm-lock.yaml')]);
     assert.deepEqual(Array.from(locateStagingLockfiles(staging).map(file => path.relative(root, file))), []);
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -284,7 +285,7 @@ test('an unchanged lockfile is retried after transient Windows-style rename fail
       renameSync(source, target);
     },
   });
-  const moduleUrl = new URL('dist/index.js', `file://${dir}/node_modules/metaontic-video/`).href;
+  const moduleUrl = pathToFileURL(path.join(dir,'node_modules','metaontic-video','dist','index.js')).href;
   const stop = startUpdateLockfileRepair(moduleUrl);
   t.after(stop);
   assert.equal(await readFile(file, 'utf8'), original);

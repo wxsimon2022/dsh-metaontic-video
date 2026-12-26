@@ -1,6 +1,7 @@
 import { createHostHeaderRef } from '../../../ui/host-header.js';
 import { studioLayout, LAYOUT_CSS, DESIGN_CSS } from './studio-layout.js';
 import { imageRequest } from '../../canvas/canvas-store.js';
+import { coverage, presets, canvasBrief } from '../director/coverage.js';
 import { pronunciation } from '../../canvas/production.js';
 import { finishLibraryImage, voiceDirection } from '../../canvas/characters.js';
 import { independentCanvases, StudioRoleError, mentioned, newBoard, replaceTemplate, roleReference, roleReferences, useStudioValue, workspaceTarget } from './studio-state.js';
@@ -287,6 +288,19 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
     const searchToggle = React.useRef(null);
     const [search, setSearch] = React.useState('');
     const [idea, setIdea, draftFailed] = useStudioValue(React,area+'idea','');
+    const templateText=(id:string)=>'【'+t('panelTemplate')+' · '+t('panelQuick_'+id)+'】'+t('panelIdeaSeed_'+id);
+    const selectedTemplate=presets.find(id=>idea.split('\n').some(line=>line.startsWith(templateText(id))));
+    const subject=selectedTemplate?replaceTemplate(idea,[templateText(selectedTemplate)],'',true):idea.trim();
+    const previewSeconds=Number(spec.duration||(mode==='canvas'?5:15));
+    const preview=selectedTemplate?coverage(subject,previewSeconds,{preset:selectedTemplate,english:t('panelTemplate')==='Template'}):[];
+    const icons={drama:'video',product:'bag',documentary:'mountain',presenter:'mic',city:'image',comedy:'spark',trailer:'video',vlog:'mountain',scenery:'image',free:'spark'};
+    function choosePreset(id:string) {
+      const choices=[...presets.map(templateText),...[...presets,'free','scenery'].map(k=>t('panelIdeaSeed_'+k))];
+      const next=presets.some(key=>key===id)?templateText(id):t('panelIdeaSeed_'+id);
+      const value=replaceTemplate(idea,choices,id===selectedTemplate?'':next,true);
+      if(value.length>4000) { setUploadError(t('panelFull'));return; }
+      setIdea(value);setUploadError('');ideaInput.current?.focus();
+    }
     const [attempt, setAttempt] = React.useState(0);
     const [loaded, setLoaded] = React.useState(null);
     const eligible = React.useSyncExternalStore(
@@ -411,6 +425,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       return startWorkbenchSession(workspaceId, prompt, preset);
     };
     const begin = async () => {
+      if (selectedTemplate && !subject && !refs.length) { setUploadError(t('panelNeedIdea')); ideaInput.current?.focus(); return; }
       if (!idea.trim() && !refs.length) { setUploadError(t('stEmpty')); ideaInput.current?.focus(); return; }
       if (mode==='canvas') { if (!uploading) createBoard('idea'); return; }
       if (needsSetup) { openSettings?.(); return; }
@@ -437,7 +452,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
           const images = mode==='image' ? [roleReference(entry)].filter(Boolean) : roleReferences(entry);
           return [t('roleProfile')+' '+JSON.stringify({...entry.data.character.profile,voice:mode==='image'?undefined:voiceDirection(entry.data.character)}),...images.map((image,i)=>t(i?'stLookRef':'stFaceRef')+' @'+JSON.stringify(image))].filter(Boolean).join('\n');
         });
-        const prompt = [mode==='video' && t('stVideoSeed'),idea.trim(),reading, settings.filter(Boolean).join(' · '),...profiles,
+        const prompt = [mode==='video' && t('stVideoSeed'),mode==='image'?subject:idea.trim(),reading, settings.filter(Boolean).join(' · '),...profiles,
           ...refs.map(ref=>'@'+JSON.stringify(ref.localPath))].filter(Boolean).join('\n');
         await startNativeConversation(prompt,mode==='image'?'image-creator':'video-director');
       }
@@ -568,7 +583,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
     };
     const createBoard = (action:string,source?:any) => {
       try {
-        const seed = action==='idea' ? idea.trim() : '';
+        const seed = action==='idea' ? canvasBrief(subject,selectedTemplate,Number(spec.duration||5)) : '';
         const name = source ? source.name+' · '+t('stCopy') : seed.slice(0,32) || t('stBlank')+' '+new Date().toLocaleString();
         const cast=mentioned(seed,roles,true);
         if (cast.length!==new Set(cast.map(r=>r.data.character.profile.name.trim())).size) return setUploadError(t('stDuplicate'));
@@ -653,12 +668,16 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       uploading || uploadError ? h('p', { key:'upload', role:'status', className:uploadError ? 'mov-panel-start-error' : '' },
         uploading ? t('studioUploading') : uploadError) : null,
       h('section', { key:'templates', className:'mov-studio-templates', 'aria-label':t('panelQuickCreation') }, [
-        ...[['drama','video'],['product','bag'],['documentary','mountain'],['presenter','mic'],['scenery','image'],['free','spark']]
-          .slice(0, more ? 6 : 4).map(([id, glyph]) => h('button', { key:id, type:'button', className:'mov-wb-button',
-            onClick:() => { setIdea(current=>replaceTemplate(current,['drama','product','documentary','presenter','scenery','free'].map(k=>t('panelIdeaSeed_'+k)),t('panelIdeaSeed_'+id))); ideaInput.current?.focus(); } }, icon(glyph), t('panelQuick_'+id))),
-        h('button', { key:'more', type:'button', className:'mov-wb-button', 'aria-expanded':more, onClick:() => setMore(!more) },
+        ...(mode==='image'?[]:more?[...presets,'scenery','free']:presets.slice(0,4)).map(id=>h('button',{key:id,type:'button',
+          className:'mov-wb-button','aria-pressed':selectedTemplate===id,title:t('panelIdeaSeed_'+id),
+          onClick:()=>choosePreset(id)},icon(icons[id]),t('panelQuick_'+id))),
+        mode!=='image' && h('button', { key:'more', type:'button', className:'mov-wb-button', 'aria-expanded':more, onClick:() => setMore(!more) },
           icon('grid'), t(more ? 'studioLess' : 'studioMore'), icon(more ? 'up' : 'next')),
       ]),
+      selectedTemplate && preview.length>0 && mode!=='image' && h('details',{key:'beats',open:true,style:{fontSize:13,lineHeight:1.65}},
+        h('summary',{style:{cursor:'pointer'}},t('panelPreview')+' · '+t('panelQuick_'+selectedTemplate)+' · '+previewSeconds+'s'+(spec.duration?'':' · '+t('panelExample'))),
+        h('ol',null,preview.map(row=>
+          h('li',{key:row.start},row.start+'–'+row.end+'s · '+row.beat)))),
       h('section', { key:'continue', className:'mov-panel-home-section' }, [
         h('div', { key:'head', className:'mov-panel-section-head' }, [
           h('h3', { key:'title' }, t('panelRecentProjects')),

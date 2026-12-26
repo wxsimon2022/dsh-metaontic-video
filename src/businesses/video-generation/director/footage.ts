@@ -71,6 +71,11 @@ export function retakeDraft(project:any,planning:any,index:number,feedback:strin
   return {
     status:'retake_draft',sourceProjectId:project.id,segment:index,plannedRangeSeconds:[start,start+step.seconds],
     originalPrompt:prompt,feedback:feedback.trim(),needsBridge,
+    retakeNotes:[
+      /抢话|串台|口型|发音|台词|读错/.test(feedback)?'按人逐句核对原话、口型和换气；错误读音只修改校读说明，听者闭口回应。':'',
+      /换脸|人物|服装|道具|穿帮|持物/.test(feedback)?'核对原角色编号、全身造型和接缝持物手，先恢复连续性再调整动作。':'',
+      /运镜|画面|跳位|镜头|构图|闪烁/.test(feedback)?'标明原片问题时码，以起幅、动作触发、机位路径和停幅描述替代含糊修饰。':'',
+    ].filter(Boolean),
     ...(/运镜|推进|构图|镜头|切镜|跳位|闪烁|画面/.test(feedback)?{
       cameraRevision:'定位问题镜号，只改涉及的起幅、机位、主运动、停幅或剪辑接点。用原片前后帧核对主体大小、视线和光向，补拍前列出差异。',
     }:{}),

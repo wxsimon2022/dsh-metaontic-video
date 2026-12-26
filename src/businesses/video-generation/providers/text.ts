@@ -1,4 +1,5 @@
 import { dictionGuide, dictionReview } from '../director/diction.js';
+import { directorPlan } from '../director/coverage.js';
 import { direction } from '../director/direction.js';
 import { resolveCreativeProfile } from '../../../agents/core/creative-profile.js';
 import { appendRequestLog } from '../../../shared/utils/logging.js';
@@ -67,6 +68,7 @@ export function scriptPrompt(brief: any) {
     SCRIPT_GENERATION_GUIDANCE,
     dictionGuide,
     ...(brief.lockedDialogue?.length ? [dictionReview(brief.lockedDialogue.map(line=>line.text).join(' '),seconds)?.summary || ''] : []),
+    directorPlan(idea,effectiveWorkType||'',seconds,brief.subjectType==='scenery'||brief.choice==='no_characters',ratio),
     direction(idea, [brief.creative_profile?.genres,brief.style_profile,effectiveWorkType].filter(Boolean).join(' '),'quick',brief.subjectType==='scenery'||brief.choice==='no_characters'),
     '只在本次写作内进行最多两轮自检。首轮排查重复推进、无动机切镜、事件无因果或时长超载，次轮只修问题段并复核接缝和原话。每段内按事件写出开始、变化和落点，短句也留反应时间。保持表头、每段一行、原时长及台词不变。不要输出自检、分数或分析过程。',
     composePromptRules('quick', writingProfileInstructions(effectiveWorkType), creative.selected.styles ? '' : visualStyleInstructions(brief?.style_profile, 'quick'), creative, {

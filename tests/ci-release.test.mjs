@@ -128,7 +128,7 @@ test('手动运行流水线：RELEASE_TAG 指标签、RELEASE_NOTES 指发版描
 });
 
 test('Gitee Go 仅手动补录，GitHub 流水线校验原成品后同步', async () => {
-  const gitee = await readFile(new URL('../.workflow/MetaOnticVideo.yml', import.meta.url), 'utf8');
+  const gitee = (await readFile(new URL('../.workflow/MetaOnticVideo.yml', import.meta.url), 'utf8')).replaceAll('\r\n','\n');
   assert.match(gitee, /triggers:\n(?: *#[^\n]*\n)*  trigger: manual\nstages:/);
   assert.match(gitee, /if \[ -n "\$RELEASE_TAG" \]; then.*node scripts\/ci-release\.mjs/);
   assert.doesNotMatch(gitee, /github\.com\/wxsimon2022\/dsh-metaontic-video\.git/);

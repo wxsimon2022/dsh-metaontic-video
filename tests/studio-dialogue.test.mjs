@@ -49,3 +49,11 @@ test('studio resolves names without matching email addresses and reports unavail
   entry.data.character.lockedId='gone';
   assert.throws(()=>roleReference(entry),{key:'stRoleInvalid'});
 });
+
+test('同一机位指令检查矛盾，保留分阶段移动和否定要求',()=>{
+  const conflict=rule=>compileSeedancePrompt({model:'doubao-seedance-2-0-mini-260615',
+    mode:'generate',creativeIntent:'【运镜】'+rule,ratio:'16:9',resolution:'720p',referenceAssets:[],generateAudio:false,seconds:5})
+    .issues.some(i=>i.code==='SEEDANCE_CAMERA_CONFLICT');
+  assert.ok(conflict('锁定机位，缓慢推近至眼睛'));
+  for(const rule of ['固定镜头，禁止推进','固定机位，随后横移','固定机位，人物向前走']) assert.equal(conflict(rule),false);
+});
