@@ -1,10 +1,18 @@
-export function CanvasSidebar({add,upload,browse,immersive,toggleScreen,motion,toggle,reduced}:{
+import {CanvasIcon} from './CanvasIcon.js';
+export function CanvasSidebar({quick,roles,merge,board,add,upload,browse,immersive,toggleScreen,motion,toggle,reduced}:{
+  quick:(kind:'prompt'|'image'|'video')=>void;board:()=>void;roles:()=>void;merge:()=>void;
   immersive:boolean;toggleScreen:()=>void;browse:()=>void;add:(element:HTMLElement)=>void;upload:()=>void;motion:boolean;toggle:()=>void;reduced:boolean;
 }) {
   return <aside>
     <button onClick={event=>add(event.currentTarget)} title="添加节点，也可双击画布空白处">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><small>添加节点</small>
     </button>
+    <button onClick={()=>quick('prompt')}><CanvasIcon name="prompt"/><small>创意</small></button>
+    <button onClick={board}><CanvasIcon name="storyboard"/><small>分镜</small></button>
+    <button onClick={()=>quick('image')} title="添加图片节点 · I"><CanvasIcon name="image"/><small>图片</small></button>
+    <button onClick={()=>quick('video')} title="添加视频节点 · V"><CanvasIcon name="video"/><small>视频</small></button>
+    <button onClick={roles} title="角色库"><CanvasIcon name="character"/><small>角色</small></button>
+    <button onClick={merge}><CanvasIcon name="layout"/><small>合并</small></button>
     <button onClick={upload} title="导入图片，也可拖入或粘贴图片">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/>
         <circle cx="9" cy="10" r="1.5"/><path d="m4 18 5-4 3 2 5-5 4 4"/></svg><small>导入图片</small>

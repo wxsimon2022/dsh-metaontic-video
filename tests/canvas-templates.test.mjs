@@ -363,3 +363,34 @@ test('continuation reuses completed shots and can selectively refresh stale fram
   assert.equal(planExecution(q,true,false,true).steps[0].reused,true);
   assert.equal(planExecution(q,true).steps.at(-1).reused,undefined);
 });
+
+const {diagramEdges,diagramLayout}=await import(base+'diagram.ts');
+test('diagram fans out three shots without rewriting inputs, billing order or existing positions',()=>{
+  const p=starter(blank,'image-model',{x:0,y:0});
+  const board=p.nodes.find(n=>n.type==='storyboard').id;
+  p.edges.filter(e=>e.target===board).forEach((e,i)=>e.data={note:'画面'+i});
+  const draft=stageStoryboard(p,board,videoModel,'16:9');
+  const before=structuredClone(draft);
+  const view=diagramLayout(draft);
+  const wires=diagramEdges(view.edges);
+  assert.equal(wires.length,10);
+  assert.equal(wires.find(e=>e.targetHandle==='style').deletable,false);
+  assert.deepEqual(wires.filter(e=>e.source===board).map(e=>e.sourceHandle),['scene-0','scene-1','scene-2']);
+  assert.deepEqual(wires.filter(e=>e.targetHandle.startsWith('cut-')).map(e=>e.targetHandle),['cut-0','cut-1','cut-2']);
+  const byId=new Map(view.nodes.map(n=>[n.id,n.position]));
+  for(const edge of wires){
+    assert.ok(byId.get(edge.source).x<byId.get(edge.target).x);
+    if(edge.targetHandle==='first')assert.equal(byId.get(edge.source).y,byId.get(edge.target).y);
+  }
+  assert.deepEqual(view.edges,before.edges);
+  assert.deepEqual(draft,before);
+  assert.deepEqual(planExecution(view,false).steps.map(s=>s.kind),planExecution(before,false).steps.map(s=>s.kind));
+  assert.deepEqual(diagramLayout(draft,p.nodes.length).nodes.slice(0,p.nodes.length),draft.nodes.slice(0,p.nodes.length));
+});
+
+test('diagram retains individual prompt connections for mixed storyboard inputs',()=>{
+  const p=starter(blank,'image-model',{x:0,y:0});
+  const edges=p.edges.slice(1);
+  assert.deepEqual(diagramEdges(edges).filter(e=>e.targetHandle==='prompt'),edges.filter(e=>e.targetHandle==='prompt'));
+  assert.ok(!diagramEdges(edges).some(e=>e.targetHandle==='style'));
+});

@@ -5,7 +5,11 @@ const labels:Record<string,string>={
   first:'首帧',last:'尾帧',references:'多图参考',previous:'续拍原片',clip:'合并片段',
 };
 export function edgeTheme(port='reference') {
-  const color=port==='cast'?'#cf588c':port==='prompt'?'#139e88':port==='shot'?'#cf8727':
+  if(port.startsWith('cut-'))return {label:'合并片段',color:'#5275eb'};
+  if(port==='scene')return {label:'所属分镜',color:'#9262ec'};
+  if(port==='style')return {label:'共用创意',color:'#5968ed'};
+  if(['first','last','references'].includes(port))return {label:labels[port],color:'#119c96'};
+  const color=port==='cast'?'#cf588c':port==='prompt'?'#5968ed':port==='shot'?'#cf8727':
     ['first','last','references','previous','clip'].includes(port)?'#9064de':'#4386e5';
   return {color,label:labels[port] || '图片参考'};
 }
