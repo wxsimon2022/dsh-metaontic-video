@@ -39,3 +39,11 @@ test('large canvases animate only focused or active lines, ignoring isolated sel
   const views=edgeAppearance(edges,edgeFocus([node('a0',true),node('b2',false,{videoPending:{run:{state:'running'}}})]));
   assert.deepEqual(views.filter(l=>has(l,'is-flowing')).map(l=>l.edge.id),['0','2']);
 });
+
+test('hover follows both directions through a fork without including sibling shots',()=>{
+  const edges=[['idea','board'],['board','frame'],['frame','video'],['video','cut'],['board','other'],['other','cut']]
+    .map(([source,target],i)=>({id:String(i),source,target}));
+  const focus=edgeFocus([node('other',true)]);
+  assert.deepEqual(edgeAppearance(edges,focus,'video').map(e=>has(e,'is-related')),[true,true,true,true,false,false]);
+  assert.deepEqual(edgeAppearance(edges,focus,'').map(e=>has(e,'is-related')),[false,false,false,false,true,true]);
+});

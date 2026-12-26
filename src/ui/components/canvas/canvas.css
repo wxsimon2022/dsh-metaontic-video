@@ -826,3 +826,29 @@
 @media (max-width:1050px) {
   .mov-canvas .mov-inspector ~ .mov-flow-tools { visibility:hidden; }
 }
+
+/* Contextual controls stay clear of the preview and the input ports. */
+.mov-canvas .mov-add-wire { overflow:visible; opacity:0; pointer-events:none; }
+.mov-canvas .mov-link:is(:hover,:focus,:focus-within,.selected) .mov-add-wire { opacity:1; pointer-events:all; }
+.mov-canvas .mov-add-wire button {
+  display:grid; place-items:center; width:32px; height:32px; min-height:0; margin:2px; padding:0;
+  background:var(--canvas-node); border:2px solid var(--canvas-brand); color:var(--canvas-ink);
+  border-radius:50%; font:500 22px/1 sans-serif; box-shadow:var(--canvas-shadow);
+}
+.mov-canvas .mov-add-wire button:is(:hover,:focus-visible) { background:var(--canvas-brand); color:white; }
+.mov-canvas .mov-diagram-card .mov-scene-cover { margin-inline:4px; border-radius:9px; }
+.mov-canvas .mov-scene-cover :is(img,video) { object-fit:contain; }
+.mov-canvas .mov-scene-cover:has(video):hover .mov-open { opacity:0; }
+.mov-canvas .mov-scene-cover .mov-open:focus-visible { opacity:1; }
+.mov-canvas .mov-diagram-card .mov-node-fast { top:-38px; right:0; gap:3px; padding:3px; white-space:nowrap; }
+.mov-canvas .mov-node-fast button { padding:4px 7px; font-size:13px; min-height:28px; }
+.mov-canvas .mov-diagram-card .mov-node-fast .mov-delete:hover,
+.mov-canvas .mov-diagram-card > footer button.mov-retry { color:light-dark(#bd3349,#ff94a2); }
+@media (hover:hover) {
+  .mov-canvas .mov-diagram-card:hover .mov-node-fast { opacity:1; pointer-events:auto; }
+}
+.mov-canvas .mov-scene-cover progress { position:absolute; bottom:0; width:100%; height:5px; accent-color:var(--canvas-brand); }
+@media (prefers-reduced-motion:no-preference) {
+  .mov-canvas [data-motion=true] .mov-diagram-card[data-run=running] .mov-kind-icon { animation:mov-working 1.6s ease-in-out infinite alternate; }
+}
+@keyframes mov-working { to { box-shadow:0 0 0 5px color-mix(in srgb,var(--node-accent) 15%,transparent); } }

@@ -168,8 +168,17 @@ export function syncCutOrder(p:CanvasProject,edgeId:string):CanvasProject {
     const group=p.nodes.find(n=>n.id===edge.target)?.data.group;
     if(cut.data.cutBoard!==edge.target && !(group && group.id===cut.data.group?.id))continue;
     const clips=edges.filter(e=>e.target===cut.id && e.targetHandle==='clip');
-    if(!clips.every(e=>order.has(e.source)))continue;
-    const sorted=[...clips].sort((a,b)=>order.get(a.source)-order.get(b.source));
+    // Carry explicitly inserted continuations with their original shot. Leave
+    // manual cuts alone if any clip cannot be traced back to the same board.
+    const rank=new Map<string,number>();
+    for(const clip of clips){
+      const parent=clips.find(e=>e.id===clip.data?.afterClip);
+      const follows=parent&&edges.some(e=>e.source===parent.source&&e.target===clip.source&&e.targetHandle==='previous');
+      const index=follows?rank.get(parent.id):order.get(clip.source);
+      if(index!==undefined)rank.set(clip.id,index);
+    }
+    if(rank.size!==clips.length)continue;
+    const sorted=[...clips].sort((a,b)=>rank.get(a.id)-rank.get(b.id));
     const indices=clips.map(e=>edges.indexOf(e));
     indices.forEach((index,i)=>{edges[index]=sorted[i];});
   }
