@@ -556,7 +556,7 @@ const zh = {
       ffmpegLess: '收起其他系统',
       ffmpegAfter: '不想自己敲命令的话，直接在对话里说「帮我装 ffmpeg」——插件会执行安装（命令会先让你确认）；'
         + '装好后用原暂停进度重试下载或合并，不重新提交视频生成。ffmpeg 装在非默认位置的话，'
-        + '把绝对路径填到上面的「ffmpeg 路径」也一样管用。安装包自带 ffprobe，分段时长探测会一起解决。',
+        + '把绝对路径填到上面的「ffmpeg 路径」也一样管用。运行环境检查，确认 ffprobe 也能用于探测分段时长。',
       ffmpegManual: '想自己装：macOS 用 Homebrew，Windows 用 winget，Linux 用系统包管理器；'
         + '装完确认命令行里能跑 ffmpeg -version 就行。',
       submitFeedback: '产品建议',
@@ -690,7 +690,7 @@ const zh = {
       advancedWait: '查询与等待',
       advancedTools: '本地工具',
       sectionCombinedHint: '画面 · 合并 · 等待 · 本地工具',
-      toolsHint: '通常无需填写；已安装但无法自动识别时，可指定可执行文件路径。',
+      toolsHint: '通常无需填写。Windows 可粘贴 FFmpeg 安装目录、bin 文件夹或 ffmpeg.exe 的完整路径。插件会在同一目录查找 ffprobe.exe。',
       segmentsRetained: '所有原始分段自动保留，便于预览、续做和重新剪辑。',
       ratio: '画面比例',
       audioSettings: '声音设置',
@@ -1281,8 +1281,8 @@ const zh = {
       ffmpegLess: 'Hide other systems',
       ffmpegAfter: 'Rather not touch a terminal? Just say "帮我装 ffmpeg" in the chat and the plugin '
         + 'runs the install after you confirm the command. Resume the original saved progress to retry downloading or merging without submitting new generation tasks. Installed somewhere '
-        + 'unusual? Put the absolute path in the "ffmpeg path" field above. The package ships ffprobe '
-        + 'too, so segment probing is fixed at the same time.',
+        + 'unusual? Put the absolute path in the "ffmpeg path" field above. Check that ffprobe is available '
+        + 'for segment duration checks.',
       ffmpegManual: 'Installing by hand: Homebrew on macOS, winget on Windows, your distro package '
         + 'manager on Linux — you are set once `ffmpeg -version` works in a terminal.',
       submitFeedback: 'Product suggestions',
@@ -1416,7 +1416,7 @@ const zh = {
       advancedWait: 'Polling & waiting',
       advancedTools: 'Local tools',
       sectionCombinedHint: 'Appearance, merging, runtime and local tools',
-      toolsHint: 'Usually leave blank. Set executable paths only if installed tools are not detected.',
+      toolsHint: 'Usually leave blank. On Windows, paste the FFmpeg folder, bin folder or full path to ffmpeg.exe. The plugin checks the same folder for ffprobe.exe.',
       segmentsRetained: 'Original segments are always retained for preview, resume and editing.',
       ratio: 'Aspect ratio',
       audioSettings: 'Audio settings',

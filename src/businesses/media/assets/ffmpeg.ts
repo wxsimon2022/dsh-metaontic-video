@@ -1,6 +1,7 @@
 /** media/ffmpeg：从宿主入口拆出的独立职责模块。 */
 import { ref } from '../config.js';
 import { type RunOptions } from '../providers/types.js';
+import { statSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
@@ -9,25 +10,66 @@ import { FFMPEG_INSTALLS } from '../../../shared/constants/plugin.js';
 
 /* ---------------- 分段下载与 ffmpeg 合并 ---------------- */
 
-export function resolveBinary(config, key, fallback) {
-  const path = String(ref(config, key, '')).trim();
-  // Windows “Copy as path” wraps the whole executable name in double quotes.
-  return path.replace(/^"([^"]+)"$/, '$1') || fallback;
+function localStat(file:string) {
+  try { return statSync(file,{throwIfNoEntry:false}); }
+  catch { return undefined; }
 }
 
-/** 跑一个子进程并收全输出；找不到可执行文件时归一化成 ffmpeg_missing。 */
-export async function runProcess(
+function configuredBinary(config, key, fallback) {
+  const value=String(ref(config,key,'')).trim().replace(/^"([^"]+)"$/, '$1');
+  return value || fallback;
+}
+
+export function resolveBinary(config, key, fallback) {
+  const value=configuredBinary(config,key,fallback);
+  if (currentPlatform()!=='win32') return value;
+  const win=path.win32;
+  // A copied installation folder or bin directory is also a valid manual selection.
+  const executable=(input:string,name:string)=>{
+    if (!win.isAbsolute(input) || !localStat(input)?.isDirectory()) return input;
+    const nested=win.join(input,'bin',name+'.exe');
+    return localStat(nested)?.isFile()?nested:win.join(input,name+'.exe');
+  };
+  if (key==='ffprobeBinary' && /^ffprobe(?:\.exe)?$/i.test(value)) {
+    const encoder=executable(configuredBinary(config,'ffmpegBinary','ffmpeg'),'ffmpeg');
+    if (win.isAbsolute(encoder)) {
+      const sibling=win.join(win.dirname(encoder),'ffprobe.exe');
+      if (localStat(sibling)?.isFile()) return sibling;
+    }
+  }
+  return executable(value,fallback);
+}
+
+/** Never restart a process that already ran. Only a missing default executable is eligible. */
+export async function runProcess(binary:string,args:string[],options:RunOptions={}) {
+  try {
+    return { ...await runBinary(binary,args,options), executable:binary };
+  } catch (error) {
+    const tool=/^(ffmpeg|ffprobe)(?:\.exe)?$/i.exec(binary)?.[1].toLowerCase();
+    if (currentPlatform()!=='win32' || options.shell || error?.code!=='ffmpeg_missing'
+        || !tool || options.signal?.aborted) throw error;
+    const budget=AbortSignal.timeout(Math.min(options.timeoutMs || 20000,20000));
+    const signal=options.signal?AbortSignal.any([options.signal,budget]):budget;
+    const found=await findInstalledFfmpeg(signal,tool,true);
+    if (options.signal?.aborted) throw abortError();
+    if (!found) throw error;
+    return { ...await runBinary(found,args,options), executable:found };
+  }
+}
+
+async function runBinary(
   binary: string,
   args: string[],
   { signal, timeoutMs = 1800000, shell = false }: RunOptions = {},
 ): Promise<{ code: number; stdout: string; stderr: string }> {
+  if (signal?.aborted) throw abortError();
   return new Promise((resolve, reject) => {
     let child;
     try {
       child = spawn(binary, args, { stdio: ['ignore', 'pipe', 'pipe'], ...(shell ? { shell: true } : {}) });
     } catch (error) {
       reject(Object.assign(new Error(`${binary} 无法启动：${error?.message || error}`), {
-        code: 'ffmpeg_missing',
+        code: error?.code==='ENOENT'?'ffmpeg_missing':'ffmpeg_failed',
       }));
       return;
     }
@@ -77,13 +119,7 @@ export async function runProcess(
  * 只做一次轻量 `-version`，不缓存结果——用户装好 ffmpeg 后重跑应立即生效。
  */
 export async function hasFfmpeg(config, signal) {
-  const binary = resolveBinary(config, 'ffmpegBinary', 'ffmpeg');
-  try {
-    const { code } = await runProcess(binary, ['-version'], { signal, timeoutMs: 20000 });
-    return code === 0;
-  } catch {
-    return false;
-  }
+  return Boolean(await probeBinaryVersion(resolveBinary(config,'ffmpegBinary','ffmpeg'),signal));
 }
 
 /** 本机操作系统名，只用来挑安装命令；取不到就按 Linux 处理。 */
@@ -167,11 +203,16 @@ export function commonFfmpegPaths(platform = currentPlatform(), env: NodeJS.Proc
 }
 
 /** 探一次可执行文件版本，返回首行（拿不到返回 null）。 */
-export async function probeBinaryVersion(binary, signal) {
+export async function probeBinaryVersion(binary, signal, resolved?:(file:string)=>void) {
   try {
-    const { code, stdout, stderr } = await runProcess(binary, ['-version'], { signal, timeoutMs: 20000 });
+    const { code, stdout, stderr, executable } = await runProcess(binary, ['-version'], { signal, timeoutMs: 20000 });
     if (code !== 0) return null;
     const line = String(stdout || stderr).split('\n').map((item) => item.trim()).filter(Boolean)[0];
+    if (currentPlatform()==='win32') {
+      const kind=/^ffprobe(?:\.exe)?$/i.test(path.win32.basename(binary))?'ffprobe':'ffmpeg';
+      if (!line?.toLowerCase().startsWith(kind+' version ')) return null;
+    }
+    resolved?.(executable);
     return line || 'ok';
   } catch {
     return null;
@@ -201,18 +242,24 @@ export async function wingetFfmpegPaths(env: NodeJS.ProcessEnv, list = (dir:stri
   return [...paths];
 }
 
-export async function findInstalledFfmpeg(signal) {
-  for (const candidate of commonFfmpegPaths()) {
-    if (signal?.aborted) return null;
-    if (await probeBinaryVersion(candidate, signal)) return candidate;
-  }
-  if (currentPlatform()==='win32' && !signal?.aborted) {
-    for (const candidate of await wingetFfmpegPaths(process.env)) {
+export async function findInstalledFfmpeg(signal, tool='ffmpeg', automatic=false) {
+  const windows=currentPlatform()==='win32';
+  const check=async (candidates:string[])=>{
+    for (const pathName of candidates) {
       if (signal?.aborted) return null;
-      if (/^ffmpeg version\s/i.test(await probeBinaryVersion(candidate,signal)||'')) return candidate;
+      if (windows && !path.win32.isAbsolute(pathName)) continue;
+      // A drive-root manual installation should be explicitly selected, not silently trusted.
+      if (automatic && /^[a-z]:\\ffmpeg\\bin\\/i.test(pathName)) continue;
+      const file=tool==='ffprobe'?path.win32.join(path.win32.dirname(pathName),'ffprobe.exe'):pathName;
+      if (windows && !localStat(file)?.isFile()) continue;
+      const version=await probeBinaryVersion(file,signal);
+      if (version && (!windows || version.toLowerCase().startsWith(tool+' version '))) return file;
     }
-  }
-  return null;
+    return null;
+  };
+  const common=await check(commonFfmpegPaths());
+  if (common || !windows || signal?.aborted) return common;
+  return check(await wingetFfmpegPaths(process.env));
 }
 
 /**
@@ -236,7 +283,7 @@ export function ffmpegInstallHint(config) {
     ...installs.map((item) => `  · ${item.label}：${item.command}`),
     '装好后使用原resume恢复已有任务的下载或合并，不重新提交生成任务；'
       + '如果 ffmpeg 已经装了但不在默认位置，把它的绝对路径填到插件设置里的「ffmpeg 路径」也一样管用。',
-    'ffmpeg 的安装包里自带 ffprobe，装完分段探测也一起好了。',
+    '用 video_setup 验证 ffmpeg 与 ffprobe；Windows 可以填写解压目录、bin 目录或 ffmpeg.exe 的完整路径。',
     '想让我来装就说一声 —— 我会用 video_setup 执行安装（执行前宿主会先让你确认命令）。',
   ];
   return { binary, os, installs, hint: lines.join('\n') };
