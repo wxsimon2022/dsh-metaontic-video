@@ -33,6 +33,7 @@ export { PLUGIN_BUILD_CHANNEL } from './src/shared/constants/version.ts';
 export * from './src/platform/telemetry/outcomes.ts';
 export {createDeliveryOrderGuard} from './src/businesses/video-generation/workflow/delivery-order.ts';
 export {classifyError} from './src/businesses/video-generation/utils/errors.ts';
+export {withMediaPreview} from './src/businesses/media/workflow/media-preview.ts';
 export * from './src/businesses/video-generation/client/tool-result.ts';
 export * from './src/businesses/video-generation/client/settings-actions.ts';
 export * from './src/businesses/video-generation/client/state.ts';

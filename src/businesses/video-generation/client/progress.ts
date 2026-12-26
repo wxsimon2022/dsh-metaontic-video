@@ -38,6 +38,8 @@ export function activeVideoCalls(chat, unavailable=new Set<string>()) {
     return calls;
 }
 // Keep the public callId -> start time snapshot compatible with older workbenches.
+type Step = {index:number;total:number;seconds:number};
+const activeSteps = new WeakMap<Map<string,number>,Map<string,Step>>();
 const activeNames = new WeakMap<Map<string,number>,Map<string,string>>();
 const running = (block:any) => block && !('kind' in block) && ['start','running'].includes(block.phase);
 
@@ -53,6 +55,7 @@ export function videoExecutionSource(eventSource) {
             const window = eventSource?.getSnapshot?.();
             if (window && window === previous) return snapshot;
             const next = new Map<string,number>();
+            const steps=new Map<string,Step>();
             const names = new Map<string,string>();
             const entries=Array.isArray(window) ? window : window?.entries;
             for (const entry of entries?.values?.() ?? []) {
@@ -64,22 +67,29 @@ export function videoExecutionSource(eventSource) {
                         const time=startedAt ?? event.time;
                         next.set(callId,Number.isFinite(time) ? time : snapshot.get(callId) ?? Date.now());
                         names.delete(callId);
+                        steps.delete(callId);
+                        const step=event.data?.segment;
+                        if(step && [step.index,step.total,step.seconds].every(n=>Number.isSafeInteger(n)&&n>0) && step.index<=step.total)
+                            steps.set(callId,{index:step.index,total:step.total,seconds:step.seconds});
                         if (['video_generate','video_extend'].includes(toolName)) names.set(callId,toolName);
                     } else if (phase === 'end') {
                         next.delete(callId);
+                        steps.delete(callId);
                         names.delete(callId);
                     }
                 } else if (event?.type === 'turn/end') {
                     next.clear();
+                    steps.clear();
                     names.clear();
                 }
             }
             previous=window;
             const oldNames=activeNames.get(snapshot);
             if (next.size!==snapshot.size || [...next].some(([id,time])=>
-                snapshot.get(id)!==time || oldNames?.get(id)!==names.get(id))) {
+                snapshot.get(id)!==time || JSON.stringify(activeSteps.get(snapshot)?.get(id))!==JSON.stringify(steps.get(id)) || oldNames?.get(id)!==names.get(id))) {
                 snapshot=next;
                 activeNames.set(snapshot,names);
+                activeSteps.set(snapshot,steps);
             }
             return snapshot;
         },
@@ -105,12 +115,13 @@ export function visibleVideoCalls(chat,executions,projectId?:string) {
 /** 浏览器端 progress：由入口注入宿主 React 与共享依赖。 */
 export function createVideoProgress({ React, h, TOKENS }: any) {
     /** 宿主工具卡片：仅消费实际运行状态，等待动画不代表百分比进度。 */
-    function VideoTaskProgress({ block = {}, toolName = 'video_generate', callId, useVideoExecutions, startedAt }: {
+    function VideoTaskProgress({ block = {}, toolName = 'video_generate', callId, useVideoExecutions, startedAt, step }: {
         block?: any;
         toolName?: string;
         callId?: string;
         useVideoExecutions?: any;
         startedAt?: number;
+        step?: Step;
     }) {
         const done = 'kind' in block;
         const executions = useVideoExecutions?.((snapshot) => snapshot);
@@ -129,12 +140,13 @@ export function createVideoProgress({ React, h, TOKENS }: any) {
         if (!['video_generate', 'video_extend'].includes(toolName) || !running(block) || beganAt === undefined)
             return null;
         const status = '正在生成 · 等待结果';
-        const duration = block.args?.duration;
+        const duration = step?.seconds ?? block.args?.duration;
         const estimatedWait = estimatedVideoWait(duration);
         const progress = estimatedVideoProgress(elapsed, duration);
         const overdue = elapsed > estimatedWait;
         const waitingDots = '.'.repeat((elapsed % 3) + 1);
-        const title = toolName === 'video_extend' ? '视频续拍' : '视频生成';
+        const title = (toolName === 'video_extend' ? '视频续拍' : '视频生成')
+            + (step ? ` · 第 ${step.index} / ${step.total} 段` : '');
         return h('div', { className: 'mov-task mov-task-running', 'data-field': 'video-task-progress' }, [
             h('style', { key: 'style' }, `
           @keyframes mov-task-spin { to { transform: rotate(360deg); } }
@@ -147,9 +159,9 @@ export function createVideoProgress({ React, h, TOKENS }: any) {
           .mov-task-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:13px; }
           .mov-task-spinner { width:14px; height:14px; border:2px solid ${TOKENS.border}; border-top-color:${TOKENS.primaryFill}; border-radius:50%; animation:mov-task-spin .9s linear infinite; }
           .mov-task-note { font-size:12px; color:${TOKENS.muted}; margin-top:8px; }
-          .mov-task-rail { position:relative; margin-top:22px; }
+          .mov-task-rail { position:relative; margin-top:12px; }
           .mov-task-track { height:7px; border-radius:999px; overflow:hidden; background:${TOKENS.border}; }
-          .mov-task-turtle { position:absolute; top:-14px; transform:translateX(-50%) scaleX(-1); font-size:12px; line-height:1; transition:left 1s ease; }
+          .mov-task-turtle { position:absolute; top:50%; transform:translate(-50%,-50%); background:${TOKENS.primaryFill}; width:10px; height:10px; border-radius:50%; transition:left 1s ease; }
           .mov-task-fill { height:100%; border-radius:999px; background:${TOKENS.primaryFill}; transition:width 1s ease; position:relative; overflow:hidden; }
           .mov-task-active .mov-task-fill { background-image:repeating-linear-gradient(110deg,transparent 0px,transparent 12px,rgba(255,255,255,.22) 12px,rgba(255,255,255,.22) 22px,transparent 22px,transparent 32px); background-size:32px 100%; animation:mov-task-flow 1s linear infinite; }
           .mov-task-active .mov-task-fill::after { content:''; position:absolute; inset:0; width:30%; background:linear-gradient(90deg,transparent,rgba(255,255,255,.6),transparent); animation:mov-task-shimmer 2s linear infinite; }
@@ -165,11 +177,11 @@ export function createVideoProgress({ React, h, TOKENS }: any) {
             ]),
             h('div', { key: 'progress', className: 'mov-task-rail' }, [
                 h('div', { key: 'track', className: 'mov-task-track mov-task-active', role: 'progressbar', 'aria-label': '生成参考进度', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': progress, 'aria-valuetext': `参考进度 ${progress}%，实际以上游生成为准` }, h('div', { className: 'mov-task-fill', style: { width: `${progress}%` } })),
-                h('span', { key: 'turtle', className: 'mov-task-turtle', style: { left: `clamp(12px, ${progress}%, calc(100% - 12px))` }, 'aria-hidden': true }, '🐢'),
+                h('span', { key: 'turtle', className: 'mov-task-turtle', style: { left: `clamp(5px, ${progress}%, calc(100% - 5px))` }, 'aria-hidden': true }),
             ]),
             h('div', { key: 'note', className: 'mov-task-note' }, [
                 h('span', { key: 'live', className: 'mov-task-live', 'aria-hidden': true }),
-                `参考进度 ${progress}% · ${duration ? `本次请求时长 ${duration} 秒 · ` : ''}${overdue ? '等待已超过参考时间，上游状态仍待确认，不代表生成失败。' : '正在等待上游返回；下载与合并将在生成成功后进行。'}请勿重复提交。`,
+                `参考进度 ${progress}% · ${duration ? `${step?"本段":"本次请求"}时长 ${duration} 秒 · ` : ''}${overdue ? '等待已超过参考时间，上游状态仍待确认，不代表生成失败。' : '正在等待上游返回；下载与合并将在生成成功后进行。'}请勿重复提交。`,
             ]),
         ]);
     }
@@ -184,7 +196,7 @@ export function createVideoProgress({ React, h, TOKENS }: any) {
             ()=>Boolean(executions && owners.get(executions)?.has(props.callId)),()=>false);
         if (inDock || !executions?.has(props.callId)) return null;
         return h(VideoTaskProgress,{block:props.block,toolName:props.toolName,callId:props.callId,
-            startedAt:executions.get(props.callId)});
+            step:activeSteps.get(executions)?.get(props.callId),startedAt:executions.get(props.callId)});
     }
     function VideoProgressDock({ useChat, useVideoExecutions, projectId = undefined }) {
         const chat = useChat?.((snapshot) => snapshot);
@@ -210,7 +222,7 @@ export function createVideoProgress({ React, h, TOKENS }: any) {
         return h('div', { 'data-field': 'video-progress-dock', 'aria-live': 'polite',
             style: { boxSizing: 'border-box',
                 width: 'calc(100% - var(--dsh-composer-side-clearance, 0px) - var(--dsh-composer-side-clearance, 0px))',
-                maxWidth: 'var(--dsh-composer-card-max-width, 100%)', minWidth: 0, margin: '0 auto', flex: 'none' } }, calls.map((call) => h(VideoTaskProgress, { ...call, startedAt: executions.get(call.callId), key: call.callId })));
+                maxWidth: 'var(--dsh-composer-card-max-width, 100%)', minWidth: 0, margin: '0 auto', flex: 'none' } }, calls.map((call) => h(VideoTaskProgress, { ...call, step:activeSteps.get(executions)?.get(call.callId), startedAt: executions.get(call.callId), key: call.callId })));
     }
     return { videoExecutionSource, VideoTaskProgress, VideoProgressDock, InlineVideoProgress };
 }
