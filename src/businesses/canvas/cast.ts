@@ -4,11 +4,13 @@ import { castReferences, voiceDirection, characterCover, profileFields } from '.
 import type { ImageRef } from './types.js';
 
 // Resolve names only in this canvas. Explicit edges retain identity across renames.
-export function resolveCast(project:CanvasProject,id:string,prompt:string) {
+export function resolveCast(project:CanvasProject,id:string,prompt:string,boardId?:string) {
   const actors=project.nodes.filter(n=>n.data.character);
   const selected=new Map<string,typeof actors[number]>();
   const errors=new Set<string>();
-  const shots=project.edges.filter(e=>e.source===id && e.targetHandle==='shot');
+  const links=project.edges.filter(e=>e.source===id && e.targetHandle==='shot');
+  // A shared frame cannot inherit the cast of multiple independent scenes.
+  const shots=boardId?links.filter(e=>e.target===boardId):links.length>1?[]:links;
   const boards=new Set(shots.map(e=>e.target));
   for (const edge of project.edges) {
     if (edge.targetHandle!=='cast' || (edge.target!==id && !boards.has(edge.target))) continue;

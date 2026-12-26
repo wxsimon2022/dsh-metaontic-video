@@ -11,6 +11,7 @@ export function BatchDialog({jobs,request,send,close}:{
   const [message,setMessage]=useState('');
   const [sending,setSending]=useState(false);
   const running=useRef(false);
+  const submitted=useRef(new Set<string>());
   const started=useRef(false);
   const alive=useRef(false);
   useEffect(()=>{
@@ -34,7 +35,7 @@ export function BatchDialog({jobs,request,send,close}:{
       }
     }
     void prepare();
-    return ()=>{active=false;alive.current=false;prepared.forEach(cancel);};
+    return ()=>{active=false;alive.current=false;prepared.filter(item=>!submitted.current.has(item.id)).forEach(cancel);};
   },[jobs,request]);
   async function confirm() {
     if (running.current || offers.length!==jobs.length || message) return;
@@ -46,6 +47,7 @@ export function BatchDialog({jobs,request,send,close}:{
       for (const item of offers) {
         if (!alive.current) return;
         setMessage('正在提交 '+(count+1)+' / '+offers.length);
+        submitted.current.add(item.id);
         if (!await send(item)) throw Error();
         count++;
       }

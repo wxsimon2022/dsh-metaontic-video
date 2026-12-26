@@ -13,14 +13,17 @@ const labels={first:'首帧',last:'尾帧',references:'参考图'};
 const modelLabel=(model:string)=>model.replace(/^doubao-seedance-2-(\d)/,'Seedance 2.$1').replace(/-\d{6}$/,'').replaceAll('-',' ');
 const summary=(c:VideoSettings)=>[modelLabel(c.model),c.ratio,c.resolution,c.duration+' 秒',c.generateAudio?'有声':'无声'].join(' · ');
 
-export function VideoApproval({offer,submit,cancel}:{offer:VideoOffer;submit:()=>void;cancel:()=>void}) {
+export function VideoApproval({offer,submit,cancel,stale}:{stale?:boolean;offer:VideoOffer;submit:()=>void;cancel:()=>void}) {
   const dialog=useRef<HTMLDialogElement>(null);
+  const [acknowledged,acknowledge]=useState(false);
   useEffect(()=>{dialog.current?.showModal();},[]);
   return <dialog ref={dialog} className="mov-canvas-media-dialog mov-video-approval" aria-label="确认视频生成费用"
     onKeyDown={e=>e.stopPropagation()} onCancel={e=>{e.preventDefault();cancel();}}>
     <h2>{offer.config.previousId?'确认续拍 1 段视频':'确认生成 1 段视频'}</h2>
     {offer.config.previousId && <p>预估包含原片 {offer.inputSeconds} 秒和新增 {offer.config.duration} 秒。续拍结果单独保存，可再合并。</p>}
     <p>{summary(offer.config)}</p>
+    {stale && <label className="mov-reuse-warning"><input type="checkbox" checked={acknowledged} onChange={e=>acknowledge(e.target.checked)}/>
+      素材已修改，确认仍使用下方旧版。要更新素材，请取消并运行工作流。</label>}
     <div className="mov-video-images">{offer.config.images.map(({image,role},i)=>
       <figure key={i}><img src={image.url} alt={image.name}/><figcaption>{labels[role]}{role==='references'?i+1:''}</figcaption></figure>)}</div>
     <p>本次提交的提示词</p>
@@ -28,7 +31,7 @@ export function VideoApproval({offer,submit,cancel}:{offer:VideoOffer;submit:()=
     {offer.notes?.map((note,i)=><p key={i}>{note}</p>)}
     <strong>预估 ¥{offer.cny.toFixed(2)}</strong>
     <p>按 {offer.priceDate} 参考价估算，实际以渠道结算为准。确认后将提交一次付费生成。</p>
-    <footer><button autoFocus onClick={cancel}>取消</button><button className="mov-canvas-primary" onClick={submit}>确认并生成</button></footer>
+    <footer><button autoFocus onClick={cancel}>取消</button><button className="mov-canvas-primary" disabled={stale && !acknowledged} onClick={submit}>确认并生成</button></footer>
   </dialog>;
 }
 

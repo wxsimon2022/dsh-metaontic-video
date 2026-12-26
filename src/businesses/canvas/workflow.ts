@@ -32,7 +32,7 @@ export function shotsFor(project: CanvasProject, id: string) {
     const version = source && displayedVersion(source.data);
     const image = source?.data.asset || version?.image;
     const base=[promptFor(project,edge.source),source?.data.config?.prompt].filter(Boolean).join(' ');
-    const cast=resolveCast(project,edge.source,base);
+    const cast=resolveCast(project,edge.source,base,id);
     const seconds = Number(edge.data?.seconds ?? 5);
     return {
       id:edge.id, image, seconds:Number.isInteger(seconds) && seconds >= 1 && seconds <= 15 ? seconds : 5,

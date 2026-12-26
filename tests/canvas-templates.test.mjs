@@ -206,8 +206,8 @@ test('AI rejects empty edits, unexpected shot counts and missing motion',()=>{
   assert.throws(()=>readPlan(draft,{mode:'auto',count:2,ratio:'auto'}));
 });
 
-const {stageStoryboard,bindPlanActor}=await import(base+'story-video.ts');
-const {starter}=await import(base+'workflow.ts');
+const {stageStoryboard,bindPlanActor,updateShotDraft,syncCutOrder}=await import(base+'story-video.ts');
+const {starter,moveShot}=await import(base+'workflow.ts');
 const {newCharacter,addCharacterImage}=await import(base+'characters.ts');
 
 test('storyboard stages edited order, motion, duration and missing frames without running',()=>{
@@ -256,9 +256,9 @@ test('actor plans and subsequent storyboard edits use compatible reference ports
     assert.equal(connectionError({...revised,edges:seen},edge,['image-model']),'');
     seen.push(edge);
   }
-  assert.equal(seen.filter(e=>e.source==='lead').length,6);
+  assert.equal(seen.filter(e=>e.source==='lead').length,4);
   assert.equal(seen.filter(e=>e.targetHandle==='first').length,0);
-  assert.equal(seen.filter(e=>e.targetHandle==='references').length,4);
+  assert.equal(seen.filter(e=>e.targetHandle==='references').length,2);
   const frame=revised.nodes.find(n=>n.data.config);
   frame.data.results=[{id:'existing',image:{runId:'existing',url:'mock'}}];
   const run=planExecution(revised,true);
@@ -305,4 +305,61 @@ test('picked shots follow cut order and only a completed frame plan can hand off
   assert.deepEqual(next.nodes.filter(n=>n.data.video).map(n=>n.data.title),['镜头 01','镜头 03']);
   assert.equal(planExecution(next,true).steps.filter(s=>s.reused).length,2);
   assert.ok(p.execution);
+});
+
+test('shared frames do not carry the cast or mentions of an unrelated board',()=>{
+  const p=starter(blank,'image-model',{x:0,y:0});
+  const frame=p.nodes[2],board=p.nodes[1];
+  const original=p.edges.find(e=>e.source===frame.id);
+  const character=newCharacter();character.profile.name='夏天';
+  p.nodes.push({...board,id:'other'},{id:'actor',type:'character',position:{x:0,y:0},data:{character}});
+  p.edges.push({...original,id:'again',target:'other',data:{note:'@夏天 回头'}},
+    {id:'cast',source:'actor',target:'other',sourceHandle:'cast',targetHandle:'cast'});
+  const a=stageStoryboard(p,board.id,videoModel,'16:9',[original.id]);
+  const b=stageStoryboard(p,'other',videoModel,'16:9');
+  assert.deepEqual(shotsFor(p,board.id)[0].cast,[]);
+  assert.deepEqual(shotsFor(p,'other')[0].cast,['夏天']);
+  assert.equal(a.edges.filter(e=>e.source==='actor').length,1);
+  assert.equal(b.edges.filter(e=>e.source==='actor').length,2);
+});
+
+test('repeated staging preserves drafts and pinned clips, follows order, undo and explicit fork',()=>{
+  const p=starter(blank,'image-model',{x:0,y:0});
+  const board=p.nodes[1].id;
+  const stage=(p,fork=false)=>stageStoryboard(p,board,videoModel,'9:16',undefined,fork);
+  const once=stage(p);
+  const shot=shotsFor(once,board)[0];
+  const first=once.nodes.find(n=>n.data.shotLink?.edge===shot.id);
+  const clip=once.edges.find(e=>e.source===first.id);
+  clip.data={clipId:'keep'};
+  const twice=stage(once);
+  assert.equal(twice.nodes.length,once.nodes.length);
+  assert.deepEqual(twice.edges,once.edges);
+  const changed=updateShotDraft(twice,shot.id,{note:'缓推',seconds:7});
+  const draft=changed.nodes.find(n=>n.id===first.id);
+  assert.equal(draft.data.video.prompt,'缓推');
+  assert.equal(draft.data.video.duration,7);
+  const moved=syncCutOrder(moveShot(changed,shot.id,1),shot.id);
+  assert.equal(moved.edges.filter(e=>e.targetHandle==='clip')[1].data.clipId,'keep');
+  assert.equal(stage(moved).nodes.length,once.nodes.length);
+  assert.equal(stage(moved,true).nodes.length,once.nodes.length+4);
+  const undo=restoreGraph(changed,changed,twice);
+  assert.equal(undo.nodes.find(n=>n.id===first.id).data.video.prompt,shot.note);
+  draft.data.video.prompt='手动改稿';
+  assert.throws(()=>stage(changed),/单独编辑/);
+  assert.equal(stage(changed,true).nodes.find(n=>n.id===first.id).data.video.prompt,'手动改稿');
+});
+
+test('continuation reuses completed shots and can selectively refresh stale frames',()=>{
+  const p=starter(blank,'image-model',{x:0,y:0});
+  const board=p.nodes[1].id,frame=p.nodes[2];
+  const shot=shotsFor(p,board)[0];
+  frame.data.results=[{id:'old',image:{runId:'old',url:'mock'},config:{...frame.data.config}}];
+  frame.data.config.prompt='新镜头';
+  const q=stageStoryboard(p,board,videoModel,'16:9',[shot.id]);
+  assert.equal(planExecution(q,true,false,true).steps[0].reused,true);
+  assert.equal(planExecution(q,true,false,true,new Set([frame.id])).steps[0].reused,undefined);
+  q.nodes.at(-1).data.clips=[{id:'existing'}];
+  assert.equal(planExecution(q,true,false,true).steps[0].reused,true);
+  assert.equal(planExecution(q,true).steps.at(-1).reused,undefined);
 });

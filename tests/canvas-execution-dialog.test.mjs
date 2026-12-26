@@ -45,3 +45,12 @@ test('已保存的运行计划显示进度、暂停及继续，禁止切换范�
   assert.match(html,/继续执行/);
   assert.doesNotMatch(html,/type="radio"/);
 });
+
+test('old material needs an explicit decision before submitting a dependent video',()=>{
+  const source={...image,data:{...image.data,results:[{id:'old',image:{runId:'old',url:'mock'},config:{...image.data.config,prompt:'夜晚'}}]}};
+  const target={id:'v',type:'video-generation',data:{video:{prompt:'推近',model:'doubao-seedance-2-0-mini-260615',ratio:'16:9',duration:5,resolution:'720p',generateAudio:true}}};
+  const html=render({nodes:[source,target],edges:[{id:'edge',source:'img',target:'v',targetHandle:'first'}]},{updatesCount:1});
+  assert.match(html,/使用旧版/);
+  assert.match(html,/重新生成变化内容/);
+  assert.match(html,/<button[^>]*disabled[^>]*>开始执行/);
+});

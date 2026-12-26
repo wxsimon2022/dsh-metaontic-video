@@ -72,6 +72,8 @@ export interface ExportRun {
 export interface CanvasNodeData {
   title?:string;
   collapsed?:boolean;
+  shotLink?:{edge:string;prompt:string;duration:number};
+  cutBoard?:string;
   favorites?:string[];
   character?:Character;
   group?: {id:string;name:string};

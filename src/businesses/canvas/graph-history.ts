@@ -27,10 +27,12 @@ export function restoreGraph(current: CanvasProject, from: CanvasProject, to: Ca
       model:live.model === original.model ? desired.model : live.model,
       reference:original.reference !== desired.reference ? desired.reference : live.reference,
     } : live;
+    const synced=start.data.shotLink!==end.data.shotLink && node.data.shotLink===start.data.shotLink &&
+      node.data.video===start.data.video;
     return {
       ...node,
       position:moved ? end.position : node.position,
-      data:config === live && group===node.data.group ? node.data : { ...node.data, config, group },
+      data:synced?{...node.data,shotLink:end.data.shotLink,video:end.data.video}:config === live && group===node.data.group ? node.data : { ...node.data, config, group },
     };
   });
   const liveIds = new Set(nodes.map(node => node.id));
