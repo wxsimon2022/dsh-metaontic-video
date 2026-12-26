@@ -244,3 +244,32 @@ test('collapsed host controls clear the brand without double padding in an expan
   assert.equal(headerInset(230,0),0);
   assert.equal(headerInset(0,58),0);
 });
+
+test('macOS reserves both traffic lights and DSH actions, then releases the space',async()=>{
+  const {headerInset,createHostHeaderRef}=await import('../src/ui/host-header.ts');
+  assert.equal(headerInset(0,0,true),180);
+  assert.equal(headerInset(92,0,true),88);
+  assert.equal(headerInset(244,0,true),0);
+  assert.equal(headerInset(0,58,true),0);
+  const doc=new EventTarget();
+  doc.defaultView=Object.assign(new EventTarget(),{navigator:{platform:'MacIntel'}});
+  const style=new Map();
+  const rect={left:240,top:0,width:1040};
+  const ref=createHostHeaderRef();
+  ref({ownerDocument:doc,style:{setProperty:(k,v)=>style.set(k,v)},getBoundingClientRect:()=>rect});
+  assert.equal(style.get('--mov-host-inset'),'0px');
+  rect.left=0;
+  doc.dispatchEvent(new Event('transitionend'));
+  assert.equal(style.get('--mov-host-inset'),'180px');
+  rect.width=420;
+  doc.defaultView.dispatchEvent(new Event('resize'));
+  assert.equal(style.get('--mov-host-inset'),'0px');
+  assert.equal(style.get('--mov-host-offset'),'48px');
+  rect.left=244;
+  doc.dispatchEvent(new Event('transitioncancel'));
+  assert.equal(style.get('--mov-host-offset'),'0px');
+  ref(null);
+  rect.left=0;
+  doc.defaultView.dispatchEvent(new Event('resize'));
+  assert.equal(style.get('--mov-host-offset'),'0px');
+});
