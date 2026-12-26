@@ -110,6 +110,7 @@ test('脚本只在正文生成一次：storyboard 落盘并渲染示意图，rev
   assert.equal(board.shots,2);
   assert.equal(board.reviewPreparation.projectId,p.projectId);
   assert.equal(board.reviewPreparation.confirmed.duration,20);
+  assert.deepEqual(board.reviewPreparation.specificationDefaults,board.reviewPreparation.confirmed);
   assert.ok(board.reviewPreparation.required.includes('specification.prompt'));
   assert.doesNotMatch(board.hint,/只传scriptPath/);
   assert.match(board.markdown,/^!\[分镜示意图\]\(<.*storyboard-v1\.svg>\)$/);

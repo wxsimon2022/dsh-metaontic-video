@@ -4,7 +4,8 @@ import { diagnosticError, timedStage } from '../../../shared/utils/timing.js';
 import { type RunOptions } from '../providers/types.js';
 import { uniqueSuffix, exists, tail, formatSeconds } from '../utils/files.js';
 import { runProcess, resolveBinary, probeMedia, hasFfmpeg, ffmpegInstallHint } from './ffmpeg.js';
-import { rm, mkdir, writeFile, rename, stat, copyFile } from 'node:fs/promises';
+import { rm, mkdir, writeFile, stat, copyFile } from 'node:fs/promises';
+import { publishFile as rename } from '../../../shared/utils/atomic-rename.js';
 import path from 'node:path';
 import { ref, CUMULATIVE_TOLERANCE_MIN_SECONDS, CUMULATIVE_TOLERANCE_RATIO } from '../config.js';
 import { isOmniExtendModel, resolveModel } from '../providers/connection.js';
@@ -429,6 +430,9 @@ export async function downloadSegmentsAndMerge(config, {
     if (failure?.code === 'ABORTED') throw failure;
     let reason = `分段已生成，但合并失败：${failure?.message || failure}`;
     let installHint;
+    if (['EPERM','EBUSY','EACCES'].includes(failure?.code)) {
+      reason='无法写入成片。请关闭占用文件的播放器或编辑器并检查输出目录写入权限，保留分段文件，用原 resume 恢复合并，无需重新生成。';
+    }
     if (failure?.code === 'ffmpeg_missing') {
       const guide = ffmpegInstallHint(config);
       installHint = guide.hint;

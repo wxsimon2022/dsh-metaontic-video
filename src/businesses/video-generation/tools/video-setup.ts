@@ -22,6 +22,11 @@ function installFailureGuidance(reason:string, os:string) {
   }
 }
 export function manualInstallSteps(os:string, installs:{label:string;command:string}[]) {
+  if(os==='Windows' && installs[0]?.command.startsWith('choco '))return [
+    '仅适用于已安装 Chocolatey 的 Windows。请先执行 choco --version 核对环境。',
+    '安装命令：'+installs[0].command,
+    '安装后验证 ffmpeg -version 和 ffprobe -version。使用原 resume 继续合并，不重新生成。',
+  ];
   if(os==='Windows')return [
     '适用于 Windows 10/11 x64 与 ARM64：打开 Windows Terminal 或 PowerShell；winget 仅在软件源提供匹配架构时可直接安装。',
     `首选安装命令：${installs[0]?.command||''}`,
@@ -63,8 +68,8 @@ export function setupTool(config) {
         },
         target: {
           type: 'string',
-          enum: ['ffmpeg', 'package-manager'],
-          description: 'install=true 时装什么：ffmpeg（默认）或先装包管理器（macOS 的 Homebrew）。',
+          enum: ['ffmpeg', 'package-manager', 'chocolatey'],
+          description: 'install=true 时装什么：ffmpeg（默认）或先装包管理器（macOS 的 Homebrew）。Windows 仅在已安装 Chocolatey 且用户明确选择备用方案时传 chocolatey，必须另行审批。',
         },
       },
     },
@@ -104,7 +109,7 @@ export function setupTool(config) {
           lines.push('本机还没有 ffmpeg：生成超过模型单次上限的视频时只能给分段，没法合并成一条。');
           lines.push(`装一下就好（${os || '当前系统'}）：${installCommand || ''}`);
           if(Array.isArray(manualSteps) && manualSteps[0]?.startsWith('适用于'))lines.push(manualSteps[0]);
-          if(os==='Windows')lines.push('Windows：在 PowerShell 运行上面的 winget 命令。若没有 winget，请先在 Microsoft Store 安装 App Installer，再重新打开 PowerShell。安装后用 ffmpeg -version 验证。');
+          if(os==='Windows' && !installCommand?.startsWith('choco '))lines.push('Windows：在 PowerShell 运行上面的 winget 命令。若没有 winget，请先在 Microsoft Store 安装 App Installer，再重新打开 PowerShell。安装后用 ffmpeg -version 验证。');
           lines.push('用户同意的话，我可以用 video_setup（install=true）直接帮他装。');
         } else if (status === 'failed') {
           lines.push('ffmpeg 没装成功。按下面步骤处理后再检查，无需重新生成视频。');
@@ -134,7 +139,7 @@ export function setupTool(config) {
       const signal = exec?.signal;
       const binary = resolveBinary(config, 'ffmpegBinary', 'ffmpeg');
       const probeBinary = resolveBinary(config, 'ffprobeBinary', 'ffprobe');
-      const { os, installs, bootstrap } = ffmpegInstallOptions();
+      const { os, installs, bootstrap } = ffmpegInstallOptions(undefined, args?.target);
       const wantsInstall = args?.install === true;
       const target = String(args?.target || 'ffmpeg');
       const manualSteps = manualInstallSteps(os,installs);
@@ -210,6 +215,7 @@ export function setupTool(config) {
         return { ...base, status: 'pending', output, installCommand: installs[0].command,
           note: 'Homebrew 安装命令已完成。请先运行 brew --version 验证，再确认是否安装 FFmpeg。' };
       }
+      if (signal?.aborted) throw Object.assign(new Error('已停止安装检查。重试前请先检查本机环境。'),{code:'ABORTED'});
       const afterVersion = await probeBinaryVersion(binary, signal);
       if (afterVersion) {
         return {
@@ -226,10 +232,10 @@ export function setupTool(config) {
       const found = await findInstalledFfmpeg(signal);
       if (found) {
         const foundVersion = await probeBinaryVersion(found, signal);
-        return {
+        if (foundVersion) return {
           status: 'installed',
           ...base,
-          ...(typeof foundVersion === 'string' ? { ffmpegVersion: foundVersion } : {}),
+          ffmpegVersion: foundVersion,
           ffmpegPath: found, requiresConfiguration:true,
           output,
           note: `装好了，但没进 PATH：把 ${found} 填进插件设置里的「ffmpeg 路径」`
@@ -249,11 +255,14 @@ export function setupTool(config) {
         installCommand: needsBootstrap ? bootstrap.command : installs[0].command,
         manualSteps: needsBootstrap
           ? [`先装包管理器：${bootstrap.command}`, ...manualSteps]
-          : manualSteps,
+          : os==='Windows' && target!=='chocolatey' && failureReason==='network_or_source'
+            ? ['先运行 winget source update --name winget，再检查 winget search --id Gyan.FFmpeg --source winget。若仍不可达，可离线安装后在设置中指定 ffmpeg.exe。', ...manualSteps]
+            : manualSteps,
         output,
         note: needsBootstrap
           ? `本机没有 ${os} 的包管理器，得先装它：${bootstrap.command}；装好之后再装 ffmpeg。`
             + '这两步都可以让我来做 —— 说一声就行。'
+          : target==='chocolatey' ? '请检查 Chocolatey 安装、软件源和权限。原分段仍可使用，勿重新生成。'
           : installFailureGuidance(failureReason,os),
       };
     },

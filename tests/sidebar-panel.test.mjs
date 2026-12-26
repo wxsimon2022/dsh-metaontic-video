@@ -558,3 +558,20 @@ test('模板预览只在视频相关入口展示，未填模板不创建会话�
     assert.equal(writes.some(k=>k.startsWith('metaontic-video.canvas.')),false);
   }
 });
+
+test('独立密钥按创作入口判断，图片不依赖视频密钥，视频脚本需要文本密钥',()=>{
+  for(const [mode,config,expected] of [
+    ['image',{imageApiKey:'image'},'session'],
+    ['image',{metaonticApiKey:'video'},'settings'],
+    ['video',{metaonticApiKey:'video'},'settings'],
+    ['video',{metaonticApiKey:'video',textApiKey:'text'},'session'],
+    ['image',{metaonticApiKey:'shared',imageUseVideoKey:true},'session'],
+  ]) {
+    const snapshot={value:{connectionMode:'metaontic',imageUseVideoKey:false,...config}};
+    const calls=[];
+    const {tree}=harness({mode,props:{form:{getSnapshot:()=>snapshot,subscribe(){}},
+      openSettings:()=>calls.push('settings'),startWorkbenchSession:()=>calls.push('session')}});
+    find(tree,node=>node.type==='form').props.onSubmit({preventDefault(){}});
+    assert.deepEqual(calls,[expected]);
+  }
+});

@@ -1,3 +1,4 @@
+import { publishFile } from '../src/shared/utils/atomic-rename.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -6,7 +7,7 @@ import os from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import { sourceOf } from './source.mjs';
-const c = vm.createContext({ path, Buffer, process, URL, createHash, randomUUID, ...fs, dshHome: () => '/nonexistent-test-host' });
+const c = vm.createContext({ path, Buffer, process, URL, createHash, randomUUID, ...fs, rename:publishFile, dshHome: () => '/nonexistent-test-host' });
 vm.runInContext(sourceOf('businesses/video-generation/assets/storage', 'businesses/video-generation/integrations/assets'), c);
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
 async function* chunks(bytes) { yield bytes.subarray(0, 8); yield bytes.subarray(8); }
@@ -99,4 +100,20 @@ test('interrupted or oversized uploads leave no media, metadata or temporary fil
  await assert.rejects(c.saveLibraryUpload(root, 'short.png', chunks(png), png.length + 1), e => e.code === 'asset_upload_incomplete');
  await assert.rejects(c.saveLibraryUpload(root, 'big.png', oversizedImage()), e => e.code === 'asset_too_large');
  assert.deepEqual(await fs.readdir(path.join(root, 'metaontic-video', 'assets')), []);
+});
+
+test('短暂 Windows 文件占用只重试原子改名，持续失败保留原错误', async()=>{
+  let tries=0;
+  const locked=Object.assign(Error('busy'),{code:'EPERM'});
+  await publishFile('temp','target',async(a,b)=>{
+    assert.deepEqual([a,b],['temp','target']);
+    if(++tries===1) throw locked;
+  },'win32');
+  assert.equal(tries,2);
+  for(const [platform,code,expected] of [['win32','EBUSY',5],['win32','ENOENT',1],['linux','EPERM',1]]) {
+    const error=Object.assign(Error('failed'),{code});
+    tries=0;
+    await assert.rejects(publishFile('temp','target',async()=>{tries++;throw error;},platform),err=>err===error);
+    assert.equal(tries,expected);
+  }
 });

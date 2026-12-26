@@ -99,7 +99,7 @@ export async function relayRequestCore(
       httpStatus,
       data,
     );
-    // 带上 HTTP 状态：轮询用得上——5xx / 429 / 401 这类要重试，400 这类是终局。
+    // 带上 HTTP 状态：轮询用得上——5xx / 429 这类要重试，400 这类是终局。
     const requestPhase = method === 'POST' ? 'submit'
       : /\/artifacts$/.test(path) ? 'retrieve' : 'query';
     const phaseLabel = { submit: '提交任务', query: '查询任务', retrieve: '获取结果' }[requestPhase];

@@ -404,7 +404,12 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       return () => { controller.abort(); connection?.release(); };
     }, [active?.id, sessions, conversation, attempt]);
     const values = snapshot?.value;
-    const needsSetup = values && !String(values[values.connectionMode === 'volcengine' ? 'volcengineApiKey' : 'metaonticApiKey'] || '').trim();
+    const direct = values?.connectionMode === 'volcengine';
+    const independent = !direct && values?.imageUseVideoKey === false;
+    const missingVideo = values && !String(values[direct?'volcengineApiKey':'metaonticApiKey'] || '').trim();
+    const needsSetup = mode==='image' && independent
+      ? !String(values.imageApiKey || '').trim()
+      : missingVideo || (mode==='video' && independent && !String(values.textApiKey || '').trim());
     const supported = typeof sessions?.retain === 'function' && typeof conversation?.binding === 'function';
     const history = active?.sessionId ? conversations.get(active.sessionId) || [] : [];
     const query = search.trim().toLocaleLowerCase();
@@ -516,7 +521,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       const facts=product ? [`商品名称：${product.name}`, product.category && `商品类别：${product.category}`, product.description && `商品介绍：${product.description}`, ...(product.assets||[]).map(asset=>'@'+JSON.stringify(asset.localPath))].filter(Boolean).join('\n') : '';
       const refs=commerceAssets.map(asset=>'@'+JSON.stringify(asset.localPath)).join('\n');
       const request=[`请按商品带货创作流程创建一个 COMMERCIAL 商品视频项目。只使用我提供的商品信息，不要补造功效、参数、价格或销量。`, facts, refs, commerceIdea.trim()].filter(Boolean).join('\n\n');
-      if (needsSetup) { openSettings?.(); return; }
+      if (missingVideo || (independent && !String(values.textApiKey || '').trim())) { openSettings?.(); return; }
       if (commerceUploading || commerceBusy || typeof startWorkbenchSession !== 'function') return;
       if (commerceAssets.length || product?.assets?.length) {
         const items = workspaces?.list?.getSnapshot?.()?.items || [];

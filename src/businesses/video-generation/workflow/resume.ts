@@ -2,7 +2,8 @@ import { acquireFileLock } from '../../../shared/utils/file-lock.js';
 import { validatePauseRecord } from './result-state.js';
 /** workflow/resume：从宿主入口拆出的独立职责模块。 */
 import path from 'node:path';
-import { readFile, rm, mkdir, writeFile, rename } from 'node:fs/promises';
+import { readFile, rm, mkdir, writeFile } from 'node:fs/promises';
+import { publishFile as rename } from '../../../shared/utils/atomic-rename.js';
 import { MAX_SEGMENT_SECONDS, MAX_SEGMENTS, MIN_SECONDS, MAX_TOTAL_SECONDS } from '../config.js';
 import { uniqueSuffix } from '../utils/files.js';
 import { requestLogContext, appendRequestLog } from '../../../shared/utils/logging.js';

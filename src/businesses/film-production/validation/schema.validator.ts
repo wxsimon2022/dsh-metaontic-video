@@ -9,7 +9,11 @@ export function requiredReviewScores(assets:any) {
 /** 新项目使用严格协议；历史项目保持兼容，不把缺少旧字段自动认定为新稿。 */
 export function validateV31(stage: string, value: any, state: any) {
   if(state.schema_version!=='3.1.0') return;
-  const array=(object:any,key:string)=>{if(!Array.isArray(object[key])) throw Error(`SCHEMA_REQUIRED_ARRAY:${key}`);};
+  const array=(object:any,key:string)=>{
+    if(!Array.isArray(object?.[key])) throw Object.assign(
+      Error(`SCHEMA_REQUIRED_ARRAY:${key}: 请在当前材料中以 JSON 数组提交 ${key}，保留已确认的条目，不要改成字符串或对象。`),
+      {diagnosticField:key});
+  };
   const text=(object:any,key:string)=>{if(typeof object[key]!=='string'||!object[key].trim())throw Error(`SCHEMA_REQUIRED_TEXT:${key}`);};
   const positive=(object:any,key:string,path:string)=>{if(!Number.isSafeInteger(object[key])||object[key]<=0)throw Error(`SCHEMA_REQUIRED_DURATION:${path}.${key}`);};
   if(stage==='creative') {array(value,'structure');array(value,'must_preserve');array(value,'assumptions');}

@@ -1,7 +1,8 @@
 import { fetchActualCost } from '../video-generation/workflow/actual-cost.js';
 import { createPlanner } from './ai-planner.js';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { publishFile as rename } from '../../shared/utils/atomic-rename.js';
 import path from 'node:path';
 import { createVersionGuard } from '../../platform/installation/update-policy.js';
 import { DATA_DIR, VIDEO_MODEL_OPTIONS } from '../../shared/constants/plugin.js';

@@ -39,7 +39,7 @@ function setupGate(ctx, exec) {
   const args = exec.arguments && typeof exec.arguments === 'object' ? exec.arguments : {};
   if (args?.install !== true) return { kind: 'allow' };
 
-  const { os, installs, bootstrap } = ffmpegInstallOptions();
+  const { os, installs, bootstrap } = ffmpegInstallOptions(undefined, args?.target);
   const command = String(args?.target || 'ffmpeg') === 'package-manager' && bootstrap
     ? bootstrap.command
     : installs[0].command;

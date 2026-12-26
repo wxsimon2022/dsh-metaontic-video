@@ -25,7 +25,7 @@ function connectionGuidance(config) {
   ].filter(Boolean);
   return [
     missing.length ? '当前缺少API密钥，暂停以下调用：' + missing.join('、') + '。仅在需要对应功能时引导用户到插件设置页填写并保存，保存后重新检查。' : '',
-    '遇到渠道401或403时停止重试该请求，引导用户在插件设置核对对应模型的密钥与权限，不在聊天索取密钥。',
+    '遇到渠道401或403时停止重试该请求；401检查当前接入与密钥，403检查模型与渠道授权，模型清单可读不等于生成获权；已提交任务只按原任务查询，引导用户在插件设置核对对应模型的密钥与权限，不在聊天索取密钥。',
   ].filter(Boolean).join('\n');
 }
 
@@ -144,7 +144,7 @@ export function buildPromptGuidance(config, scope: 'creation' | 'production' = '
       + '不要代改、不要索取或展示 API密钥。'
       + 'ffmpeg 仅用于本机合并，不能在生成前因缺少 ffmpeg 阻止已获费用确认的模型调用。'
       + '长视频第二段预览交付后，如结果带 ffmpegInstallReminder，告知用户现在可安装，也可按正常预览确认和费用确认继续生成剩余分段；'
-      + '用户暂不安装或安装失败时，询问是否继续生成并之后自行合并。安装需用户明确同意后调用video_setup（install:true），宿主确认命令后执行。'
+      + 'Windows 上 winget 网络或软件源失败后不要自动反复安装。仅当用户已安装并明确选择 Chocolatey 时，另行提交 video_setup(install:true,target:chocolatey) 审批；不自动换源。用户暂不安装或安装失败时，询问是否继续生成并之后自行合并。安装需用户明确同意后调用video_setup（install:true），宿主确认命令后执行。'
       + '全部生成后若合并仍缺 ffmpeg，保留原分段及resume，照installHint引导；装好后用原resume只恢复下载/合并，绝不重生成已有片段。',
     `· 当前配置：直出上限 ${singleMax} 秒、每段延长 ${segmentSeconds} 秒。`,
     '· 当前设置页提供的接入方式：MetaOntic AI（手填 API密钥）'

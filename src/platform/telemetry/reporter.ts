@@ -158,10 +158,6 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
   if (tool === 'video_project' && PROJECT_FAILURE_ACTIONS.has(args?.action)) {
     detail.push(`action=${args.action}`);
   }
-  if (errorCode === 'CONFIG_MISSING' && tool === 'video_prepare_image') {
-    const field = error?.missingField ?? error?.diagnosticField;
-    if (isDiagnosticField(field)) detail.push(`field=${field}`);
-  }
   if (errorCode === 'TOOL_INPUT_INVALID' && !error?.diagnosticField && !error?.missingField
       && ['video_project','video_generate','video_status','film_project','media_submission'].includes(tool)
       && args && typeof args === 'object') {
@@ -201,7 +197,7 @@ function toolErrorDetail(tool: string, args: any, error: any, result?: any) {
   }
   if (safeErrorType) detail.push(`type=${safeErrorType}`);
   const diagnosticField = error?.diagnosticField ?? error?.missingField
-    ?? (errorCode==='SCHEMA_REQUIRED_TEXT' ? /^SCHEMA_REQUIRED_TEXT:([a-z_]+)(?=:|$)/.exec(String(error?.message))?.[1] : undefined);
+    ?? (['SCHEMA_REQUIRED_TEXT','SCHEMA_REQUIRED_ARRAY'].includes(errorCode) ? /^SCHEMA_REQUIRED_(?:TEXT|ARRAY):([a-z_]+)(?=:|$)/.exec(String(error?.message))?.[1] : undefined);
   if (isDiagnosticField(diagnosticField)) {
     detail.push(`field=${diagnosticField}`);
   } else if (errorCode === 'REVIEW_SPEC_FIELDS_INVALID') {

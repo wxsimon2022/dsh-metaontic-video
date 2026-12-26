@@ -17,12 +17,17 @@ import { buildProjectPlanning, normalizeProjectRatio } from '../workflow/project
 import { ensureCommercialEvidenceSection, isCommercialRequest, preserveProductInfoText } from '../../../agents/skills/commercial-product.js';
 import { jsonParseDiagnostic, parseJsonContent } from '../../film-production/contracts/json-content.js';
 
-const CREATIVE_STYLE_ALIASES: Record<string, string[]> = {
-  cinematic_realism: ['cinematic', 'realistic'],
-  rural_documentary: ['observational', 'wildlife'],
-  minidv: ['nostalgic', 'realistic'],
-  stylized_animation: ['animation_aesthetic'],
-};
+// These legacy presets have no identically named entry in the creative styles registry.
+// When duplicated, keep the full preset instead of expanding it into conflicting styles.
+const LEGACY_STYLES = new Set(['cinematic_realism','rural_documentary','minidv','stylized_animation']);
+export function scriptCreativeProfile(value:unknown,styleProfile:string) {
+  const profile=parseCreativeProfileArgument(value);
+  if(!profile || !LEGACY_STYLES.has(styleProfile)) return profile;
+  const styles=Array.isArray(profile.styles)?profile.styles:[profile.styles];
+  if(styles.length && styles.every(style=>typeof style==='string' && style.trim().toLowerCase()===styleProfile))
+    delete profile.styles;
+  return profile;
+}
 
 export function parseCreativeProfileArgument(value: unknown) {
   if (value === undefined) return undefined;
@@ -102,12 +107,7 @@ export function scriptTool(config: any) {
       const lockedDialogue = checkedDialogue(args.lockedDialogue, totalSeconds);
       const startedAt = Date.now();
       try {
-        const creativeProfile=parseCreativeProfileArgument(args.creativeProfile);
-        const styleAliases=CREATIVE_STYLE_ALIASES[args.styleProfile];
-        if (creativeProfile && styleAliases && Array.isArray(creativeProfile.styles)) {
-          creativeProfile.styles=[...new Set(creativeProfile.styles.flatMap((style:string)=>
-            style===args.styleProfile ? styleAliases : [style]))];
-        }
+        const creativeProfile=scriptCreativeProfile(args.creativeProfile,args.styleProfile);
         // Historical projects may contain a retired profile. Keep their stored planning intact.
         const candidate = canonicalWorkType(planning.workType);
         const workType = typeof candidate === 'string' && WORK_TYPES.includes(candidate) ? candidate : undefined;
