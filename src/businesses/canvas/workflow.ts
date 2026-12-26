@@ -37,7 +37,7 @@ export function shotsFor(project: CanvasProject, id: string) {
     return {
       id:edge.id, image, seconds:Number.isInteger(seconds) && seconds >= 1 && seconds <= 15 ? seconds : 5,
       cast:cast.actors.map(a=>a.data.character.profile.name),castError:cast.error,
-      note:String(edge.data?.note ?? version?.config.sourcePrompt ?? version?.config.prompt ?? (source?.data.config ? base : undefined) ?? image?.name ?? ''),
+      note:String(edge.data?.note ?? version?.config?.sourcePrompt ?? version?.config?.prompt ?? (source?.data.config ? base : undefined) ?? image?.name ?? ''),
     };
   });
 }

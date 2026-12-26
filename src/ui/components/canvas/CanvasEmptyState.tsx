@@ -7,7 +7,7 @@ const examples={
 };
 export type StartKind=keyof typeof examples;
 export function CanvasEmptyState({create,template,browse,plan,roles}:{
-  plan:()=>void; roles:()=>void;
+  plan:(idea:string,ratio:'9:16'|'16:9')=>void; roles:()=>void;
   create:(kind:StartKind,prompt:string,ratio:'9:16'|'16:9')=>void;template:()=>void;browse:()=>void;
 }) {
   const [kind,setKind]=useState<StartKind>('image');
@@ -28,7 +28,7 @@ export function CanvasEmptyState({create,template,browse,plan,roles}:{
     <h2>从第一个镜头开始</h2>
     <p>写下想法，或选择一种方式开始。生成前会确认费用。</p>
     <div className="mov-start-choices">
-      <button onClick={plan}><CanvasIcon name="plan"/><strong>AI 智能编排</strong><small>故事拆成分镜</small></button>
+      <button onClick={()=>plan(drafts[kind],ratio)}><CanvasIcon name="plan"/><strong>AI 智能编排</strong><small>故事拆成分镜</small></button>
       <button onClick={roles}><CanvasIcon name="character"/><strong>选择演员</strong><small>从角色库开始</small></button>
       <button onClick={browse}><CanvasIcon name="template"/><strong>套用模板</strong><small>商品或短片</small></button>
     </div>
