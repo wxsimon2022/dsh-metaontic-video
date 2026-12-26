@@ -1,6 +1,6 @@
 import { CanvasIcon } from './CanvasIcon.js';
 import { NodeInspector } from './NodeInspector.js';
-import { adoptClip, revisions } from '../../../businesses/canvas/revisions.js';
+import { adoptClip, createRevisionSelector } from '../../../businesses/canvas/revisions.js';
 import { NodeNavigator, PortChooser } from './NodeNavigator.js';
 import { creationSteps, taskQueue } from '../../../businesses/canvas/navigation.js';
 import { edgeAppearance, edgeFocus, edgeTheme } from './edge-state.js';
@@ -28,7 +28,7 @@ import { arrange, generationConfig, moveShot, promptFor, shotsFor, starter } fro
 import { canvasSpec } from '../../../businesses/image-spec.js';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Background, MiniMap, ReactFlow, MarkerType, Handle, Position, applyEdgeChanges, applyNodeChanges, useReactFlow, useStore, type NodeProps, type XYPosition, type Connection } from '@xyflow/react';
-import { imageRequest, saveCanvas, type CanvasNode, type CanvasProject } from '../../../businesses/canvas/canvas-store.js';
+import { CanvasConflict, imageRequest, saveCanvas, type CanvasNode, type CanvasProject } from '../../../businesses/canvas/canvas-store.js';
 import { displayedVersion, type CanvasNodeData, type CanvasRun, type ImageConfig, type ImageRef } from '../../../businesses/canvas/types.js';
 import { connectionError, outputImage, removeImageLinks, replaceImageReference } from '../../../businesses/canvas/image-connections.js';
 import { restoreGraph, type GraphEdit } from '../../../businesses/canvas/graph-history.js';
@@ -202,7 +202,8 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
   const [immersive,setImmersive]=useState(false);
   const [inspecting,inspect]=useState('');
   const inspectedNode=project.nodes.find(n=>n.id===inspecting);
-  const stale=useMemo(()=>revisions(project),[project.nodes,project.edges]);
+  const selectRevisions=useMemo(createRevisionSelector,[]);
+  const stale=selectRevisions(project);
   useEffect(()=>{
     function sync() { setImmersive(document.fullscreenElement===root.current); }
     document.addEventListener('fullscreenchange',sync);
@@ -337,10 +338,10 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
   }
 
   function change(update: (old:CanvasProject)=>CanvasProject, persist = true) {
-    const next = update(current.current);
+    let next = update(current.current);
     if (persist) {
-      try { saveCanvas(next, projectId); }
-      catch { setError('画布保存失败，请检查宿主存储空间。'); return false; }
+      try { next=saveCanvas({...next,storageRevision:current.current.storageRevision}, projectId); }
+      catch (error) { setError(error instanceof CanvasConflict ? error.message : '画布保存失败，请检查宿主存储空间。'); return false; }
     }
     current.current = next;
     setProject(next);

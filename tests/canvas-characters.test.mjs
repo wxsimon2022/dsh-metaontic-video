@@ -322,3 +322,69 @@ test('dialogue full shot requires an explicit face and a separate request',async
   assert.match(characterFraming(),/正脸/);
   assert.match(characterFraming('full'),/鞋底/);
 });
+
+test('workflow counts the same effective references and validates video settings before upstream charges',()=>{
+  const g=scene();
+  g.nodes=g.nodes.filter(n=>['a','v'].includes(n.id));
+  g.edges=[edge('a','v','cast')];
+  const input=g.nodes[1].data.video;
+  for (let i=0;i<9;i++) {
+    const id='asset'+i;
+    g.nodes.push({id,type:'image-asset',data:{asset:i?{url:'https://mock.invalid/'+id,runId:id,name:id}:first}});
+    g.edges.push(edge(id,'v','references'));
+  }
+  assert.equal(videoConfig(g,'v').images.length,9);
+  assert.deepEqual(nextAction(g,planExecution(g)).config,videoConfig(g,'v'));
+  g.edges.shift();
+  g.nodes.push({id:'new',type:'image-generation',data:{config:{model:models[0],prompt:'街道'}}});
+  g.edges.push(edge('new','v','references'));
+  assert.throws(()=>planExecution(g),/上限/);
+  g.edges.splice(0,1);
+  assert.equal(nextAction(g,planExecution(g)).kind,'image');
+  assert.throws(()=>videoConfig(g,'v'),/上游/);
+  input.duration=25;
+  assert.throws(()=>planExecution(g),/时长/);
+  input.duration=5;
+  input.resolution='1080p';
+  assert.throws(()=>planExecution(g),/分辨率/);
+  input.resolution='720p';
+  g.edges=[edge('new','v','last')];
+  assert.throws(()=>planExecution(g),/首帧/);
+  g.edges=[edge('a','v','cast'),edge('asset0','v','first')];
+  assert.deepEqual(nextAction(g,planExecution(g)).config,videoConfig(g,'v'));
+});
+
+test('planning allows a future clip but submission requires a real version',()=>{
+  const g=scene();
+  g.nodes=g.nodes.filter(n=>n.id==='v');
+  g.nodes.push({id:'extend',type:'video-extend',data:{video:{...g.nodes[0].data.video}}});
+  g.edges=[edge('v','extend','previous')];
+  assert.deepEqual(planExecution(g).steps.map(s=>s.node),['v','extend']);
+  assert.throws(()=>videoConfig(g,'extend'),/已生成/);
+});
+
+test('an old canvas tab cannot overwrite a saved revision or restore a deleted board',t=>{
+  const store=storage(), previous=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:store});
+  t.after(()=>{if(previous) Object.defineProperty(globalThis,'localStorage',previous);else delete globalThis.localStorage;});
+  const id='same',initial=loadCanvas(id);
+  saveCanvas(initial,id);
+  const left=loadCanvas(id),right=loadCanvas(id);
+  const latest=saveCanvas({...left,name:'新版本'},id);
+  assert.throws(()=>saveCanvas(right,id),/另一窗口/);
+  assert.equal(loadCanvas(id).name,'新版本');
+  saveCanvas(latest,id);
+  const open=loadCanvas(id);
+  store.removeItem(store.key(0));
+  assert.throws(()=>saveCanvas(open,id),/删除/);
+  assert.equal(store.length,0);
+});
+
+test('dragging a node reuses revision analysis while editing inputs invalidates it',async()=>{
+  const {createRevisionSelector}=await import(base+'revisions.ts');
+  const select=createRevisionSelector(),g=scene(),baseline=select(g);
+  const moved={...g,nodes:g.nodes.map(n=>({...n,position:{x:1,y:2},selected:true}))};
+  assert.equal(select(moved),baseline);
+  assert.notEqual(select({...moved,nodes:moved.nodes.map(n=>({...n,data:{...n.data}}))}),baseline);
+  assert.notEqual(select({...g,edges:[]}),baseline);
+});

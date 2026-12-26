@@ -1,8 +1,6 @@
 import type { CanvasNode, CanvasProject } from './canvas-store.js';
 import { displayedVersion, versionKey } from './types.js';
-import { connectedClips, selectedVideo, taskLocked, videoConfig } from './video-flow.js';
-import { castPrompt } from './cast.js';
-import { videoCapabilities } from '../video-generation/providers/capabilities.js';
+import { connectedClips, selectedVideo, taskLocked, videoConfig, preflightVideo } from './video-flow.js';
 import { revisions } from './revisions.js';
 import { generationConfig } from './workflow.js';
 import type { Job } from './workbench.js';
@@ -80,6 +78,7 @@ export function planExecution(project:CanvasProject,selectedOnly=false,updatesOn
     }
   }
   // Catch incomplete downstream descriptions before the first upstream charge.
+  const scheduled=new Set(steps.filter(s=>!s.reused).map(s=>s.node));
   for (const step of steps) {
     if (step.attempt || step.kind==='export') continue;
     const node=nodes.get(step.node)!;
@@ -89,14 +88,7 @@ export function planExecution(project:CanvasProject,selectedOnly=false,updatesOn
     if (!settings?.model || !prompt || prompt.length>5000)
       throw Error('请检查节点 '+(project.nodes.indexOf(node)+1)+' 的模型和描述（1–5000 字）。');
     if (node.data.config) generationConfig(project,node.id);
-    else {
-      const {images}=castPrompt(project,node.id,prompt,[],true);
-      const edges=inputs.get(node.id) || [];
-      if (images.length && edges.some(e=>['first','last','previous'].includes(e.targetHandle)))
-        throw Error('角色图不能与首尾帧或续拍混用，请改接多图参考。');
-      if (images.length+edges.filter(e=>e.targetHandle==='references').length>videoCapabilities(settings.model).reference_image_limit && images.length)
-        throw Error('参考图数量超过视频模型上限，请减少角色或素材。');
-    }
+    else preflightVideo(project,node.id,scheduled);
   }
   const plan:Execution={steps,topology:topology(project,steps,nodes)};
   if (updates) {

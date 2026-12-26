@@ -10,13 +10,14 @@ const bundle = buildSync({
   platform:'browser', target:'es2022', bundle:true, format:'iife', globalName:'panelApi', write:false,
   loader:{ '.jpg':'dataurl' },
 });
-function loadPanel(choice, idea) {
+function loadPanel(choice, idea, mode, writes=[]) {
   const localStorage = {getItem(key) {
     if (key === 'metaontic-video.default-workspace.v1') return choice;
+    if (mode && key.startsWith('metaontic-video.studio.v1.') && key.endsWith('mode')) return JSON.stringify({value:mode});
     if (key.startsWith('metaontic-video.studio.v1.') && key.endsWith('idea')) return JSON.stringify({value:idea});
     return null;
-  }};
-  const context = vm.createContext({window:{localStorage},localStorage,AbortController,URL});
+  },setItem(key) { writes.push(key); }};
+  const context = vm.createContext({window:{localStorage},localStorage,AbortController,URL,crypto:globalThis.crypto});
   vm.runInContext(bundle.outputFiles[0].text,context);
   return context.panelApi.createSidebarPanel;
 }
@@ -25,10 +26,10 @@ const TOKENS = { text: 'text', muted: 'muted', border: 'border', cardFill: 'card
 const GUIDE_URL = 'https://ai.mybfs.cn';
 
 /** 用真实面板依赖和隔离的本地存储渲染，避免不同测试共享工作区与草稿。 */
-function harness({ choice = null, idea = '清晨湖面', locale = 'zh', props = {}, logo = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/></svg>' } = {}) {
+function harness({ mode, writes, choice = null, idea = '清晨湖面', locale = 'zh', props = {}, logo = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/></svg>' } = {}) {
   const context = vm.createContext({ AbortController });
   vm.runInContext(sourceOf('businesses/video-generation/client/locale'), context);
-  const createSidebarPanel = loadPanel(choice, idea);
+  const createSidebarPanel = loadPanel(choice, idea, mode, writes);
   const dictionaries = context.createDictionaries();
   const t = (key, args = {}) => String(dictionaries[locale][key] ?? key)
     .replace(/\{(\w+)\}/g, (_, name) => args[name] ?? `{${name}}`);
@@ -36,7 +37,7 @@ function harness({ choice = null, idea = '清晨湖面', locale = 'zh', props = 
   const panel = createSidebarPanel({
     React: { useMemo: fn => fn(), useSyncExternalStore: (_subscribe, get) => { const snapshot = get(); if (!props.sessions && !props.workspaces && !props.currentSession) assert.equal(get(), snapshot); return snapshot; }, useState: value => [typeof value === 'function' ? value() : value, () => {}], useEffect: () => {}, useRef: () => ({ current: null }), useCallback: callback => callback },
     h: (type, elementProps, ...children) => ({ type, props: elementProps || {}, children: children.flat() }),
-    TOKENS, PAGE_CSS: '.mov-btn{}', t,
+    TOKENS, PAGE_CSS: '.mov-btn{}', t, ...(mode ? {CanvasPage:()=>null} : {}),
     PANEL_ID: 'metaontic-video', GUIDE_URL, LOGO_SVG: logo,
   });
   const tree = panel.VideoPanel({
@@ -527,4 +528,15 @@ test('工作台保留首次工作区选择，列表未就绪时不弹窗', () =>
     assert.equal(render(state),null);
   }
   assert.equal(find(render({state:'idle',items:[{workspaceId:'one'}]}),node=>node.type==='select').props.disabled,false);
+});
+
+
+test('智能、视频和图片只启动对话，显式画布模式才写入独立画布',async()=>{
+  for (const mode of ['smart','video','image','canvas']) {
+    const writes=[],sessions=[];
+    const {tree}=harness({mode,writes,props:{startWorkbenchSession:(_workspace,_prompt,preset)=>sessions.push(preset)}});
+    await find(tree,node=>node.type==='form').props.onSubmit({preventDefault(){}});
+    assert.deepEqual(sessions,mode==='canvas'?[]:[mode==='image'?'image-creator':'video-director'],mode);
+    assert.equal(writes.filter(key=>key.startsWith('metaontic-video.canvas.')).length,mode==='canvas'?1:0,mode);
+  }
 });

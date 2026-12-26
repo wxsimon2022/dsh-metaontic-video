@@ -27,6 +27,20 @@ function changed(project:CanvasProject,node:CanvasNode) {
   return false;
 }
 
+// Node positions and selection change on every pointer move. Only graph inputs affect renders.
+export function createRevisionSelector() {
+  let last:CanvasProject | undefined;
+  let result=new Map<string,string>();
+  return (project:CanvasProject)=>{
+    if (last && last.edges===project.edges && last.nodes.length===project.nodes.length &&
+      project.nodes.every((n,i)=>n.id===last!.nodes[i].id && n.type===last!.nodes[i].type && n.data===last!.nodes[i].data))
+      return result;
+    result=revisions(project);
+    last=project;
+    return result;
+  };
+}
+
 export function revisions(project:CanvasProject) {
   const reasons=new Map<string,string>();
   const nodes=new Map(project.nodes.map(n=>[n.id,n]));
