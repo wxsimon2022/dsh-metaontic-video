@@ -761,3 +761,68 @@
 .mov-canvas .mov-reuse-warning button[aria-pressed=true] { background:var(--canvas-brand); color:white; }
 .mov-canvas .mov-reuse-warning input[type=checkbox] { min-height:0; width:16px; height:16px; accent-color:var(--canvas-brand); }
 .mov-canvas .mov-run-stats { flex-wrap:wrap; }
+
+/* Flow overview. Match diagramHeight and slotTop in diagram.ts. */
+.mov-canvas > aside {
+  align-self:center; max-height:calc(100% - 20px); gap:2px; padding:6px 2px;
+  border:1px solid var(--canvas-border); border-radius:18px; background:var(--canvas-node); box-shadow:var(--canvas-shadow);
+}
+.mov-canvas > aside button:not(.mov-canvas-preview) { padding-block:5px; gap:2px; color:var(--canvas-text); }
+.mov-canvas > aside button:first-child:not(.mov-canvas-preview) { background:var(--canvas-brand); color:white; }
+.mov-canvas > aside button:nth-child(8) { border-top:1px solid var(--canvas-border); margin-top:4px; }
+.mov-canvas .mov-diagram-card {
+  display:block; width:250px; padding:0; border-radius:18px; background:var(--canvas-node);
+  box-shadow:var(--canvas-shadow); cursor:pointer; border-color:var(--canvas-border);
+}
+.mov-diagram-card:is([data-kind="prompt"],[data-kind^="video"]) { --node-accent:#5368eb; }
+.mov-diagram-card:is([data-kind="storyboard"],[data-kind="video-merge"]) { --node-accent:#9262ec; }
+.mov-diagram-card:is([data-kind^="image"]) { --node-accent:#119c96; }
+.mov-canvas .mov-diagram-card > header { height:52px; padding:0 13px; border:0; }
+.mov-canvas .mov-diagram-card > header strong { font-size:16px; }
+.mov-canvas .mov-diagram-card > footer {
+  display:flex; align-items:center; justify-content:space-between; height:42px; padding:0 13px; gap:8px; flex-wrap:nowrap;
+  font-size:14px; color:var(--canvas-muted);
+}
+.mov-diagram-card > footer small { font-size:13px; flex:none; white-space:nowrap; }
+.mov-diagram-card > footer [data-state="已完成"] { color:var(--node-accent); }
+.mov-diagram-card > footer [data-state="生成失败"] { color:#dd5555; }
+.mov-diagram-card > footer [data-state="进行中"] { color:var(--canvas-ink); }
+.mov-diagram-card > footer span,.mov-scene-row strong { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.mov-canvas .mov-diagram-card > footer button { font-size:13px; color:var(--canvas-ink); white-space:nowrap; padding-inline:6px; }
+.mov-scene-cover {
+  margin:0 10px; height:130px; position:relative; display:grid; place-items:center; border-radius:11px;
+  background:var(--canvas-preview); color:var(--canvas-muted); overflow:hidden;
+}
+.mov-scene-cover :is(img,video) { position:absolute; width:100%; height:100%; object-fit:cover; }
+.mov-scene-cover > span { display:grid; justify-items:center; gap:9px; padding:12px; }
+.mov-scene-cover > span svg { width:30px; height:30px; color:var(--node-accent); }
+.mov-scene-cover > span small,.mov-diagram-card .mov-idea-copy {
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere;
+  font-size:14px; line-height:1.65;
+}
+.mov-scene-cover > small { position:absolute; bottom:7px; right:7px; padding:2px 5px; background:#101426a8; color:white; border-radius:5px; }
+.mov-canvas .mov-scene-cover .mov-open { position:absolute; background:#182032aa; color:white; border-radius:50%; width:42px; height:42px; border:1px solid #fff9; }
+.mov-diagram-card[data-kind^="image"] .mov-open { opacity:0; }
+.mov-diagram-card .mov-scene-cover:is(:hover,:focus-within) .mov-open { opacity:1; }
+.mov-canvas .mov-diagram-card > .mov-canvas-primary { margin:4px 11px; width:calc(100% - 22px); height:42px; }
+.mov-diagram-card .mov-idea-copy { height:130px; margin:0 16px; font-size:16px; -webkit-line-clamp:5; }
+.mov-scene-rows { min-height:84px; margin:0 14px; }
+.mov-scene-row { height:84px; display:grid; grid-template-columns:64px minmax(0,1fr); gap:10px; align-items:center; border-top:1px solid var(--canvas-border); }
+.mov-scene-row :is(img,span) { width:64px; height:54px; object-fit:cover; background:var(--canvas-soft); display:grid; place-items:center; border-radius:9px; color:var(--node-accent); }
+.mov-scene-row small { font-size:13px; color:var(--canvas-muted); }
+.mov-scene-row strong { font-size:14px; margin-top:4px; }
+.mov-canvas .mov-diagram-card .react-flow__handle {
+  --socket:var(--node-accent); width:16px; height:16px; background:var(--socket);
+  border:3px solid var(--canvas-node); border-radius:50%; outline:2px solid var(--socket);
+}
+.mov-diagram-card .react-flow__handle:is([data-handleid="scene"],.mov-scene-port) { --socket:#9262ec; }
+.mov-diagram-card .react-flow__handle:is([data-handleid="first"],[data-handleid="references"],[data-handleid="last"]) { --socket:#119c96; }
+.mov-diagram-card .react-flow__handle:is([data-handleid="prompt"],[data-handleid="style"],[data-handleid^="cut-"]) { --socket:#5368eb; }
+.mov-diagram-card .react-flow__handle[data-handleid="cast"] { --socket:#cf588c; }
+.mov-diagram-card:not(:hover,:focus-within,[data-link-hint]) .mov-extra-port { opacity:0; pointer-events:none; }
+.mov-canvas .mov-link .react-flow__edge-path { stroke-width:2.7; }
+/* Keep the inspector close button and toolbar reachable in a narrow host. */
+.mov-canvas .mov-inspector ~ .mov-canvas-error { top:auto; bottom:72px; left:10px; right:auto; }
+@media (max-width:1050px) {
+  .mov-canvas .mov-inspector ~ .mov-flow-tools { visibility:hidden; }
+}
