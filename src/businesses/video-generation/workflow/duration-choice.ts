@@ -10,7 +10,7 @@ export function parseVideoDuration(value): number | null {
   return match ? parseVideoDuration(Number(match[1])) : null;
 }
 type DurationChoiceResult = { status: 'confirmed'; duration: number } | { status: 'pending'; reason: string };
-export async function ensureProjectDuration(ctx, exec, project, requested, save): Promise<DurationChoiceResult> {
+export async function ensureProjectDuration(ctx, exec, project, requested, save, extras?:{questions:any[];accept:(answers:any[])=>void}): Promise<DurationChoiceResult> {
   const pending = (reason: string): DurationChoiceResult => ({ status: 'pending', reason });
   if (exec.signal?.aborted) return pending('已取消时长确认，未继续制作。');
   const approvedSpec = project.approved?.specification;
@@ -32,10 +32,14 @@ export async function ensureProjectDuration(ctx, exec, project, requested, save)
   if (approvedDuration !== null) return await persist(approvedDuration);
   const service = exec.agent?.ctx?.get?.('userQuestions') || ctx.get?.('userQuestions');
   if (typeof service?.ask !== 'function') return pending('时长尚未确认，请恢复提问能力后让用户选择，不得默认15秒。');
+  let askedDuration=false;
   const ask = async (id, question, options = undefined) => {
+    const extra=!askedDuration ? extras?.questions || [] : [];
+    askedDuration=true;
     const result = await service.ask({ agent: exec.agent, signal: exec.signal, ...(exec.callId ? { wait: { callId: exec.callId } } : {}),
-      questions: [{ id, header: '视频长度', question, multiSelect: false, ...(options ? { options } : {}) }] });
+      questions: [{ id, header: '视频长度', question, multiSelect: false, ...(options ? { options } : {}) },...extra] });
     if (exec.signal?.aborted) return null;
+    if(extra.length)extras?.accept(result?.answers||[]);
     return result?.answers?.find(answer => answer.id === id);
   };
   try {

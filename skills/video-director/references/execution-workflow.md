@@ -2,6 +2,11 @@
 
 仅在普通video_project写作/制作或film_project编译进入实际制作时读取。本文件不适用于Creative与Screenwriter的职责边界；专业项目先完成创意、剧本两次批准，再进入此制作流程。
 
+## 对话需求与续做
+
+普通路线细分快速和标准。推荐单场景短展示用快速、剧情对白或跨段用标准，多角色多场景可推荐专业。推荐不等于授权，已选普通无需再问子模式。prepare 传用户确认的 idea 和 creationMode（quick、standard 或 auto），只补缺项，续做保留 projectId。video_script 可复用已存 idea，改创意先 prepare 更新。分镜返回 qualityCheck，审稿前简述关键风险，建议不写入台词或执行词，不擅改原话、时长及切点。
+用户说继续或查询进度，先用 video_project status 看 production.phase，顶层 approved 仅代表脚本审核。按 nextAction 先展示待审片段再审片，待查询或待交付仅用原 resume。已交付展示本地文件，记录缺失或不匹配先核对原任务，不自动重投。
+
 ## 适用范围
 
 对话支持视频创作、图片创作与改图。独立作图与改图直接走 video_prepare_image 的 create_image 或 edit_image，以指定附件或同一对话中明确的图片成果为原图。出图前确认费用，出图后在正文展示图片和原图链接。以下视频制作步骤适用于视频请求。

@@ -292,3 +292,93 @@ test('分镜优先取时长列，时间范围不混用秒、分钟或帧',()=>{
  for(const value of ['0-5分钟','0-5毫秒','0-5帧','00:00-00:60','0-5秒后','5-0秒'])assert.throws(()=>check(value),/秒数|合计/);
  assert.throws(()=>check('0-5','时长（分钟）'),/秒数/);
 });
+
+test('需求合并提问，部分答复跨轮保留，改创意后清除旧稿绑定',()=>withHome(async dir=>{
+  const {exec}=projectFixture(dir);
+  const rounds=[];
+  const service={async ask({questions}){
+    rounds.push(questions.map(q=>q.id));
+    return {answers:rounds.length===1?[{id:'video_ratio',selected:['9:16']},{id:'video_duration',selected:['15 秒']}]
+      :[{id:'video_resolution',selected:['720p']}]};
+  }};
+  const tool=api.projectTool(baseConfig,{get:()=>service},{},{},{});
+  const first=await tool.execute({action:'prepare',subjectType:'scenery',idea:'瓜田日落'},exec);
+  assert.deepEqual(first.missingFields,['resolution']);
+  const args={action:'prepare',projectId:first.projectId};
+  const next=await tool.execute(args,exec);
+  assert.equal(next.direction.mode,'quick');
+  assert.equal(next.brief.idea,'瓜田日落');
+  assert.equal(next.ratio,'9:16');
+  assert.equal(next.duration,15);
+  const project=await api.readProject(next.projectId,exec);
+  project.approved={name:'old'};
+  project.storyboard={path:'old'};
+  await api.writeProject(project);
+  const changed=await tool.execute({...args,idea:'多场景故事',creationMode:'standard'},exec);
+  assert.equal(changed.direction.recommended,'professional');
+  assert.equal(changed.direction.mode,'standard');
+  const stored=await api.readProject(next.projectId,exec);
+  assert.ok(!stored.approved&&!stored.storyboard);
+  assert.deepEqual(rounds,[['video_duration','video_ratio','video_resolution'],['video_resolution']]);
+}));
+
+test('无提问能力时保留已知规格，不默认时长，专业路线不创建普通项目',()=>withHome(async dir=>{
+  const {exec,tool}=projectFixture(dir);
+  const partial=await tool.execute({action:'prepare',subjectType:'scenery',resolution:'480p'},exec);
+  assert.deepEqual(partial.missingFields,['duration','ratio']);
+  const ready=await tool.execute({action:'prepare',projectId:partial.projectId,ratio:'16:9',duration:30},exec);
+  assert.equal(ready.resolution,'480p');
+  assert.equal(ready.direction.mode,'standard');
+  const professional=await tool.execute({action:'prepare',creationMode:'professional',duration:30,idea:'群像'},exec);
+  assert.equal(professional.nextTool,'film_project');
+  assert.equal(professional.projectId,undefined);
+  assert.equal((await tool.execute({action:'prepare',creationMode:'professional',duration:8},exec)).status,'pending');
+}));
+
+test('审前提醒覆盖密集切镜、读音及超时，不修改原稿',()=>{
+  const row={visual:'镜头1：推近；镜头2：推近；镜头3：推近',duration:2,camera:'近景',dialogue:[{line:'民勤的白兰瓜成熟了，欢迎来品尝。'}]};
+  const before=structuredClone(row);
+  const check=api.qualityCheck([row]);
+  assert.equal(check.shots,3);
+  assert.match(check.warnings.join(' '),/不足一秒/);
+  assert.match(check.dictionNotes.join(' '),/mín qín/);
+  assert.match(check.dictionNotes.join(' '),/勿抢读/);
+  assert.deepEqual(row,before);
+});
+
+test('status 只读恢复同一审核版本的任务、交付、审片和本地成片',()=>withHome(async dir=>{
+  const {exec,tool}=projectFixture(dir);
+  const spec={duration:30,ratio:'16:9',resolution:'720p',prompt:'瓜田'};
+  const {projectId}=await tool.execute({action:'prepare',subjectType:'scenery',...spec},exec);
+  const project=await api.readProject(projectId,exec);
+  const scriptPath=path.join(dir,'script.md');
+  await writeFile(scriptPath,'稿件');
+  const scriptHash=await api.scriptDigest(scriptPath);
+  project.storyboard={path:scriptPath,imageHash:scriptHash,scriptHash,scriptPath,projectId};
+  project.approved={name:'video_generate',specification:spec,scriptHash,scriptPath,reviewedAt:'1',
+    fingerprint:api.productionFingerprint(baseConfig,'video_generate',spec)};
+  await api.writeProject(project);
+  const status=async()=> (await tool.execute({action:'status',projectId},exec)).production;
+  const save=value=>api.recordOutcome(path.join(dir,'metaontic-video'),project,api.approvedPlanReference(project),value);
+  const pause={plugin:'metaontic-video',toolName:'video_generate',options:{projectId},plan:project.planning.steps,done:0,steps:[]};
+  const write=changes=>writeFile(path.join(dir,'paused-plan.json'),JSON.stringify({...pause,...changes}));
+  await save({status:'timeout',pendingTaskId:'task',resumeDir:dir});
+  await write({pendingTask:{taskId:'task'}});
+  assert.equal((await status()).phase,'task_pending');
+  assert.deepEqual((await status()).nextArguments,{resume:dir});
+  await write({options:{projectId:'wrong'},pendingTask:{taskId:'task'}});
+  assert.equal((await status()).phase,'recovery_required');
+  const step={done:1,steps:[{index:1,kind:'generate',taskId:'task',videoUrl:'https://mock.invalid/one'}]};
+  await write({...step,deliveryPending:true});
+  assert.equal((await status()).phase,'delivery_pending');
+  await write(step);
+  assert.equal((await status()).nextArguments.action,'review_segment');
+  const videoPath=path.join(dir,'final.mp4');
+  await writeFile(videoPath,'fixture');
+  await save({status:'succeeded',videoPath,segments:[{status:'succeeded',localPath:videoPath}]});
+  assert.equal((await status()).video,videoPath);
+  project.approved.reviewedAt='2';
+  await api.writeProject(project);
+  assert.equal((await status()).phase,'approved');
+  await assert.rejects(()=>tool.execute({action:'status',projectId},{agent:{session:{id:'other'}}}),{code:'INVALID_PROJECT_ID'});
+}));

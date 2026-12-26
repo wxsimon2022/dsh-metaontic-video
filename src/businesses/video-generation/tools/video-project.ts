@@ -1,3 +1,5 @@
+import { collectBrief, dialogueMode, qualityCheck } from '../workflow/dialogue.js';
+import { dialogueStatus } from '../workflow/dialogue-status.js';
 import { transferNotes } from '../director/direction.js';
 import { retakeDraft } from '../director/footage.js';
 import { appendFeedback } from '../workflow/review-feedback.js';
@@ -12,7 +14,7 @@ import { resolveSegmentPrompts } from '../workflow/planning.js';
 import path from 'node:path';
 import { createProject, readProject, writeProject, lockProject, productionFingerprint, matchesProductionApproval, approvedPlanReference, normalizeProductionSpec, currentProductionApproval, scriptDigest, hasProjectImages } from '../workflow/project.js';
 import { characterChoiceGate } from '../workflow/character-choice.js';
-import { readSegmentProgress } from '../workflow/segment-review.js';
+
 import { resumeDirOf } from '../workflow/resume.js';
 import { approvalPolicy } from '../workflow/approval.js';
 import { pendingScriptQuestions, syncScriptQuestions, recordQuestionAnswers } from '../workflow/script-questions.js';
@@ -97,6 +99,8 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
     name: 'video_project',
     description: 'plan_retake 只读提取已审生成段和修改意见，不提交任务。先在完善创意的同一轮合并询问时长、画幅和清晰度，用户回答后prepare创建独立projectId并传已确认duration；主体类型必须区分人物、商品、空镜和已有参考图。人物选person；fixed_subject仅兼容旧项目。商品已有图片选provided_images；无图但用户明确希望补图时选product，商品图只能用create_image，不能进入人物角色图或真人风格流程。普通项目脚本只在正文生成一次：从video_script结果复制完整Markdown脚本路径scriptPath，贴出完整脚本后调storyboard并传captureScript:true，插件据此落script.md并就地渲染本版分镜示意图；若脚本已保存且路径确实存在才用captureScript:false。把示意图正文发出，再调review（复用scriptPath，不再传captureScript、不再重贴同版脚本）；普通项目review必须带上当前video_script返回的完整生成参数，尤其prompt、duration、ratio、resolution，不得省略。专业项目编译后直接用已绑定projectId调storyboard，省略scriptPath与captureScript；必须将工具返回的reviewArguments原样作为下一次调用参数，不重建、不翻译、不附加完整specification。使用presentation和reviewArguments。不要自己写绘图代码/SVG，也不要用写文件工具再把脚本写一遍。原始需求未写时长但已在完善创意中回答，也必须传确认的duration，禁止省略造成重复询问；只有从未确认时长才由工具兜底询问，未答不继续，禁止自行默认15秒。无出镜人物或角色的纯风景、空镜、物件展示、仅旁白视频选scenery，不询问角色图。主体素材路线绑定项目不随提示词改变。脚本、分镜、逐段生成提示词及完整制作参数准备后，正文完整展示，再review弹本版脚本审核（同版已通过不重复，改稿需重审）；通过后直接调用对应生成工具，工具付费审批即开始制作确认，不另弹开始制作问题。改稿或参数改变须review，status只读取真实状态。每段完成后先展示视频，再调用review_segment并传resume弹结果确认窗；这不属于重复制作确认，禁止跳过。不会生成或扣费。',
     parameters: { type: 'object', properties: {
+      idea:{type:'string',minLength:1,maxLength:4000,description:'prepare 保存用户确认的创意原文，续做只传变化。'},
+      creationMode:{type:'string',enum:['auto','quick','standard','professional'],description:'普通创作可选快速或标准，auto 仅在普通路线内推荐。专业创作转 film_project。'},
       segmentIndex: {type:'integer',minimum:1,description:'plan_retake 要独立补拍的生成段号，从1开始，不是镜头号'},
       feedback: {type:'string',minLength:1,maxLength:1000,description:'plan_retake 用户的具体修改意见和回看时间点'},
       resume: { type: 'string', description: 'review_segment审核已完成分段，传原resumeDir；先正文展示视频，再调用本动作弹结果确认窗。' },
@@ -135,8 +139,9 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
           const ids=source?.production?.segments?.[args.segmentIndex-1]?.shot_ids;
           return {...draft,...(Array.isArray(ids)?{shotIds:ids}:{})};
         }
-        const segment=await readSegmentProgress(data,exec);
-        return { ...(segment?.revisionFeedback?{segmentFeedback:{done:segment.completed,text:segment.revisionFeedback,resume:segment.resume}}:{}),
+        const production=await dialogueStatus(data,current,exec);
+        const segment=production.segment;
+        return { brief:data.brief,production,...(segment?.revisionFeedback?{segmentFeedback:{done:segment.completed,text:segment.revisionFeedback,resume:segment.resume}}:{}),
           ...(data.choice!=='no_characters' && data.characterFeedback?{characterFeedback:data.characterFeedback}:{}),
           ...(data.clarifications?.length?{clarifications:data.clarifications}:{}),
           projectId: data.id, subjectType: data.subjectType, choice: data.choice, duration: data.duration, planning: planningSummary(planning), status: current ? 'approved' : 'draft',...(!current && data.reviewFeedback ? {revisionFeedback:data.reviewFeedback.text}:{}),...(staleReason?{approval_stale:true,reason:staleReason}:{}) };
@@ -199,6 +204,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         const markdown=`![分镜示意图](<${target}>)`,link=`[打开原图](<${target}>)`;
         const last=!pages||part===pages.length;
         return {projectId:project.id,status:project.approved?'approved':'draft',path:target,scriptPath,version:board.version,
+          ...(!project.filmSource && args.toolName!=='video_extend'?{qualityCheck:qualityCheck(inspectStoryboardTable(script).rows)}:{}),
           shots:scriptStoryboardShots(script).length,bytes,planning:planningSummary(planning),...(last?{markdown,link}:{}),
           ...(pages?{presentation:{scriptPath,part,parts:pages.length,markdown:last?`${pages[part-1]}\n\n${markdown}\n\n${link}`:pages[part-1]},
             ...(last?{reviewArguments:{action:'review',projectId:project.id,scriptPath,toolName:'video_generate',useCompiledPlan:true}}
@@ -223,6 +229,13 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
       }
       if (!['prepare', 'review'].includes(args.action)) throw Object.assign(new Error('未知项目操作。video_project 仅支持 prepare、status、storyboard、review、review_segment。新建普通项目用 prepare；专业项目的 create、read、submit 使用 film_project。'), { code: 'INVALID_PROJECT_ACTION', diagnosticField: 'action' });
       let data = args.projectId ? await readProject(args.projectId, exec) : null;
+      if(args.action==='prepare' && args.creationMode==='professional' && !data?.filmSource) {
+        const duration=args.duration??data?.duration;
+        if(!duration||duration<15||duration>MAX_TOTAL_SECONDS)return {status:'pending',missingFields:['duration'],nextAction:'请确认专业创作时长（15–300 秒）或选择普通创作。'};
+        return {status:'route',nextTool:'film_project',durationSeconds:duration,sourceBrief:args.idea||data?.brief?.idea,
+          ratio:args.ratio||data?.planning?.ratio,resolution:args.resolution||data?.planning?.resolution,
+          nextAction:'沿用已答需求，确认片名后用 film_project create 分阶段制作，原项目保持不变。'};
+      }
       if (!data) {
         if (args.action === 'prepare' && !args.subjectType) return {status:'pending',missingFields:['subjectType'],nextAction:'请先明确主体类型 subjectType，再用 prepare 继续。人物选 person，商品选 product，无出镜角色选 scenery，已有参考图选 provided_images。尚未创建项目。'};
         if (args.action !== 'prepare') throw Object.assign(new Error('review 必须使用 prepare 返回的 projectId，不能使用专业项目编号或新建项目代替。'),{code:'INVALID_PROJECT_ID',diagnosticField:'projectId'});
@@ -234,29 +247,20 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         if (args.action === 'prepare') {
           const samePerson=['person','fixed_subject'].includes(args.subjectType)&&['person','fixed_subject'].includes(data.subjectType);
           if (args.subjectType && args.subjectType !== data.subjectType && !samePerson) throw Object.assign(new Error('新主体方案请创建新项目，不覆盖原项目。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'subjectType' });
-          const length = await ensureProjectDuration(ctx, exec, data, args.duration, writeProject);
-          if (length.status !== 'confirmed') return { projectId: data.id, status: 'pending', nextAction: length.reason };
-          if (args.resetCharacterChoice) { data.choice = ''; data.approved = null; }
           if (data.filmSource) {
+            const length = await ensureProjectDuration(ctx, exec, data, args.duration, writeProject);
+            if (length.status !== 'confirmed') return { projectId: data.id, status: 'pending', nextAction: length.reason };
             const compiled = await resolveProjectPlanning(data);
             if (!compiled) throw Object.assign(new Error('专业项目缺少可读取的编译制作计划，请回到film_project重新编译并审核。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'planning' });
             data.planning = compiled;
           } else {
-            const previous = data.planning;
-            const ratio = args.ratio ?? previous?.ratio ?? data.approved?.specification?.ratio;
-            const resolution = args.resolution ?? previous?.resolution ?? data.approved?.specification?.resolution;
-            const missingFields = [!ratio && 'ratio', !resolution && 'resolution'].filter(Boolean);
-            if(missingFields.length)return {projectId:data.id,status:'pending',missingFields,
-              nextArguments:{action:'prepare',projectId:data.id,...(ratio?{ratio}:{}),...(resolution?{resolution}:{}),
-                ...(args.segmentSeconds!=null?{segmentSeconds:args.segmentSeconds}:{}),...(args.resetCharacterChoice?{resetCharacterChoice:true}:{})},
-              nextAction:`请确认缺少的制作参数 ${missingFields.join('、')}。画幅 ratio 选 16:9 或 9:16，清晰度 resolution 选 480p 或 720p。沿用已确认参数，用同一 projectId 再调用 prepare。`};
-            const plan = buildProjectPlanning(config, {
-              duration: data.duration,
-              ratio, resolution,
-              ...((args.segmentSeconds ?? previous?.segmentSeconds) == null ? {} : { segmentSeconds: args.segmentSeconds ?? previous.segmentSeconds }),
-            });
-            replaceProjectPlanning(data, plan);
+            const collected=await collectBrief(ctx,exec,data,args);
+            if(collected.pending)return collected.pending;
+            data=collected.draft;
+            replaceProjectPlanning(data,buildProjectPlanning(config,{...data.brief,duration:data.duration}));
           }
+          if (args.resetCharacterChoice) { data.choice = ''; data.approved = null; }
+          const details=data.filmSource?{}:{brief:data.brief,direction:dialogueMode(data.brief.idea||'',data.duration,data.brief.creationMode)};
           const planning = data.planning;
           const compiledNextAction = '只传 action:storyboard 和 projectId，生成已编译剧本及分镜，按 nextArguments 逐页展示 presentation.markdown，最后按 reviewArguments 审核。';
           if (['product', 'scenery', 'provided_images'].includes(data.subjectType)) {
@@ -264,12 +268,12 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
             const route = data.subjectType === 'product'
               ? '商品项目：使用用户提供的商品图，或在用户明确要求并确认图片费用后调用video_prepare_image(operation:"create_image",subjectKind:"product")生成商品参考图；展示图片并取得用户确认后，把它作为referenceImages传入审核。禁止调用create_character、convert_reference或真人写实选项。'
               : '沿用已有素材路线，不询问人物角色图。';
-            return { projectId: data.id, status: 'prepared', duration: data.duration, ratio: planning.ratio, resolution: planning.resolution, planning: planningSummary(planning), choice: data.choice, nextAction: data.filmSource ? compiledNextAction : `${route}调用video_script(projectId, idea)准备完整脚本；脚本严格使用本项目的固定分段、画幅和清晰度。补齐估价后在正文展示一次；storyboard返回绑定图片后展示，再review一次。无需另建film_project或单独批准创意、剧本；审核通过后由视频工具确认费用。` };
+            return { ...details, projectId: data.id, status: 'prepared', duration: data.duration, ratio: planning.ratio, resolution: planning.resolution, planning: planningSummary(planning), choice: data.choice, nextAction: data.filmSource ? compiledNextAction : `${route}调用video_script(projectId, idea)准备完整脚本；脚本严格使用本项目的固定分段、画幅和清晰度。补齐估价后在正文展示一次；storyboard返回绑定图片后展示，再review一次。无需另建film_project或单独批准创意、剧本；审核通过后由视频工具确认费用。` };
           }
           await writeProject(data);
           const gate = await characterChoiceGate(ctx, config, { ...exec, name: 'video_generate' }, { projectId: data.id, preparation: true, resetCharacterChoice: args.resetCharacterChoice });
           const saved = await readProject(data.id, exec);
-          return { projectId: data.id, duration: data.duration, ratio: planning.ratio, resolution: planning.resolution, planning: planningSummary(saved.planning), choice: saved.choice, ...(saved.choice!=='no_characters' && saved.characterFeedback?{characterFeedback:saved.characterFeedback}:{}), status: saved.choice ? 'prepared' : 'pending', nextAction: gate?.reason || (saved.choice==='no_characters'?'跳过角色图制作，不再询问人物或角色。':'') + (data.filmSource?compiledNextAction:'调用video_script(projectId, idea)编写固定分段脚本，再storyboard展示分镜并review。') };
+          return { ...details, projectId: data.id, duration: data.duration, ratio: planning.ratio, resolution: planning.resolution, planning: planningSummary(saved.planning), choice: saved.choice, ...(saved.choice!=='no_characters' && saved.characterFeedback?{characterFeedback:saved.characterFeedback}:{}), status: saved.choice ? 'prepared' : 'pending', nextAction: gate?.reason || (saved.choice==='no_characters'?'跳过角色图制作，不再询问人物或角色。':'') + (data.filmSource?compiledNextAction:'调用video_script(projectId, idea)编写固定分段脚本，再storyboard展示分镜并review。') };
         }
         const planning = await resolveProjectPlanning(data);
         if (planning && !data.planning) data.planning = planning;
@@ -398,13 +402,15 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         data.approved = null; await writeProject(data);
         const answers=(data.clarifications||[]).filter(item=>item.status==='ANSWERED');
         const checklist=[
+
           ...transferNotes(cameraRows,spec.segmentPrompts || [String(spec.prompt)]),
           ...answers.map(item=>`${item.question} → ${item.answer}`),
           ...(data.reviewFeedback ? [data.reviewFeedback.text] : []),
           ...(data.choice!=='no_characters' && data.characterFeedback ? [data.characterFeedback] : []),
         ];
+        const suggestions=qualityCheck(cameraRows).warnings;
         const approveLabel=checklist.length?'已核对并落实，脚本通过':'脚本通过';
-        const result = await service.ask({ agent: exec.agent, signal: exec.signal, ...(exec.callId ? { wait: { callId: exec.callId } } : {}), questions: [{ id: 'script_review', header: '脚本审核', question: '请审核刚展示的本版脚本、分镜、角色图及费用预估。是否通过？通过后仍会单独确认视频调用费用。' + (checklist.length?'\n请核对以下要求是否已落实，未落实请选「需要修改」或输入意见：\n'+checklist.join('\n'):''), multiSelect: false, options: [{ label: approveLabel, description: '使用本版材料，下一步确认视频制作费用。' }, { label: '需要修改', description: '先修改并重新展示审核，不生成。' }] }] }).catch((error: unknown) => {
+        const result = await service.ask({ agent: exec.agent, signal: exec.signal, ...(exec.callId ? { wait: { callId: exec.callId } } : {}), questions: [{ id: 'script_review', header: '脚本审核', question: '请审核刚展示的本版脚本、分镜、角色图及费用预估。是否通过？通过后仍会单独确认视频调用费用。' + (suggestions.length?'\n拍摄与朗读建议（仅供参考）：\n'+suggestions.join('\n'):'') + (checklist.length?'\n请核对以下要求是否已落实，未落实请选「需要修改」或输入意见：\n'+checklist.join('\n'):''), multiSelect: false, options: [{ label: approveLabel, description: '使用本版材料，下一步确认视频制作费用。' }, { label: '需要修改', description: '先修改并重新展示审核，不生成。' }] }] }).catch((error: unknown) => {
           if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ASK_ABORTED') return null;
           throw error;
         });
