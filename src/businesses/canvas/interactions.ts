@@ -72,3 +72,36 @@ export function connectionHints(project:CanvasProject, source:CanvasNode, models
   }
   return hints;
 }
+
+// Resolve collisions once on drop. Translate the entire selection together along the
+// shortest clear axis, leaving the stationary nodes and internal spacing untouched.
+export function clearDrop(before:CanvasProject,nodes:CanvasNode[]) {
+  const origin=new Map(before.nodes.map(n=>[n.id,n.position]));
+  const moved=new Set(nodes.filter(n=>{
+    const p=origin.get(n.id);
+    return p&&(p.x!==n.position.x||p.y!==n.position.y);
+  }));
+  if(!moved.size||moved.size===nodes.length)return nodes;
+  const fixed=nodes.filter(n=>!moved.has(n));
+  const horizontal:number[][]=[],vertical:number[][]=[];
+  for(const a of moved)for(const b of fixed){
+    const dx=b.position.x-a.position.x,dy=b.position.y-a.position.y;
+    const l=dx-(a.measured?.width||250)-16,r=dx+(b.measured?.width||250)+16;
+    const t=dy-(a.measured?.height||346)-16,bottom=dy+(b.measured?.height||346)+16;
+    if(t<0&&bottom>0)horizontal.push([l,r]);
+    if(l<0&&r>0)vertical.push([t,bottom]);
+  }
+  function nearest(intervals:number[][]){
+    let start=Infinity,end=-Infinity;
+    for(const [lo,hi] of intervals.sort((a,b)=>a[0]-b[0])){
+      if(lo>=end){if(start<0&&end>0)break;start=lo;}
+      end=Math.max(end,hi);
+    }
+    return start<0&&end>0?(-start<end?start:end):0;
+  }
+  const x=nearest(horizontal),y=nearest(vertical);
+  if(!x||!y)return nodes;
+  const axis=Math.abs(x)<Math.abs(y)?'x':'y';
+  return nodes.map(n=>moved.has(n)?{...n,position:{...n.position,
+    [axis]:n.position[axis]+(axis==='x'?x:y)}}:n);
+}

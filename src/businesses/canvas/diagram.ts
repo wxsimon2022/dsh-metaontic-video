@@ -53,7 +53,13 @@ export function diagramEdges(edges:CanvasProject['edges']):CanvasProject['edges'
 }
 
 export function diagramHeight(node:Pick<CanvasNode,'data'|'type'>,count:number){
-  return node.data.collapsed?110:node.type==='storyboard'?94+Math.min(3,Math.max(count,1))*84:node.type==='video-merge'?288:226;
+  if(node.data.collapsed)return 110;
+  if(node.type==='storyboard')return 94+Math.min(3,Math.max(count,1))*84;
+  if(node.type==='video-merge')return 298;
+  if(node.type==='prompt')return 226;
+  const ratio=node.data.video?.ratio||node.data.config?.ratio;
+  const [w,h]=(ratio||'1:1').split(':').map(Number);
+  return h>w?328:h===w?304:236;
 }
 
 // Arrange just the inserted group. Never move an existing project on open or when adding a template.

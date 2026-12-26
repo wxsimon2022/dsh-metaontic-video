@@ -25,15 +25,36 @@ export function edgeFocus(nodes:CanvasProject['nodes']) {
   return JSON.stringify([selected,running]);
 }
 
-export function edgeAppearance(edges:CanvasProject['edges'],focus:string) {
+// Walk in each direction separately. Reaching a shared parent must not light up sibling shots.
+function branch(edges:CanvasProject['edges'],id:string) {
+  const ids=new Set<string>();
+  if(!id)return ids;
+  for(const reverse of [false,true]){
+    const adjacent=new Map<string,typeof edges>();
+    for(const e of edges){
+      const key=reverse?e.target:e.source;
+      if(!adjacent.has(key))adjacent.set(key,[]);
+      adjacent.get(key).push(e);
+    }
+    const queue=new Set([id]);
+    for(const node of queue)for(const e of adjacent.get(node)||[]){
+      ids.add(e.id);
+      queue.add(reverse?e.source:e.target);
+    }
+  }
+  return ids;
+}
+
+export function edgeAppearance(edges:CanvasProject['edges'],focus:string,hover='') {
+  const path=branch(edges,hover);
   const [nodes,jobs]:string[][]=JSON.parse(focus);
   const selected=new Set(nodes),running=new Set(jobs);
   const hasSelection=edges.some(e=>e.selected);
   const trace=!hasSelection && selected.size>0 && edges.some(e=>selected.has(e.source) || selected.has(e.target));
   return edges.map(edge=>{
     const active=running.has(edge.target);
-    const related=Boolean(edge.selected || (trace && (selected.has(edge.source) || selected.has(edge.target))));
-    const muted=!active && !related && (hasSelection || trace);
+    const related=path.size?path.has(edge.id):Boolean(edge.selected || (trace && (selected.has(edge.source) || selected.has(edge.target))));
+    const muted=!active && !related && (path.size>0 || hasSelection || trace);
     const {color,label}=edgeTheme(edge.targetHandle);
     return {edge,color,label,classes:[
       'mov-link',active && 'is-running',related && 'is-related',muted && 'is-muted',

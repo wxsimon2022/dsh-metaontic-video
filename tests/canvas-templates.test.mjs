@@ -394,3 +394,40 @@ test('diagram retains individual prompt connections for mixed storyboard inputs'
   assert.deepEqual(diagramEdges(edges).filter(e=>e.targetHandle==='prompt'),edges.filter(e=>e.targetHandle==='prompt'));
   assert.ok(!diagramEdges(edges).some(e=>e.targetHandle==='style'));
 });
+
+const {insertOnWire}=await import(base+'insert-node.ts');
+test('inserting a continuation retains the adopted version and follows shot sorting',()=>{
+  const p=starter(blank,'image-model',{x:0,y:0});
+  const board=p.nodes.find(n=>n.type==='storyboard').id;
+  const draft=diagramLayout(stageStoryboard(p,board,videoModel,'16:9'));
+  const clips=draft.edges.filter(e=>e.targetHandle==='clip');
+  const first=draft.nodes.find(n=>n.id===clips[0].source);
+  first.data.clips=['new','pinned'].map(id=>({id,config:{...first.data.video,images:[]}}));
+  clips[0].data={clipId:'pinned'};
+  const snap=structuredClone(draft);
+  const next=insertOnWire(draft,clips[0].id,[],'extra');
+  assert.deepEqual(draft,snap);
+  assert.equal(next.nodes.at(-1).type,'video-extend');
+  assert.equal(next.edges.find(e=>e.target==='extra').data.clipId,'pinned');
+  const order=p=>p.edges.filter(e=>e.targetHandle==='clip').map(e=>e.source);
+  const [a,b,c]=clips.map(e=>e.source);
+  assert.deepEqual(order(next),[a,'extra',b,c]);
+  const shot=next.edges.find(e=>e.targetHandle==='shot');
+  assert.deepEqual(order(syncCutOrder(moveShot(next,shot.id,1),shot.id)),[b,a,'extra',c]);
+  const busy={...draft,execution:{}};
+  assert.equal(insertOnWire(busy,clips[0].id,[]),busy);
+  first.data.videoPending={run:{state:'unknown'}};
+  assert.equal(insertOnWire(draft,clips[0].id,[]),draft);
+});
+
+test('image insertion requires an available reference and leaves managed storyboard links alone',()=>{
+  const p=insert(blank,'animate',asset);
+  const edge=p.edges.find(e=>e.targetHandle==='first');
+  assert.equal(insertOnWire(p,edge.id,[]),p);
+  const next=insertOnWire(p,edge.id,['model'],'added');
+  assert.equal(next.nodes.at(-1).data.config.reference.url,asset.url);
+  assert.equal(next.edges.find(e=>e.target==='added').targetHandle,'reference');
+  assert.equal(next.edges.find(e=>e.source==='added').targetHandle,'first');
+  p.nodes.find(n=>n.id===edge.target).data.shotLink={edge:'shot'};
+  assert.equal(insertOnWire(p,edge.id,['model']),p);
+});

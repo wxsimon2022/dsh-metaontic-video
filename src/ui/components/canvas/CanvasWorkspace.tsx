@@ -1,3 +1,4 @@
+import {insertOnWire,insertionKind} from '../../../businesses/canvas/insert-node.js';
 import {diagramEdges,diagramLayout} from '../../../businesses/canvas/diagram.js';
 import {DiagramCard} from './DiagramCard.js';
 import {stageStoryboard,bindPlanActor,updateShotDraft,syncCutOrder} from '../../../businesses/canvas/story-video.js';
@@ -36,7 +37,7 @@ import { CanvasConflict, imageRequest, saveCanvas, type CanvasNode, type CanvasP
 import { displayedVersion, type CanvasNodeData, type CanvasRun, type ImageConfig, type ImageRef } from '../../../businesses/canvas/types.js';
 import { connectionError, outputImage, removeImageLinks, replaceImageReference } from '../../../businesses/canvas/image-connections.js';
 import { restoreGraph, type GraphEdit } from '../../../businesses/canvas/graph-history.js';
-import { connectionHints, quickLinks, alignDrag, groupSelection, type Guides } from '../../../businesses/canvas/interactions.js';
+import { connectionHints, quickLinks, clearDrop, alignDrag, groupSelection, type Guides } from '../../../businesses/canvas/interactions.js';
 import { AlignmentLines, SelectionTools } from './SelectionTools.js';
 import { MediaDialog, type PreviewItem } from './MediaPreview.js';
 import { CanvasHeader } from './CanvasHeader.js';
@@ -785,13 +786,30 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
         },
       }), [diagram,ports,sequence,project,stale,inspecting,hints,video,models,model,modelMessage,focus,confirmation?.node,linked,workspace,request]);
 
+  const [hover,setHover]=useState('');
+  const insert=(edgeId:string)=>{
+    const id=canvasId();
+    const next=insertOnWire(current.current,edgeId,models,id);
+    if(next===current.current){setError('无法插入，请检查任务状态、素材版本或合并片段数量。');return;}
+    edit(()=>next);
+    if(current.current.nodes.some(n=>n.id===id)){
+      inspect(id);
+      fitAfterEdit();
+    }
+  };
   const focusKey=edgeFocus(project.nodes);
-  const styledEdges=useMemo<CanvasProject['edges']>(()=>
-    edgeAppearance(wires,focusKey).map(({edge,color,label,classes})=>({
-      ...edge,type:'flow',className:classes,ariaLabel:label+'连线',
-      markerEnd:{type:MarkerType.ArrowClosed,color,width:6,height:6},
-      style:{stroke:color},
-    })),[wires,focusKey]);
+  // Position changes during a drag do not affect insertion eligibility.
+  const insertKey=project.nodes.map(n=>taskLocked(n.data)?'L':n.data.asset||displayedVersion(n.data)?'I':'-').join('');
+  const styledEdges=useMemo<CanvasProject['edges']>(()=>{
+    const nodes=new Map(project.nodes.map(n=>[n.id,n]));
+    const options=new Map(project.edges.map(e=>[e.id,insertionKind(e,nodes.get(e.source),nodes.get(e.target),models)]));
+    return edgeAppearance(wires,focusKey,hover).map(({edge,color,label,classes})=>{
+      const kind=!project.execution&&options.get(edge.id);
+      return {...edge,type:'flow',className:classes,ariaLabel:label+'连线',
+        data:kind?{...edge.data,kind,insert}:edge.data,
+        markerEnd:{type:MarkerType.ArrowClosed,color,width:6,height:6},style:{stroke:color}};
+    });
+  },[wires,focusKey,hover,models,insertKey,project.edges,project.execution]);
   const selectedEdges=project.edges.filter(e=>e.selected);
   const inspected=selectedEdges.length===1 && !project.nodes.some(n=>n.selected) ? selectedEdges[0] : undefined;
   const reverseShot=diagram&&inspected?.targetHandle==='shot';
@@ -848,6 +866,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
       }}>
       <Actions.Provider value={actions}>
         <ReactFlow onlyRenderVisibleElements={project.nodes.length>60} nodes={project.nodes} edges={styledEdges} edgeTypes={edgeTypes} nodeTypes={nodeTypes}
+          onNodeMouseEnter={(_,node)=>setHover(node.id)} onNodeMouseLeave={()=>setHover('')}
           edgesReconnectable={false} minZoom={.2} maxZoom={2.5}
           selectionOnDrag={selecting} selectionKeyCode="Shift" multiSelectionKeyCode={['Meta','Control','Shift']}
           isValidConnection={link => !connectionError(current.current, link, models)}
@@ -937,7 +956,8 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
               if (dragStart.current && moving.size) {
                 const id=moving.has(anchor.current)?anchor.current:[...moving][0];
                 const result=alignDrag(dragStart.current,nodes,id,moving,snap && !bypass.current?7/flow.getZoom():0);
-                nodes=result.nodes;
+                const dropped=changes.some(c=>c.type==="position" && c.dragging===false);
+                nodes=dropped && snap && !bypass.current?clearDrop(dragStart.current,result.nodes):result.nodes;
                 setGuides(result.guides);
               }
               change(()=>({...old,nodes}),changes.some(c=>c.type==='position' && c.dragging===false));

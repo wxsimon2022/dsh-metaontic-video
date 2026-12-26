@@ -374,3 +374,15 @@ test('incremental plan follows the current cut but leaves other pinned clips alo
   assert.deepEqual(planExecution(project,false,true).refreshEdges,['v2']);
   assert.deepEqual(project.edges.map(e=>e.data.clipId),['v1','v2']);
 });
+
+test('drop moves the whole selection clear of occupied cards without changing the group spacing',async()=>{
+  const {clearDrop}=await import(base+'interactions.ts');
+  const node=(id,x)=>({id,position:{x,y:0},measured:{width:250,height:236}});
+  const before={nodes:[node('a',0),node('b',300),node('fixed',700)]};
+  const nodes=[node('a',380),node('b',680),before.nodes[2]];
+  const [a,b,fixed]=clearDrop(before,nodes);
+  assert.equal(fixed,nodes[2]);
+  assert.equal(b.position.x-a.position.x,300);
+  assert.equal(a.position.y,b.position.y);
+  assert.ok(Math.abs(b.position.y)>=252||Math.abs(b.position.x-fixed.position.x)>=266);
+});

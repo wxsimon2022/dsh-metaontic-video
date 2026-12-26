@@ -1,5 +1,5 @@
 import {ImageDownload} from './MediaPreview.js';
-import {useLayoutEffect} from 'react';
+import {useLayoutEffect,useRef} from 'react';
 import {Handle,Position,useUpdateNodeInternals} from '@xyflow/react';
 import {clipPort,diagramHeight,shotPort,slotTop} from '../../../businesses/canvas/diagram.js';
 import {shotsFor} from '../../../businesses/canvas/workflow.js';
@@ -30,7 +30,25 @@ export function DiagramCard({id,type,data,actions}:Pick<CanvasNode,'id'|'type'|'
   const title=data.title || (board?'分镜脚本':text?'创作想法':merge?'合并成片':extend?'续拍':
     data.character?.profile.name || (data.character?'角色设计':data.video?'视频'+suffix:data.asset?.name||'分镜图'+suffix));
   const open=()=>actions.inspect(id);
-  const preview=()=>url?actions.preview({url,name:title,video:true}):image?actions.preview(image):open();
+  const player=useRef<HTMLVideoElement>(null);
+  const stop=()=>{
+    const el=player.current;
+    if(el){el.pause();if(el.readyState)el.currentTime=0;}
+  };
+  const play=()=>{
+    const el=player.current;
+    if(el&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      el.muted=true;
+      void el.play().catch(()=>{}); // Explicit preview remains available if autoplay is blocked.
+    }
+  };
+  const preview=()=>{
+    stop();
+    if(url)actions.preview({url,name:title,video:true});
+    else if(image)actions.preview(image);
+    else open();
+  };
+  const generate=()=>data.video?actions.video.prepare(id):actions.prepare(id);
   const pending=data.videoPending || data.pending;
   const state=pending?.run?.state || (pending?'running':data.exportRun?.state);
   const stale=actions.stale.get(id);
@@ -46,7 +64,7 @@ export function DiagramCard({id,type,data,actions}:Pick<CanvasNode,'id'|'type'|'
     onClick={e=>{e.stopPropagation();actions.next(id,e.clientX,e.clientY);}}/>;
   const input=(port:string,label:string,top:number,extra=false)=><Handle type="target" position={Position.Left}
     id={port} title={label} style={{top:top+'%'}} className={extra&&!connected(port)?'mov-extra-port':''}/>;
-  return <article className="mov-canvas-card mov-diagram-card" data-kind={type} style={{height}}
+  return <article className="mov-canvas-card mov-diagram-card" data-kind={type} data-run={state} style={{height}}
     data-link-hint={actions.hints.get(id)} data-selected={actions.inspecting===id}>
     {data.character?outlet('cast','添加出镜角色'):text?outlet('text','共享提示词'):data.video?outlet('video','续拍或合并'):
       (data.config||data.asset)?outlet('image','引用图片'):null}
@@ -82,15 +100,17 @@ export function DiagramCard({id,type,data,actions}:Pick<CanvasNode,'id'|'type'|'
           <button onClick={e=>{e.currentTarget.closest('details').open=false;open();}}>编辑节点</button>
           <button onClick={e=>{e.currentTarget.closest('details').open=false;actions.patch(id,{collapsed:!data.collapsed});}}>{data.collapsed?'展开节点':'折叠节点'}</button>
           <button onClick={event=>{event.currentTarget.closest('details').open=false;actions.copy(id);}}>复制节点</button>
+          {image && <ImageDownload image={image}/>}
+          {clip && <a href={clip.url} target="_blank" rel="noreferrer" download>打开原片</a>}
           <button disabled={actions.locked(id)} onClick={() => actions.remove(id)}>删除节点</button>
         </div>
       </details></header>
     <div className="mov-node-fast nodrag nopan" role="toolbar" aria-label="快捷操作">
+      {(url||image)&&<button onClick={preview}>预览</button>}
       <button onClick={()=>actions.copy(id)}>复制</button>
-      {image && <ImageDownload image={image}/>}
-      {clip && <a href={clip.url} target="_blank" rel="noreferrer" download>打开原片</a>}
       {(data.config || data.character || data.video) && <button disabled={actions.locked(id) || !!actions.project.execution}
-        onClick={()=>data.video?actions.video.prepare(id):actions.prepare(id)}>生成预检</button>}
+        onClick={generate}>{state==='failed'?'重试':'生成预检'}</button>}
+      <button className="mov-delete" disabled={actions.locked(id)} onClick={()=>actions.remove(id)}>删除</button>
     </div>
     {data.collapsed?<button className="nodrag" onClick={()=>actions.patch(id,{collapsed:false})}>展开节点</button>:
       text?<><p className="mov-idea-copy">{data.text||'点击写下你的创作想法…'}</p>
@@ -103,18 +123,22 @@ export function DiagramCard({id,type,data,actions}:Pick<CanvasNode,'id'|'type'|'
         {!shots.length&&<p>将图片输出拖到这里添加镜头</p>}
       </div><footer><small>{shots.length} 镜 · {shots.reduce((t,s)=>t+s.seconds,0)} 秒</small>
         <button className="nodrag" onClick={open}>{shots.length>3?'查看全部':'编辑分镜'} →</button></footer></>:
-      <><div className="mov-scene-cover">
+      <><div className="mov-scene-cover" style={{height:height-(merge?158:96)}}
+        onMouseEnter={play} onMouseLeave={stop}>
         {cover?<img draggable={false} src={cover.url} alt={cover.name} loading="lazy"/>:
-          url?<video src={url} muted preload="metadata" playsInline/>:
+          url?<video ref={player} key={url} src={url} muted loop preload="metadata" playsInline/>:
           <span><CanvasIcon name={merge?'layout':data.video?'video':data.character?'character':'image'}/>
             <small>{merge?'等待视频片段':data.video?'待生成视频':data.config?'待生成图片':'点击编辑'}</small></span>}
         {(image||url)&&<button className="nodrag mov-open" onClick={preview} aria-label={'预览'+title}>
           <CanvasIcon name={url?'run':'fit'}/></button>}
+        {state==='running'&&<progress aria-label="生成中"/>}
         {data.video&&<small>{data.video.duration}s</small>}
       </div><footer><span title={data.config?.prompt||data.video?.prompt}>
         {merge?cuts.length+' 段 · '+cuts.reduce((s,c)=>s+(c.clip?.config.duration||project.nodes.find(n=>n.id===c.edge.source)?.data.video?.duration||0),0)+' 秒':
           data.config?.prompt||data.video?.prompt||data.character?.profile.name||data.asset?.name||'点击编辑'}</span>
-        <small data-state={status} title={stale||status}>{status}</small></footer>
+        {state==='failed'&&!merge?<button className="nodrag mov-retry" disabled={actions.locked(id)}
+          title={pending?.run?.message||'重新检查参数与费用'} onClick={generate}>失败 · 重试</button>:
+          <small data-state={status} title={stale||status}>{status}</small>}</footer>
       {merge&&<button className="nodrag mov-canvas-primary" onClick={preview}><CanvasIcon name="run"/>{url?'预览成片':'检查并合并'}</button>}</>}
   </article>;
 }
