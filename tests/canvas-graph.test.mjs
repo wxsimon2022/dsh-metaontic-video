@@ -20,7 +20,7 @@ const edge = (source,target) => ({id:source+target,source,target});
 
 test('rejects self links, duplicates, cycles and targets with unavailable models', () => {
   const initial = baseline();
-  assert.match(connectionError(initial,edge('a','a'),[model]),/自己/);
+  assert.match(connectionError(initial,edge('a','a'),[model]),/节点不能连接自身/);
   assert.match(connectionError(initial,edge('a','b'),[]),/模型/);
   const first = replaceImageReference(initial,'b',image,edge('a','b'));
   assert.match(connectionError(first,edge('a','b'),[model]),/已经/);

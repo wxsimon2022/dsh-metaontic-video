@@ -3,22 +3,39 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { sourceOf } from './source.mjs';
+import { buildSync } from 'esbuild';
+
+const bundle = buildSync({
+  entryPoints:['src/businesses/video-generation/client/panel.ts'],
+  platform:'browser', target:'es2022', bundle:true, format:'iife', globalName:'panelApi', write:false,
+  loader:{ '.jpg':'dataurl' },
+});
+function loadPanel(choice, idea) {
+  const localStorage = {getItem(key) {
+    if (key === 'metaontic-video.default-workspace.v1') return choice;
+    if (key.startsWith('metaontic-video.studio.v1.') && key.endsWith('idea')) return JSON.stringify({value:idea});
+    return null;
+  }};
+  const context = vm.createContext({window:{localStorage},localStorage,AbortController,URL});
+  vm.runInContext(bundle.outputFiles[0].text,context);
+  return context.panelApi.createSidebarPanel;
+}
 
 const TOKENS = { text: 'text', muted: 'muted', border: 'border', cardFill: 'card', controlFill: 'control', primaryFill: 'primary', error: 'error', success: 'success' };
 const GUIDE_URL = 'https://ai.mybfs.cn';
 
-/** 面板与字典都在 TS 里，按仓库既有做法在隔离上下文里跑纯函数，再用桩 h 收集渲染树。 */
-function harness({ choice = null, locale = 'zh', props = {}, logo = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/></svg>' } = {}) {
+/** 用真实面板依赖和隔离的本地存储渲染，避免不同测试共享工作区与草稿。 */
+function harness({ choice = null, idea = '清晨湖面', locale = 'zh', props = {}, logo = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/></svg>' } = {}) {
   const context = vm.createContext({ AbortController });
-  vm.runInContext(sourceOf('businesses/video-generation/client/workbench-theme', 'businesses/video-generation/client/workbench-sessions', 'businesses/video-generation/client/project-library', 'businesses/video-generation/client/commerce-workbench', 'businesses/video-generation/client/workspace-choice', 'businesses/video-generation/client/panel', 'businesses/video-generation/client/locale'), context);
-  context.window = { localStorage: { getItem: () => choice } };
+  vm.runInContext(sourceOf('businesses/video-generation/client/locale'), context);
+  const createSidebarPanel = loadPanel(choice, idea);
   const dictionaries = context.createDictionaries();
   const t = (key, args = {}) => String(dictionaries[locale][key] ?? key)
     .replace(/\{(\w+)\}/g, (_, name) => args[name] ?? `{${name}}`);
   const calls = [];
-  const panel = context.createSidebarPanel({
-    React: { useSyncExternalStore: (_subscribe, get) => { const snapshot = get(); if (!props.sessions && !props.workspaces && !props.currentSession) assert.equal(get(), snapshot); return snapshot; }, useState: value => [value === null && !props.sessions ? '' : value, () => {}], useEffect: () => {}, useRef: () => ({ current: null }), useCallback: callback => callback },
-    h: (type, elementProps, children) => ({ type, props: elementProps || {}, children: Array.isArray(children) ? children : children === undefined ? [] : [children] }),
+  const panel = createSidebarPanel({
+    React: { useMemo: fn => fn(), useSyncExternalStore: (_subscribe, get) => { const snapshot = get(); if (!props.sessions && !props.workspaces && !props.currentSession) assert.equal(get(), snapshot); return snapshot; }, useState: value => [typeof value === 'function' ? value() : value, () => {}], useEffect: () => {}, useRef: () => ({ current: null }), useCallback: callback => callback },
+    h: (type, elementProps, ...children) => ({ type, props: elementProps || {}, children: children.flat() }),
     TOKENS, PAGE_CSS: '.mov-btn{}', t,
     PANEL_ID: 'metaontic-video', GUIDE_URL, LOGO_SVG: logo,
   });
@@ -48,13 +65,13 @@ function find(tree, match) {
 test('面板给出新会话入口，并显示插件 logo', () => {
   const { tree, calls, panel } = harness({});
   const labels = texts(tree);
-  for (const expected of ['MetaOnticVideo工作台', '创作首页', '新建创作', '打开插件设置', '使用说明']) {
+  for (const expected of ['MetaOntic', '视频创作', '开始创作', '让想象，成为电影。']) {
     assert.ok(labels.includes(expected), expected);
   }
-  const button = find(tree, (node) => node.type === 'button' && node.children.includes('新建创作'));
+  const button = find(tree, (node) => node.type === 'button' && node.children.includes('开始创作'));
   assert.match(button.props.className, /\bmov-panel-start\b/);
   find(tree, node => node.type === 'form').props.onSubmit({ preventDefault() {} });
-  assert.deepEqual(calls, [{ action: 'startSession', prompt: '' }]);
+  assert.deepEqual(calls, [{ action: 'startSession', prompt: '清晨湖面' }]);
   assert.equal(typeof panel.PanelIcon, 'function');
   const logo = panel.PanelIcon({ size: 18 });
   assert.ok(logo, '品牌位应渲染插件 logo');
@@ -65,12 +82,12 @@ test('面板给出新会话入口，并显示插件 logo', () => {
 test('创作首页只保留统一入口，创作示例为轻量填充建议而非模式卡片', () => {
   const { tree, t } = harness({});
   const labels = texts(tree);
-  assert.ok(labels.includes('新建创作'));
-  assert.ok(labels.includes('试试这样描述'));
+  assert.ok(labels.includes('开始创作'));
+  assert.ok(labels.includes(t('studioMore')));
   assert.ok(!labels.some(label => ['自由创作','全部创作类型','收起创作类型','一句话生成视频','让图片动起来'].includes(label)));
   const suggestions = [];
-  walk(tree, node => { if (node.type === 'button' && String(node.props?.className || '').includes('mov-panel-idea-suggestion')) suggestions.push(node); });
-  assert.equal(suggestions.length, 3);
+  walk(tree, node => { if (node.type === 'button' && ['drama','product','documentary','presenter'].includes(node.props?.key)) suggestions.push(node); });
+  assert.equal(suggestions.length, 4);
   assert.equal(find(tree, node => node.props?.className === 'mov-panel-template-grid'), null);
   assert.ok(t('panelNewCreation') === '新建创作');
 });
@@ -91,6 +108,12 @@ test('商品带货入口独立于普通创作首页，商品档案使用版本�
   assert.equal(context.writeCommerceProducts(null, []), false, '存储不可用时不假报保存成功');
 });
 
+test('空白创意不启动会话', () => {
+  const {tree,calls} = harness({idea:'   '});
+  find(tree, node => node.type === 'form').props.onSubmit({preventDefault(){}});
+  assert.deepEqual(calls, []);
+});
+
 test('工作台输入框回车开始创作，Shift+回车与输入法确认不触发', () => {
   const { tree, calls } = harness({});
   const input = find(tree, (node) => node.type === 'textarea');
@@ -100,7 +123,7 @@ test('工作台输入框回车开始创作，Shift+回车与输入法确认不�
     return prevented;
   };
   assert.equal(press(), true, '回车应阻止换行并提交');
-  assert.deepEqual(calls, [{ action: 'startSession', prompt: '' }]);
+  assert.deepEqual(calls, [{ action: 'startSession', prompt: '清晨湖面' }]);
   calls.length = 0;
   assert.equal(press({ shiftKey: true }), false, 'Shift+回车保留换行');
   assert.equal(calls.length, 0);
@@ -122,7 +145,7 @@ test('侧栏项目列表依宿主预设筛选，未选择时展示选择提示',
   const { tree } = harness({ props: { workbenchSessions: { getSnapshot: () => new Set(['recent', 'blank', 'unrelated']) }, sessions: { list: { getSnapshot: () => ({ ids: ['recent', 'old', 'unrelated', 'blank'], byId: rows }) } } } });
   assert.ok(texts(tree).includes('空白会话'));
   assert.equal(find(tree, node => node.props?.['aria-current'] === true), null);
-  assert.ok(texts(tree).includes('让灵感成为作品。'));
+  assert.ok(texts(tree).includes('让想象，成为电影。'));
   assert.ok(!texts(tree).some(label => ['普通对话', '已完成的片子'].includes(label)));
 });
 
@@ -239,12 +262,12 @@ test('注入不到 logo 时退回线稿图标', () => {
   assert.equal(svg.props['aria-hidden'], true);
 });
 
-test('插件设置按钮在没有宿主导航服务时禁用，有服务时可点击', () => {
+test('插件设置按钮在没有宿主导航服务时隐藏，有服务时可点击', () => {
   const disabled = find(harness({}).tree, (node) => node.type === 'button' && node.props['aria-label'] === '打开插件设置');
-  assert.equal(disabled.props.disabled, true);
+  assert.equal(disabled, null);
   const calls = [];
   const enabled = find(harness({ props: { openSettings: () => calls.push('settings') } }).tree, (node) => node.type === 'button' && node.props['aria-label'] === '打开插件设置');
-  assert.equal(enabled.props.disabled, false);
+  assert.equal(typeof enabled.props.onClick, 'function');
   enabled.props.onClick();
   assert.deepEqual(calls, ['settings']);
 });
@@ -275,8 +298,8 @@ test('左侧栏图标用插件 logo，取不到 logo 时退回线稿图标', () 
 test('英文界面下面板文案全部走字典', () => {
   const { tree, dictionaries } = harness({ locale: 'en' });
   const labels = texts(tree);
-  assert.ok(labels.includes(dictionaries.en.panelSidebarLabel));
-  assert.ok(labels.includes(dictionaries.en.panelNewCreation));
+  assert.ok(labels.includes(dictionaries.en.studioVideo));
+  assert.ok(labels.includes(dictionaries.en.studioStart));
   assert.equal(dictionaries.zh.panelNew, '新建视频创作会话');
   // 左侧栏那一行的名字比面板标题更完整，两个字典都要有。
   assert.equal(dictionaries.zh.panelSidebarLabel, 'MetaOnticVideo工作台');
@@ -317,7 +340,7 @@ test('入口用同一个 id 注册左侧栏图标与 main 面板', () => {
   assert.match(source, /label: \(\) => t\('panelSidebarLabel'\)/);
   assert.doesNotMatch(source, /panelSidebarLabel'\) \+/, '入口名字里不再拼「有更新」');
   assert.match(source, /name: 'main',\s*key: PANEL_ID/);
-  assert.match(source, /agentPreset: 'video-director'/);
+  assert.match(source, /agentPreset: preset === 'image-creator' \? 'image-creator' : 'video-director'/);
   assert.match(source, /openBundle\(PLUGIN_PACKAGE\)/);
 });
 
@@ -326,7 +349,7 @@ test('面板顶部给更新提示留了位置：注入就显示，不注入不�
   assert.ok(find(withBanner.tree, (node) => node.props?.['data-field'] === 'panel-update'), '有更新时顶部显示提示');
   const without = harness({});
   assert.equal(find(without.tree, (node) => node.props?.['data-field'] === 'panel-update'), null, '没有更新时不留空壳');
-  assert.ok(texts(without.tree).includes('新建创作'), '不注入更新入口时面板其余内容照旧');
+  assert.ok(texts(without.tree).includes('开始创作'), '不注入更新入口时面板其余内容照旧');
 });
 
 test('视频创作面板不再内嵌流程画布，也没有第三方画布安装入口', () => {
@@ -342,12 +365,11 @@ test('视频创作面板不再内嵌流程画布，也没有第三方画布安�
 });
 
 test('未配置密钥时主入口引导设置，不启动付费创作', () => {
-  const context = vm.createContext({ AbortController });
-  vm.runInContext(sourceOf('businesses/video-generation/client/workbench-theme', 'businesses/video-generation/client/workbench-sessions', 'businesses/video-generation/client/project-library', 'businesses/video-generation/client/commerce-workbench', 'businesses/video-generation/client/workspace-choice', 'businesses/video-generation/client/panel'), context);
+  const createSidebarPanel = loadPanel(null,'清晨湖面');
   let opened = 0;
   let started = 0;
-  const panel = context.createSidebarPanel({
-    React: { useSyncExternalStore: (_subscribe, get) => get(), useState: value => [value === null ? '' : value, () => {}], useEffect: () => {}, useRef: () => ({ current: null }), useCallback: callback => callback },
+  const panel = createSidebarPanel({
+    React: { useMemo: fn => fn(), useSyncExternalStore: (_subscribe, get) => get(), useState: value => [typeof value === 'function' ? value() : value, () => {}], useEffect: () => {}, useRef: () => ({ current: null }), useCallback: callback => callback },
     h: (type, props, children) => ({ type, props: props || {}, children: Array.isArray(children) ? children : [children] }),
     TOKENS, PAGE_CSS: '', t: key => key, PANEL_ID: 'video', GUIDE_URL,
   });

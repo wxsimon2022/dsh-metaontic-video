@@ -50,6 +50,8 @@ test('固定错误分类不泄露上游消息，也不把模型或配置错误�
   [Error('文本模型调用失败：model not found private-token'),'MODEL_NOT_FOUND','provider'],
   [Error('已关闭模型共用 API密钥，请单独填写文本模型 API密钥。'),'CONFIG_MISSING','validation'],
   [Object.assign(Error('private'),{code:'provider_auth'}),'provider_auth','authentication'],
+  [Object.assign(Error('private'),{code:'content_rejected'}),'content_rejected','provider'],
+  [Object.assign(Error('private'),{code:'real_person_rejected'}),'real_person_rejected','provider'],
   [Object.assign(Error('private'),{code:'ETIMEDOUT'}),'ETIMEDOUT','network'],
   [Object.assign(Error('private'),{name:'SyntaxError'}),'INVALID_JSON','validation'],
   [Error('review需完整specification：包含prompt和ratio'),'TOOL_INPUT_INVALID','validation'],

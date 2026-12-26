@@ -72,10 +72,16 @@ test('canvas uses confirmed, immutable Seedream requests and recovers real task 
     assert.equal((await call('models')).model, undefined);
     delete live.imageModel;
     assert.equal((await call('prepare',{config:{model,prompt:' '}})).status,400);
-    const offer = await call('prepare',{config:{model,prompt:'A square forest scene'}});
+    let offer = await call('prepare',{config:{model,prompt:'A square forest scene'}});
     assert.equal((await call('submit',{id:offer.id})).status,400);
     assert.equal(posts.length,0);
     live.metaonticApiKey = 'changed-key';
+    const stale = await call('submit',{id:offer.id,confirmed:true});
+    assert.equal(stale.status,409);
+    assert.equal(stale.rejected,true);
+    assert.equal(posts.length,0);
+    live.metaonticApiKey = 'mock-key';
+    offer = await call('prepare',{config:{model,prompt:'A square forest scene'}});
     const results = await Promise.all([call('submit',{id:offer.id,confirmed:true}),call('submit',{id:offer.id,confirmed:true})]);
     assert.deepEqual(results.map(result => result.status).sort(),[200,409]);
     const complete = await state(offer.id,'complete');

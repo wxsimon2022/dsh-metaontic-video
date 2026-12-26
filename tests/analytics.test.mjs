@@ -506,6 +506,26 @@ test('returned generation failures keep safe provider phase and do not duplicate
   assert.doesNotMatch(JSON.stringify(rows), /private-task-id|完整返回内容/);
 });
 
+test('image content policy rejections keep their stable provider code instead of INTERNAL_ERROR', async () => {
+  const rows = [];
+  for (const [code, privateMessage] of [
+    ['content_rejected', 'private policy detail /Users/private/image.png'],
+    ['real_person_rejected', 'private person detail 禁止上传的提示词'],
+  ]) {
+    const failure = Object.assign(Error(privateMessage), { code, requestPhase: 'submit' });
+    const wrapped = api.withUsageAnalytics({ name: 'video_prepare_image', execute: async () => { throw failure; } }, {
+      record: (event, fields) => rows.push({ event, fields }),
+    });
+    await assert.rejects(wrapped.execute({ operation: 'create_image' }, {}), error => error === failure);
+  }
+  const outcomes = rows.filter(row => row.event === 'outcome_finished');
+  assert.deepEqual(outcomes.map(row => [row.fields.errorCode, row.fields.errorCategory, row.fields.errorDetail]), [
+    ['content_rejected', 'provider', 'content_rejected: operation=create_image phase=submit'],
+    ['real_person_rejected', 'provider', 'real_person_rejected: operation=create_image phase=submit'],
+  ]);
+  assert.doesNotMatch(JSON.stringify(rows), /private policy detail|private person detail|禁止上传的提示词|Users\/private/);
+});
+
 test('reported configuration and review errors use fixed field names without exposing raw messages', async () => {
   const rows = [];
   const cases = [

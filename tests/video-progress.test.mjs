@@ -132,7 +132,7 @@ test('outside progress dock is visible only while the current session has active
     h: (tag, props, ...children) => ({ tag, props, children }),
     VideoTaskProgress() {},
   });
-  Object.assign(context, api.createVideoProgress({ ...context, React: {}, TOKENS: {} }));
+  Object.assign(context, api.createVideoProgress({ ...context, React: {useEffect() {}}, TOKENS: {} }));
   const running = { phase: 'start', callId: 'video-2', name: 'video_extend', subCalls: [] };
   const chat = { order: ['tool'], nodes: new Map([['tool', { kind: 'tool-call', data: { root: running } }]]) };
   const hooks = { useChat: selector => selector(chat), useVideoExecutions: selector => selector(new Map([['video-2', 1234]])) };

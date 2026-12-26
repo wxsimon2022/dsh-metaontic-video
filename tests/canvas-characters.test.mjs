@@ -8,6 +8,7 @@ const hooks=registerHooks({resolve(s,c,next){
 after(()=>hooks.deregister());
 const base='../src/businesses/canvas/';
 const {castReferences,newCharacter,characterConfig,characterSet,essentials,characterCover,addCharacterImage,saveCharacter,listCharacters,removeCharacter,views}=await import(base+'characters.ts');
+const {restoreGraph}=await import(base+'graph-history.ts');
 const {duplicateSelection}=await import(base+'video-flow.ts');
 const {planExecution}=await import(base+'execution.ts');
 const {batchJobs}=await import(base+'workbench.ts');
@@ -194,7 +195,7 @@ test('role picker exposes valid destinations, rejects stale, missing or ambiguou
 
 test('conversion keeps images and is reversible, reusable templates strip cast edges and profiles',async()=>{
   const {framesAsReferences}=await import(base+'video-flow.ts');
-  const {restoreGraph}=await import(base+'graph-history.ts');
+
   const g=scene();
   for (const n of g.nodes) n.position={x:1,y:2};
   g.edges.push(edge('a','v','cast'),edge('i','v','first'));

@@ -249,7 +249,7 @@ export function reviewCacheKey(config:any,batch:any,instructions=reviewInstructi
 /** 仅供授权的审核请求重试核对当前输入指纹，避免过期授权放行新版本审核。 */
 export function currentReviewRequestKeys(config:any,state:any,options:any={}) {
  const instructions=reviewInstructions(state);
- const local=reviewLocalWork(config,state,instructions,reviewInputBudget(options));
+ const local=reviewLocalWork(config,state,reviewInputBudget(options));
  if(local.batch)return [reviewCacheKey(config,local.batch,LOCAL_REVIEW_INSTRUCTIONS)];
  const batches=reviewBatches(state,reviewInputBudget(options));
  const keys=batches.map(batch=>reviewCacheKey(config,batch,instructions));
@@ -455,7 +455,10 @@ async function requestReview(config:any,batch:any,instructions:string,options:an
  const complete=()=> (options.complete||writeScript)(config,{segments:4},{...options,timeoutMs:REVIEW_TIMEOUT_MS,idleTimeoutMs:REVIEW_IDLE_TIMEOUT_MS,taskMessages:[{role:'system',content:contract},{role:'user',content:JSON.stringify(input)}],taskMaxTokens:16000});
  return options.request ? options.request(reviewCacheKey(config,batch,instructions),complete) : complete();
 }
-function reviewLocalWork(config:any,state:any,instructions:string,budget:number) {
+function reviewLocalWork(config:any,state:any,budget:number) {
+ // Shot-specific guidance varies with each edit. The manifest already tracks those
+ // rows individually. Keep the full guidance in the actual request and cache key.
+ const instructions=reviewInstructions({...state,artifacts:{...state.artifacts,shots:undefined,prompts:undefined}});
  const {input}=independentReviewInput(state);
  const manifest=reviewInputManifest(input,reviewCacheKey(config,{digest:'review-input-manifest',input},instructions));
  const batch=localReviewBatch(input,state,manifest);
@@ -469,7 +472,7 @@ function reviewLocalWork(config:any,state:any,instructions:string,budget:number)
 export async function runIndependentReview(config:any,state:any,options:any={}) {
  const budget=reviewInputBudget(options);
  const instructions=reviewInstructions(state);
- const {manifest,batch:local}=reviewLocalWork(config,state,instructions,budget);
+ const {manifest,batch:local}=reviewLocalWork(config,state,budget);
  if(local) {
   if(options.signal?.aborted)throw Error('REVIEW_ABORTED');
   const response=await requestReview(config,local,LOCAL_REVIEW_INSTRUCTIONS,options);

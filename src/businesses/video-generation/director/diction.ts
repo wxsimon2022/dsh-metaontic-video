@@ -43,7 +43,8 @@ export function dictionReview(source:string,seconds:number) {
   const abbreviations=measured.match(/\b[A-Z][A-Z0-9]{1,9}\b/g);
   if (abbreviations?.length) hints.add([...new Set(abbreviations)].slice(0,4).join('、')+'确认逐字母读或品牌读法');
   const count=(re:RegExp)=>measured.match(re)?.length || 0;
-  const latin=(measured.match(/[a-zA-Z]+/g)||[]).reduce((n,w)=>n+(/^[A-Z]{2,}$/.test(w)?w.length:1),0);
+  const words:string[]=measured.match(/[a-zA-Z]+/g)||[];
+  const latin=words.reduce((n,w)=>n+(/^[A-Z]{2,}$/.test(w)?w.length:1),0);
   const duration=(count(/[\p{Script=Han}\d]/gu)/4)+latin/2.5+count(/[，,、；;]/g)*0.15+count(/[。！？!?]/g)*0.28;
   const crowded=seconds>0 && duration>seconds;
   if (!crowded && !hints.size) return null;

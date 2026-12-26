@@ -78,13 +78,14 @@ for(const outcome of ['rejected','cancelled','unavailable']) test(`conversion ${
 }));
 test('partial conversion resumes existing image task and never redraws a completed image',()=>fixture(async h=>{
  h.body.content.push({type:'image_url',image_url:{url:'https://example.com/two.png'},role:'reference_image'});
- const originalFetch=globalThis.fetch;let secondQueries=0;
+ const originalFetch=globalThis.fetch;let secondQueries=0, recovered=false;
  globalThis.fetch=async(url,options)=>{
-  if(url.endsWith('/tasks/image-2')&&++secondQueries===1)throw new Error('network');
+  if(url.endsWith('/tasks/image-2') && !recovered){secondQueries++;throw new Error('network');}
   return originalFetch(url,options);
  };
  const state={},p={state,ctx:h.ctx,exec:h.exec,saveState:async()=>{}};
  const first=await api.runTask(h.config,h.body,undefined,p);assert.equal(first.status,'failed');assert.equal(h.images,2);
+ assert.ok(secondQueries>1);recovered=true;
  assert.ok(Object.values(state.images).some(i=>i.imageUrl));assert.ok(Object.values(state.images).some(i=>i.taskId&&!i.imageUrl));
  assert.equal((await api.runTask(h.config,h.body,undefined,p)).status,'review_required');assert.equal(h.images,2);assert.equal(h.asks,1);
 }));
@@ -305,7 +306,7 @@ test('speech instructions reach generation and both extension directions without
  for(const result of [generated,...['forward','backward'].map(direction=>api.buildRequestBody(h.config,{...args,direction},'https://example.com/source.mp4'))]) {
   const text=result.body.content.find(c=>c.type==='text').text;
   assert.ok(text.includes(prompt));
-  assert.match(text,/一人说完另一人再接/);
+  assert.match(text,/换人留半拍，不抢话、不串台/);
   assert.match(text,/不为赶时长加速、吞字或截断/);
   assert.match(text,/展示原文只用于已要求的字幕/);
  }

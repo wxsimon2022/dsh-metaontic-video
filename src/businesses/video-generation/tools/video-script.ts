@@ -2,6 +2,7 @@ import { dictionReview } from '../director/diction.js';
 import { reviewTakes } from '../director/direction.js';
 import path from 'node:path';
 import { CREATIVE_PROFILE_OPTIONS } from '../../../agents/core/creative-profile.js';
+import { WORK_TYPES, canonicalWorkType } from '../../film-production/profiles/index.js';
 import { PROFILE_REGISTRY } from '../../film-production/profiles/profile.registry.js';
 import { assertLockedDialogue, checkedDialogue } from '../prompts/locked-dialogue.js';
 import { connectionLabel, isMetaontic, snapshotConfig, resolveTextApiKey, resolveTextModel } from '../providers/connection.js';
@@ -107,10 +108,13 @@ export function scriptTool(config: any) {
           creativeProfile.styles=[...new Set(creativeProfile.styles.flatMap((style:string)=>
             style===args.styleProfile ? styleAliases : [style]))];
         }
-        const commercial=isCommercialRequest({work_type:planning.workType,idea:args.idea,productInfo:args.productInfo,creative_profile:creativeProfile});
+        // Historical projects may contain a retired profile. Keep their stored planning intact.
+        const candidate = canonicalWorkType(planning.workType);
+        const workType = typeof candidate === 'string' && WORK_TYPES.includes(candidate) ? candidate : undefined;
+        const commercial=isCommercialRequest({work_type:workType,idea:args.idea,productInfo:args.productInfo,creative_profile:creativeProfile});
         const result = await writeScript(live, {
           idea: args.idea,
-          work_type: planning.workType,
+          work_type: workType,
           subjectType: project.subjectType,
           choice: project.choice,
           revisionFeedback: project.reviewFeedback?.text,

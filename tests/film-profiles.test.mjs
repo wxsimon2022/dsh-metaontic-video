@@ -195,6 +195,28 @@ test('真实工具创建、审批、改类型及重读保存一致，旧批准�
  }finally{if(prior===undefined)delete process.env.DSH_HOME;else process.env.DSH_HOME=prior;await rm(home,{recursive:true,force:true});}
 });
 
+test('剧本提交校验失败提供固定字段和原因，不把原始内容带进诊断字段',async()=>{
+ const home=await mkdtemp(path.join(tmpdir(),'film-submit-diagnostics-'));const prior=process.env.DSH_HOME;process.env.DSH_HOME=home;
+ let tool,observe;
+ const runtime={config:{},tools:{register(_business,value){tool=value;}},ctx:{on(_event,listener){observe=listener;},get(){return {ask:async()=>({answers:[{id:'film_approval',selected:['批准本版']}]})};}}};
+ const exec={agent:{session:{id:'film-submit-diagnostics'}}};
+ try{
+  api.filmDirectorBusiness.apply(runtime);
+  let s=await tool.execute({action:'create',title:'河岸观察',sourceBrief:'只看水波',durationSeconds:15,projectSpec:JSON.stringify({work_type:'LIFESTYLE'})},exec);
+  const id=s.project_id;const profile=api.resolveProfile(s.project_spec);
+  const data={...creative(profile),structure:[{section_id:'S1',purpose:'观察水面变化',visual_evidence:'风吹动水纹',duration_ms:15000}],must_preserve:[],assumptions:[]};
+  s=await tool.execute({action:'submit',projectId:id,stage:'creative',expectedRevision:s.revision,artifact:data},exec);
+  observe(exec.agent.session,{type:'assistant/message',data:{message:{content:[{type:'text',text:s.approval_material.markdown}]}}});
+  s=await tool.execute({action:'approve',projectId:id,stage:'creative',expectedRevision:s.revision},exec);
+  await assert.rejects(()=>tool.execute({action:'submit',projectId:id,stage:'script',expectedRevision:s.revision,artifact:{characters:[],chapters:[],scenes:[],dialogue:[]}},exec),error=>{
+   assert.equal(error.code,'ARTIFACT_VALIDATION_FAILED');
+   assert.equal(error.diagnosticField,'script');
+   assert.equal(error.diagnosticReason,'TYPE_DETAIL_REQUIRED');
+   return true;
+  });
+ }finally{if(prior===undefined)delete process.env.DSH_HOME;else process.env.DSH_HOME=prior;await rm(home,{recursive:true,force:true});}
+});
+
 test('四维配置独立组合、按角色注入，未选项不推断且返回真实注册选项',()=>{
  const s=state();s.project_spec=api.createProjectSpec('访谈','记录河岸生活',15000,{genre:'documentary',format:'interview',purpose:'education',style_profile:'minidv',tone:'克制',visual_style:'午后自然光'});
  const r=api.resolveDimensions(s.project_spec);

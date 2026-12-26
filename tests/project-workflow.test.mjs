@@ -13,7 +13,7 @@ async function fixture(run) {
   process.env.DSH_HOME = dir;
   const config = {connectionMode:'metaontic',metaonticApiKey:'test-secret',model:'doubao-seedance-2-0-mini-260615',baseUrl:'https://mock.invalid'};
   const tools = new Map(), observers = []; let gate, asks = 0, posts = 0;
-  const answers = { review:'脚本通过', character:'直接文生视频', during:null,clarification:null };
+  const answers = { review:undefined, character:'直接文生视频', during:null,clarification:null };
   let currentProject='';
   const exec = {callId:'workflow',agent:{session:{id:'session-1',header:{cwd:dir}}}};
   const ctx = {
@@ -21,7 +21,9 @@ async function fixture(run) {
     on(name,fn){if(name==='session/event')observers.push(fn);else gate=fn;return ()=>{};},
     get(name){return name==='userQuestions'?{ask:async request=>{
       asks++; await answers.during?.();
-      const id=request.questions[0].id, choice=id==='script_review'?answers.review:answers.character;
+      const { id, options } = request.questions[0];
+      const choice = id !== 'script_review' ? answers.character
+        : answers.review === undefined ? options[0].label : answers.review;
       answers.lastQuestion=request.questions[0];
       if(id==='metaontic_character_reference' && answers.characterText)return {answers:[{id,custom:answers.characterText,selected:[choice]}]};
       if(id==='script_review' && answers.custom)return {answers:[{id,custom:answers.custom,selected:['脚本通过']}]};
@@ -167,6 +169,7 @@ test('changes while waiting for review cannot approve a different script',()=>fi
   const p=await h.prepare();h.answers.during=()=>writeFile(h.script,'等待期间改变');
   await assert.rejects(h.review(p.projectId),/等待审核期间/);
   assert.equal((await h.project.execute({action:'status',projectId:p.projectId},h.exec)).status,'draft');
+  assert.equal(h.posts,0);
 }));
 
 test('character route is prepared early, survives edits and differs across projects',()=>fixture(async h=>{
@@ -532,6 +535,7 @@ test('删除待确认问题不会标记已落实，需核对原话后单独通�
   h.answers.clarification='必须有白鹭';
   assert.equal((await h.review(p.projectId)).status,'blocked');
   await writeFile(h.script,script+'无');
+  h.answers.review='脚本通过';
   assert.equal((await h.review(p.projectId)).status,'draft');
   assert.match(h.answers.lastQuestion.question,/要加入什么动物？ → 必须有白鹭/);
   assert.equal((await status()).clarifications[0].status,'ANSWERED');

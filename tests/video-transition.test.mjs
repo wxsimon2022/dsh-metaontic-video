@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 const ctx=vm.createContext({FORWARD_TRANSITION:'FORWARD_DEFAULT',CLOSEUP_TRANSITION:'CLOSEUP_DEFAULT',CONTINUOUS_TRANSITION:'CONTINUOUS_DEFAULT',isOmniExtendModel:()=>false});
-vm.runInContext(sourceOf('businesses/video-generation/prompts/generation')+'\nObject.assign(globalThis,{buildExtensionPrompt,buildSegmentExecutionPrompt});',ctx);
+vm.runInContext(sourceOf('businesses/video-generation/director/diction', 'businesses/video-generation/prompts/generation')+'\nObject.assign(globalThis,{buildExtensionPrompt,buildSegmentExecutionPrompt});',ctx);
 const args={prompt:'镜头1：女子抬眼，平静地说{我知道了。}',seconds:15,startAt:15,mode:'continuous'};
 test('完整单段允许结尾，多段首段不提前收尾，末段不再要求交接',()=>{
  const prompt='女孩将钥匙放回抽屉，说{明天见。}';

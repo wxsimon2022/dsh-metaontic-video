@@ -45,6 +45,8 @@ const BUSINESS_ERROR_CATEGORIES: Record<string, string> = {
   batch_too_large: 'validation',
   provider_poll_error: 'provider',
   api_rejected: 'provider',
+  content_rejected: 'provider',
+  real_person_rejected: 'provider',
   invalid_address: 'provider',
   invalid_response: 'provider',
   model_not_listed: 'provider',

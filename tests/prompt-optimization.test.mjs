@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 const api=vm.createContext({structuredClone,MAX_VIDEO_SECONDS:300,FORWARD_TRANSITION:'FORWARD_DEFAULT',CLOSEUP_TRANSITION:'CLOSEUP_DEFAULT',CONTINUOUS_TRANSITION:'CONTINUOUS_DEFAULT',isOmniExtendModel:()=>false});
-vm.runInContext(sourceOf('agents/prompts/dialogue-director','agents/prompts/sound-director','agents/skills/storytelling','agents/skills/cinematography','agents/skills/lighting','agents/skills/composition','agents/skills/performance','agents/skills/sound-design','agents/skills/editing','agents/skills/continuity','agents/quality/prompt-review','agents/adapters/model-execution','agents/contracts/cinematic-rules','app/prompt-scope','businesses/film-production/contracts/fields','businesses/film-production/roles/runtime-contract','businesses/film-production/prompts/guidance','businesses/video-generation/prompts/generation')+'\nObject.assign(globalThis,{createPromptScope,submissionContract,runtimeContract,FILM_WORKFLOW_GUIDANCE,buildExtensionPrompt,buildGenerationPrompt});',api);
+vm.runInContext(sourceOf('agents/prompts/dialogue-director','agents/prompts/sound-director','agents/skills/storytelling','agents/skills/cinematography','agents/skills/lighting','agents/skills/composition','agents/skills/performance','agents/skills/sound-design','agents/skills/editing','agents/skills/continuity','agents/quality/prompt-review','agents/adapters/model-execution','agents/contracts/cinematic-rules','app/prompt-scope','businesses/film-production/contracts/fields','businesses/film-production/roles/runtime-contract','businesses/film-production/prompts/guidance','businesses/video-generation/director/diction', 'businesses/video-generation/prompts/generation')+'\nObject.assign(globalThis,{createPromptScope,submissionContract,runtimeContract,FILM_WORKFLOW_GUIDANCE,buildExtensionPrompt,buildGenerationPrompt});',api);
 test('角色和提交契约不向创意、编剧注入资产字段或审核评分规则',()=>{
  for(const role of ['creative','screenwriter','storyboard','prompt-engineer'])assert.doesNotMatch(api.runtimeContract(role),/终审scores每个|score_evidence|assets 顶层必须/);
  for(const stage of ['creative','script','review'])assert.doesNotMatch(api.submissionContract(stage).instructions,/五个数组|分镜 costume_ids/);
@@ -23,19 +23,19 @@ for(const direction of ['forward','backward'])test(`${direction}续拍：保留�
  const prompt='女孩说{明天见。}【无字幕】';
  const text=api.buildExtensionPrompt({prompt,seconds:15,mode:'continuous',direction,generateAudio:false});
  assert.ok(text.includes(prompt));assert.match(text,/关闭音频，不生成对白、环境声或配乐/);
- assert.doesNotMatch(text,/一人说完另一人再接|保持角色音色一致|【对白执行】/);
+ assert.doesNotMatch(text,/换人留半拍，不抢话、不串台|保持角色音色一致|【对白执行】/);
  assert.equal((text.match(/【过渡画面】/g)||[]).length,1);
  assert.ok(text.length<800,'默认规则长度受控，不在多个段落重复声音要求');
 });
 test('空镜使用简短声音约束，含对白时加载完整发音契约且保留原文',()=>{
  const plain=api.buildGenerationPrompt({prompt:'沙漠日落，无对白',seconds:15});
- assert.doesNotMatch(plain,/一人说完另一人再接|发音文本映射/);
+ assert.doesNotMatch(plain,/换人留半拍，不抢话、不串台|发音文本映射/);
  assert.match(plain,/无对白时不新增人声/);
  const prompt='她说{欢迎来到吃龙山。}字幕为〖欢迎来到螭龙山。〗';
  const voiced=api.buildGenerationPrompt({prompt,seconds:15});
- assert.ok(voiced.includes(prompt));assert.match(voiced,/发音文本映射|一人说完另一人再接/);
+ assert.ok(voiced.includes(prompt));assert.match(voiced,/发音文本映射|换人留半拍，不抢话、不串台/);
  const unmarked=api.buildGenerationPrompt({prompt:'男人轻声说：明天见。',seconds:15});
- assert.match(unmarked,/一人说完另一人再接/,'未使用花括号的自然语言对白仍保留执行约束');
+ assert.match(unmarked,/换人留半拍，不抢话、不串台/,'未使用花括号的自然语言对白仍保留执行约束');
  const silent=api.buildGenerationPrompt({prompt,seconds:15,generateAudio:false});
  assert.ok(silent.includes(prompt));assert.doesNotMatch(silent,/【对白执行】/);
 });
