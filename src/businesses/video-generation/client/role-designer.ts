@@ -1,5 +1,5 @@
 import { addCharacterImage, beginLibraryImage, characterConfig, characterModel, finishLibraryImage,
-  profileFields, saveCharacter, views, essentials, designViews, essentialView, canAnchor, characterSet } from '../../canvas/characters.js';
+  profileFields, outfits, selectOutfit, saveCharacter, views, essentials, designViews, essentialView, canAnchor, characterSet } from '../../canvas/characters.js';
 import { versionKey, displayedVersion } from '../../canvas/types.js';
 import { imageRequest } from '../../canvas/canvas-store.js';
 import { canvasSpec } from '../../image-spec.js';
@@ -109,7 +109,7 @@ export function createRoleDesigner({React,h,t}:any) {
               id===locked && h('small',null,t('stLocked')));
           })),
           (unlock || canAnchor(current)) && button(unlock?'roleUnlock':'roleLock',()=>{
-            const next={...character,lockedId:unlock?undefined:versionKey(current)};
+            const next={...character,outfitId:undefined,lockedId:unlock?undefined:versionKey(current)};
             set({...next,view:characterSet({...draft,character:next}).next || 'portrait'});
           }),
           h('label',{className:'mov-wb-button'},t('stImport'),h('input',{type:'file',hidden:true,accept:'.jpg,.jpeg,.png,.gif,.webp',onChange:importFile}))),
@@ -117,6 +117,11 @@ export function createRoleDesigner({React,h,t}:any) {
           h('div',{className:'mov-role-fields'},Object.keys(profileFields).map(field=>h('label',{key:field},t('roleField_'+field),
             h('input',{className:'mov-ws-select',required:field==='name',maxLength:field==='name'?64:320,value:profile[field]||'',
               onChange:e=>set({profile:{...profile,[field]:e.target.value}})})))),
+          h('div',{className:'mov-role-fields'},['accent','pace','emotion'].map(k=>h('label',{key:k},t('st_'+k),
+            h('input',{className:'mov-ws-select',maxLength:48,value:character.speech?.[k]||'',onChange:e=>set({speech:{...character.speech,[k]:e.target.value}})})))),
+          images.portrait && h('label',null,t('st_outfit'),h('select',{className:'mov-ws-select',value:character.outfitId||'',
+            onChange:e=>update({...draft,...selectOutfit(draft,e.target.value)})},h('option',{value:''},t('st_latest')),outfits(draft).map((v,i)=>h('option',{key:versionKey(v),value:versionKey(v)},
+              (i+1)+' · '+(v.config.prompt.match(/^服装与配饰：(.+)$/m)?.[1] || v.image.name))))),
           h('div',{className:'mov-role-fields mov-design-options'},
             h('strong',null,t('stView_'+character.view),' · ',views[character.view][1]),
             select(t('studioQuality'),character.quality,[['preview',t('st1K')],['high',t('st2K')]],quality=>set({quality}))),

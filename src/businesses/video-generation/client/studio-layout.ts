@@ -6,6 +6,7 @@ export function studioLayout(h:any, t:any, view:string, page:any, totals:any, co
     pickCanvas:[1,'studioCanvas','stBoardHint','CANVAS'],
     target:[1,'studioTarget','stPickBoard','CANVAS'],
     roles:[2,'studioRoles','stRoleLead','CHARACTERS'],
+    works:[5,'stWorks','stWorksHint','OUTPUTS'],
     assets:[3,'stAssets','stAssetLead','MEDIA'],
     commerce:[4,commerceRoute==='home'?'commerceHeadline':'commerceNav','commerceSubhead','COMMERCE'],
     tasks:[5,'stTasks','stTaskLead','ACTIVITY'],

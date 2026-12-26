@@ -58,7 +58,7 @@ export function applyVideoRun(data:CanvasNodeData, run:VideoRun):CanvasNodeData 
   const pending=data.videoPending;
   if (!pending || pending.id!==run.id) return data;
   if (run.state==='complete' && run.url && run.taskId && run.completedAt) {
-    const clip={id:run.id,url:run.url,taskId:run.taskId,completedAt:run.completedAt,config:pending.config};
+    const clip={...(pending.estimateCny!=null?{estimateCny:pending.estimateCny}:{}),id:run.id,url:run.url,taskId:run.taskId,completedAt:run.completedAt,config:pending.config};
     return {...data,videoPending:undefined,selectedClip:run.id,clips:[clip,...(data.clips||[]).filter(v=>v.id!==run.id)]};
   }
   return {...data,videoPending:{...pending,run}};
