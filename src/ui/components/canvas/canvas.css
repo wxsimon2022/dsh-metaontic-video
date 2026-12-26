@@ -200,6 +200,12 @@
 .mov-shared { max-height:72px; overflow:auto; }
 .mov-shared strong { color:var(--canvas-text); }
 .mov-board { display:grid; gap:10px; min-width:0; }
+.mov-shot-stage { display:grid; gap:10px; padding:10px; border-radius:12px; background:var(--canvas-preview); border:1px solid var(--canvas-border); }
+.mov-shot-stage small { color:var(--canvas-muted); line-height:1.6; }
+.mov-shot-picks { display:flex; flex-wrap:wrap; gap:6px; max-height:110px; overflow:auto; }
+.mov-canvas .mov-shot-picks button[aria-pressed=true] { color:var(--canvas-brand); border:1px solid currentColor; }
+.mov-shot-stage footer { flex-wrap:wrap; }
+.mov-shot-stage [role=alert] { color:var(--canvas-text); font-weight:600; }
 .mov-shot-screen { position:relative; display:grid; place-items:center; aspect-ratio:16/9; background:#161922; color:#e5e9f0; border-radius:8px; overflow:hidden; }
 .mov-shot-screen > img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
 .mov-shot-screen > small { position:absolute; inset:auto 0 0; padding:20px 10px 9px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; background:linear-gradient(transparent,#000c); }

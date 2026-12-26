@@ -205,3 +205,104 @@ test('AI rejects empty edits, unexpected shot counts and missing motion',()=>{
   assert.throws(()=>readPlan({...draft,shots:[{frame:'a'}]}));
   assert.throws(()=>readPlan(draft,{mode:'auto',count:2,ratio:'auto'}));
 });
+
+const {stageStoryboard,bindPlanActor}=await import(base+'story-video.ts');
+const {starter}=await import(base+'workflow.ts');
+const {newCharacter,addCharacterImage}=await import(base+'characters.ts');
+
+test('storyboard stages edited order, motion, duration and missing frames without running',()=>{
+  const p=starter(blank,'image-model',{x:0,y:0});
+  const board=p.nodes.find(n=>n.type==='storyboard').id;
+  p.edges.reverse();
+  const shots=p.edges.filter(e=>e.target===board);
+  shots.forEach((e,i)=>e.data={seconds:4+i,note:'推近'+i});
+  const snapshot=structuredClone(p);
+  const next=stageStoryboard(p,board,videoModel,'9:16');
+  assert.deepEqual(p,snapshot);
+  assert.equal(next.execution,undefined);
+  const videos=next.nodes.filter(n=>n.data.video);
+  assert.deepEqual(videos.map(n=>n.data.video.duration),[4,5,6]);
+  assert.deepEqual(videos.map(n=>n.data.video.prompt),['推近0','推近1','推近2']);
+  assert.deepEqual(next.edges.filter(e=>e.targetHandle==='first').map(e=>e.source),shots.map(e=>e.source));
+  assert.deepEqual(next.edges.filter(e=>e.targetHandle==='clip').map(e=>e.source),videos.map(n=>n.id));
+  assert.deepEqual(planExecution(next,true).steps.map(s=>s.kind),['image','video','image','video','image','video','export']);
+  shots[0].data.seconds=3;
+  assert.throws(()=>stageStoryboard(p,board,videoModel,'9:16'),/镜头 1.*4 秒/);
+  assert.throws(()=>stageStoryboard({...p,execution:{}},board,videoModel,'9:16'),/结束/);
+});
+
+test('single asset goes directly to a video draft with no merge or duplicate image job',()=>{
+  const p={nodes:[{id:'a',type:'image-asset',data:{asset},position:{x:0,y:0}},
+    {id:'b',type:'storyboard',data:{},position:{x:500,y:0}}],
+    edges:[{id:'s',source:'a',target:'b',sourceHandle:'image',targetHandle:'shot',data:{note:'缓慢拉远'}}]};
+  const next=stageStoryboard(p,'b',videoModel,'16:9');
+  const run=planExecution(next,true);
+  assert.deepEqual(run.steps.map(s=>s.kind),['video']);
+  assert.equal(nextAction(next,run).config.images[0].image.assetId,asset.assetId);
+});
+
+test('actor plans and subsequent storyboard edits use compatible reference ports',()=>{
+  const character=newCharacter();
+  character.profile.name='小林';
+  const original={...blank,nodes:[{id:'lead',type:'character',position:{x:0,y:0},data:{character}}]};
+  const lead=original.nodes[0].data;
+  Object.assign(lead,addCharacterImage(lead,asset));
+  const plan={mode:'story',title:'瓜田',ratio:'16:9',style:'清晨',shots:[{frame:'瓜田',motion:'拉远'},{frame:'村口',motion:'推近'}]};
+  const next=bindPlanActor(original,applyCustomTemplate(original,compilePlan(plan,'image-model',videoModel)),'lead');
+  const board=next.nodes.find(n=>n.type==='storyboard').id;
+  const revised=stageStoryboard(next,board,videoModel,'16:9');
+  const seen=[];
+  for(const edge of revised.edges) {
+    assert.equal(connectionError({...revised,edges:seen},edge,['image-model']),'');
+    seen.push(edge);
+  }
+  assert.equal(seen.filter(e=>e.source==='lead').length,6);
+  assert.equal(seen.filter(e=>e.targetHandle==='first').length,0);
+  assert.equal(seen.filter(e=>e.targetHandle==='references').length,4);
+  const frame=revised.nodes.find(n=>n.data.config);
+  frame.data.results=[{id:'existing',image:{runId:'existing',url:'mock'}}];
+  const run=planExecution(revised,true);
+  assert.equal(run.steps.filter(s=>s.kind==='video').length,2);
+  assert.equal(run.steps[0].reused,true);
+  const action=nextAction(revised,run);
+  assert.deepEqual(action.config.images.map(i=>i.role),['references','references']);
+  assert.equal(action.config.images[1].image.assetId,asset.assetId);
+});
+
+for (const count of [1,3]) test('review '+count+' frames before video while retaining motion and shared style',()=>{
+  const plan={mode:'story',title:'街角',style:'老电影',ratio:'9:16',
+    shots:Array.from({length:count},(_,i)=>({frame:'街道'+i,motion:'摇镜'+i}))};
+  const p=applyCustomTemplate(blank,compilePlan(plan,'image-model',videoModel,true));
+  const board=p.nodes.find(n=>n.type==='storyboard');
+  assert.deepEqual(planExecution(p,true).steps.map(s=>s.kind),Array(count).fill('image'));
+  assert.deepEqual(shotsFor(p,board.id).map(s=>s.note),plan.shots.map(s=>s.motion));
+  for (const frame of p.nodes.filter(n=>n.data.config))
+    frame.data.results=[{id:frame.id,image:{runId:frame.id,url:'mock'}}];
+  const next=stageStoryboard(p,board.id,videoModel,plan.ratio);
+  const run=planExecution(next,true);
+  assert.equal(run.steps.filter(s=>s.reused).length,count);
+  assert.equal(run.steps.filter(s=>s.kind==='export').length,count>1?1:0);
+  assert.equal(nextAction(next,run).config.prompt,'老电影\n\n摇镜0');
+  assert.deepEqual(restoreGraph(next,next,p).edges,p.edges);
+});
+
+test('picked shots follow cut order and only a completed frame plan can hand off',()=>{
+  const p=starter(blank,'image-model',{x:0,y:0});
+  const board=p.nodes.find(n=>n.type==='storyboard').id;
+  const shots=shotsFor(p,board);
+  const stage=ids=>stageStoryboard(p,board,videoModel,'16:9',ids);
+  p.execution=planExecution(p);
+  assert.throws(()=>stage([shots[0].id]),/完成出图/);
+  for(const step of p.execution.steps){
+    const node=p.nodes.find(n=>n.id===step.node);
+    p.execution=recordAttempt(p,node.id,node.id);
+    node.data.results=[{id:node.id,image:{runId:node.id,url:'mock'}}];
+  }
+  assert.throws(()=>stage([]),/选择/);
+  assert.throws(()=>stage(['deleted']),/选择/);
+  const next=stage([shots[2].id,shots[0].id]);
+  assert.equal(next.execution,undefined);
+  assert.deepEqual(next.nodes.filter(n=>n.data.video).map(n=>n.data.title),['镜头 01','镜头 03']);
+  assert.equal(planExecution(next,true).steps.filter(s=>s.reused).length,2);
+  assert.ok(p.execution);
+});

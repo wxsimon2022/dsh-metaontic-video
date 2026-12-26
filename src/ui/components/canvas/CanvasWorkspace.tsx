@@ -1,3 +1,4 @@
+import {stageStoryboard,bindPlanActor} from '../../../businesses/canvas/story-video.js';
 import { CanvasIcon } from './CanvasIcon.js';
 import { NodeInspector } from './NodeInspector.js';
 import { ShotDesk } from './ShotDesk.js';
@@ -45,7 +46,10 @@ import { NodeMenu } from './NodeMenu.js';
 import { ImageAssetNode } from './nodes/ImageAssetNode.js';
 import { ImageGenerationNode, imageModelLabel } from './nodes/ImageGenerationNode.js';
 
+type Ratio='9:16'|'16:9';
 interface CanvasActions {
+  plan:(id:string)=>void;
+  stage:(id:string,ratio:Ratio,review:boolean,shots:string[])=>void;
   library:(target:string)=>void;
   connect:(link:Connection)=>void;
   convertFrames:(id:string)=>void;
@@ -171,16 +175,18 @@ function NodeFields({id,data,type,measured=false}:Pick<CanvasNode,'id'|'type'|'d
       prompt={[shared,data.config?.prompt || data.video?.prompt].filter(Boolean).join('\n')}
       add={source=>actions.connect({source,target:id,sourceHandle:'cast',targetHandle:'cast'})}
       convertFrames={()=>actions.convertFrames(id)} remove={actions.unlink} library={()=>actions.library(id)}/>}
-    {data.character ? <CharacterNode data={data} patch={patch} models={actions.models} preview={actions.preview}
+    {data.character ? <><CharacterNode data={data} patch={patch} models={actions.models} preview={actions.preview}
       upload={files=>actions.upload(files,undefined,id)} choose={()=>actions.choose(id)}
       generate={()=>actions.prepare(id)} resume={()=>actions.resume(id)} save={asNew=>actions.saveRole(id,asNew)}
-      waiting={actions.waiting===id} reload={actions.reloadModels}/> : merging ? <VideoMergeNode id={id} data={data} project={actions.project} video={actions.video}
+      waiting={actions.waiting===id} reload={actions.reloadModels}/>
+      <button className="nodrag nopan" disabled={!data.character.profile.name.trim()} onClick={()=>actions.plan(id)}>以此角色编排分镜</button></> : merging ? <VideoMergeNode id={id} data={data} project={actions.project} video={actions.video}
       move={actions.moveShot} remove={actions.unlink}/> : data.video ? <VideoGenerationNode derive={actions.derive} id={id} data={data} patch={patch} project={actions.project} shared={shared}
       video={actions.video} unlink={actions.unlink}/> : text ? <>
       <textarea className="nodrag nopan nowheel" aria-label="共享提示词" maxLength={4000} placeholder="写下所有镜头共用的主体、场景与风格…" value={data.text ?? ''}
         onChange={event=>patch({text:event.target.value})}/>
-      <footer className="nodrag nopan"><small>连接多个镜头，统一修改</small><button onClick={()=>actions.branch(id)}>＋ 图片分支</button></footer>
-    </> : board ? <StoryboardNode name={actions.project.name} shots={shotsFor(actions.project,id)}
+      <footer className="nodrag nopan"><button disabled={!data.text?.trim()} onClick={()=>actions.plan(id)}>拆成分镜</button><button onClick={()=>actions.branch(id)}>＋ 图片分支</button></footer>
+    </> : board ? <StoryboardNode stage={(ratio,review,shots)=>actions.stage(id,ratio,review,shots)}
+      project={actions.project} name={actions.project.name} shots={shotsFor(actions.project,id)}
       move={actions.moveShot} update={actions.updateShot} remove={actions.unlink}/> : type === 'image-asset' && data.asset ? <ImageAssetNode image={data.asset} preview={actions.preview}
       animate={()=>actions.animate(id)} useImage={() => useImage(data.asset!)} /> : <ImageGenerationNode animate={()=>actions.animate(id)} data={data} patch={patch} shared={shared}
         linked={actions.linked.has(id)} waiting={actions.waiting === id}
@@ -223,7 +229,9 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
   const [menu, setMenu] = useState<{ x:number; y:number; point:XYPosition; source?:string; node?:string }>();
   const [library,setLibrary]=useState<string>();
   const pendingRole=useRef(initialRole);
-  const [planning,setPlanning]=useState(launch==='plan');
+  const [planning,setPlanning]=useState<{id?:string;idea?:string;ratio?:Ratio}|undefined>(launch==='plan'?{}:undefined);
+  const origin=project.nodes.find(n=>n.id===planning?.id);
+  const actor=origin?.data.character?.profile.name;
   const [templatesOpen,setTemplatesOpen]=useState(launch==='templates');
   const [reviewSelection,setReviewSelection]=useState(false);
   const [runner,setRunner]=useState(false);
@@ -715,11 +723,14 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
       void flow.fitView({nodes:[{id}],maxZoom:1,padding:.22,duration:reduced?0:220});
     });
   }
-  function applyTemplate(input:TemplateInput | CustomInput,review:boolean) {
+  function applyTemplate(input:TemplateInput | CustomInput,review:boolean,actorId?:string) {
     const before=current.current;
     if (review && before.execution) throw Error('请先结束已有工作流计划。');
-    const next='template' in input ? applyCustomTemplate(before,input) :
+    const created='template' in input ? applyCustomTemplate(before,input) :
       insertTemplate(before,input,models.includes(model)?model:models[0] || '',video.models[0] || '');
+    insertGroup(before,actorId?bindPlanActor(before,created,actorId):created,review);
+  }
+  function insertGroup(before:CanvasProject,next:CanvasProject,review:boolean) {
     if (!change(()=>next)) throw Error('画布保存失败，请检查宿主存储空间。');
     remember(before,next);
     setTemplatesOpen(false);
@@ -744,6 +755,11 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
         branch:id=>{
           const source=current.current.nodes.find(node=>node.id===id);
           if (source) newImage(adjacent(source),id);
+        },
+        plan:id=>setPlanning({id}),
+        stage:(id,ratio,review,shots)=>{
+          const before=current.current;
+          insertGroup(before,stageStoryboard(before,id,video.models[0]||'',ratio,shots),review);
         },
         models,modelMessage,reloadModels:() => setModelRevision(value => value+1),focus,patch,
         library:setLibrary,connect,hints,
@@ -801,7 +817,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
       if (project.execution) {setReviewSelection(false); setRunner(true); return;}
       if (missing) return locate(missing.id);
       if (stale.size) return locate(stale.keys().next().value!);
-      if (!steps.length) {setPlanning(true);return;}
+      if (!steps.length) {setPlanning({});return;}
       const result=[...steps].reverse().flatMap(mediaFor)[0];
       if (result) setPreview(result); else setTasks(true);
     }} backLabel={backLabel} projectCanvas={Boolean(projectId)} name={project.name} rename={name => change(old => ({...old,name}))} back={back} />
@@ -942,9 +958,9 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
         </NodeInspector>}
       </Actions.Provider>
       <AlignmentLines guides={guides}/>
-      {!project.nodes.length && <CanvasEmptyState plan={()=>setPlanning(true)} roles={()=>setLibrary('')} browse={()=>setTemplatesOpen(true)} create={initialNode} template={startTemplate} />}
+      {!project.nodes.length && <CanvasEmptyState plan={(idea,ratio)=>setPlanning({idea,ratio})} roles={()=>setLibrary('')} browse={()=>setTemplatesOpen(true)} create={initialNode} template={startTemplate} />}
       <div className="mov-flow-tools" role="group" aria-label="画布工具">
-        <button disabled={busy || !!video.preparing} onClick={()=>setPlanning(true)} title="AI 智能编排"><CanvasIcon name="plan"/><span>AI 智能编排</span></button>
+        <button disabled={busy || !!video.preparing} onClick={()=>setPlanning({})} title="AI 智能编排"><CanvasIcon name="plan"/><span>AI 智能编排</span></button>
         <button onClick={()=>setLibrary('')} title="角色库"><CanvasIcon name="character"/><span>角色库</span></button>
         <button onClick={()=>setTemplatesOpen(true)} title="模板中心"><CanvasIcon name="template"/><span>模板中心</span></button>
         <button aria-label="添加图片节点" title="添加图片节点 · 快捷键 I" onClick={()=>quick('image')}><CanvasIcon name="image"/><span>图片</span></button>
@@ -1017,10 +1033,11 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
       event.target.value='';
     }} />
     {library!==undefined && <CharacterLibrary add={addRole} close={()=>setLibrary(undefined)}/>}
-    {planning && <AiPlanner seed={project.nodes.find(n=>n.data.video?.prompt)?.data.video.prompt || project.nodes.find(n=>n.data.text)?.data.text || seed} hasRun={Boolean(project.execution)} close={()=>setPlanning(false)}
-      apply={(plan,review)=>{
-        applyTemplate(compilePlan(plan,models.includes(model)?model:models[0] || '',video.models[0] || ''),review);
-        setPlanning(false);
+    {planning && <AiPlanner actor={actor} story={!!origin} ratio={planning.ratio}
+      seed={actor?'以'+actor+'为主角，':origin?.data.text || planning.idea || project.nodes.find(n=>n.data.video?.prompt)?.data.video.prompt || project.nodes.find(n=>n.data.text)?.data.text || seed} hasRun={Boolean(project.execution)} close={()=>setPlanning(undefined)}
+      apply={(plan,review,framesOnly)=>{
+        applyTemplate(compilePlan(plan,models.includes(model)?model:models[0] || '',video.models[0] || '',framesOnly),review,actor?origin.id:undefined);
+        setPlanning(undefined);
       }}/>}
     {templatesOpen && <TemplateCenter project={project} workspace={workspace} upload={uploadAsset}
       apply={applyTemplate} close={()=>setTemplatesOpen(false)}/>}

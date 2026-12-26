@@ -1,12 +1,36 @@
 import { useEffect, useState } from 'react';
 import { scriptFor, type Shot } from '../../../../businesses/canvas/workflow.js';
 
-export function StoryboardNode({ name, shots, update, move, remove }: {
+import type {CanvasProject} from '../../../../businesses/canvas/canvas-store.js';
+
+type Ratio='16:9'|'9:16';
+export function StoryboardNode({ name, shots, update, move, remove, project, stage }: {
+  project:CanvasProject; stage:(ratio:Ratio,review:boolean,shots:string[])=>void;
   name:string; shots:Shot[]; update:(id:string,fields:Record<string,unknown>)=>void;
   move:(id:string,delta:number)=>void; remove:(id:string)=>void;
 }) {
   const [playing,setPlaying] = useState<string>();
   const [message,setMessage] = useState('');
+  const [ratio,setRatio]=useState<Ratio>();
+  const [error,setError]=useState('');
+  const [selected,setSelected]=useState<string[]>([]);
+  const chosen=shots.filter(s=>selected.includes(s.id));
+  const ids=new Set(shots.map(s=>s.id));
+  const frames=new Set(project.edges.filter(e=>ids.has(e.id)).map(e=>e.source));
+  const linked=project.edges.some(e=>frames.has(e.source)&&['first','references'].includes(e.targetHandle));
+  function prepare() {
+    const first=project.edges.find(e=>e.id===shots[0].id)?.source;
+    const aspect=project.nodes.find(n=>n.id===first)?.data.config?.ratio;
+    setPlaying(undefined);
+    setSelected([...ids]);
+    setRatio(aspect==='9:16'?'9:16':'16:9');
+    setError('');
+  }
+  function add(review:boolean) {
+    if (!ratio) return;
+    try {stage(ratio,review,chosen.map(s=>s.id));setRatio(undefined);setMessage('已添加视频草稿，可撤销。');}
+    catch(e) {setError(e.message);}
+  }
   const index = shots.findIndex(shot => shot.id === playing);
   const active = shots[index];
   const displayed = active ?? shots[0];
@@ -54,10 +78,27 @@ export function StoryboardNode({ name, shots, update, move, remove }: {
       </div>)}
     </div>
     <footer><button onClick={download}>导出脚本</button>
-      <button className="mov-canvas-primary" onClick={async()=>{
+      <button onClick={async()=>{
         try { await navigator.clipboard.writeText(script); setMessage('已复制，可粘贴给视频创作助手。'); }
         catch { setMessage('剪贴板不可用，请导出脚本。'); }
       }}>复制分镜</button></footer>
+    {ratio ? <div className="mov-shot-stage">
+      <footer><strong>{linked?'另建一组视频':'转为视频草稿'}</strong>
+        <select aria-label="视频草稿画幅" value={ratio} onChange={e=>setRatio(e.target.value as Ratio)}>
+          <option value="16:9">横屏 16:9</option><option value="9:16">竖屏 9:16</option>
+        </select></footer>
+      <div className="mov-shot-picks" role="group" aria-label="选择转为视频的镜头">
+        {shots.map((shot,i)=><button key={shot.id} aria-pressed={selected.includes(shot.id)}
+          onClick={()=>{setError('');setSelected(old=>old.includes(shot.id)?old.filter(id=>id!==shot.id):[...old,shot.id]);}}>
+          {selected.includes(shot.id)?'✓ ':''}镜头 {i+1}</button>)}
+      </div>
+      <small>已选 {chosen.length} 镜 · {chosen.reduce((sum,s)=>sum+s.seconds,0)} 秒。按当前顺序、时长和描述新建视频{chosen.length>1?'并连接合并节点':''}。保留原节点，付费生成前逐项确认。</small>
+      {project.execution && <small>添加时会结束本组已完成的出图计划，保留出图结果。未完成的计划请先在「查看工作流」中处理。</small>}
+      {error && <small role="alert">{error}</small>}
+      <footer><button onClick={()=>setRatio(undefined)}>取消</button>
+        <button disabled={!chosen.length} onClick={()=>add(false)}>仅加草稿</button>
+        <button className="mov-canvas-primary" disabled={!chosen.length} onClick={()=>add(true)}>添加并查看计划</button></footer>
+    </div> : <button className="mov-canvas-primary" onClick={prepare}>{linked?'另建一组视频草稿':'分镜转视频'}</button>}
     <small role="status">{message || '静态分镜预览 · 脚本仅含文字，参考图需另附。'}</small>
   </section>;
 }

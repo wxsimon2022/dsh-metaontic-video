@@ -5,8 +5,9 @@ import { planSummary, readPlan, type Plan, type PlanBrief } from '../../../busin
 
 const modes={auto:'自动判断',image:'单张图片',story:'独立分镜',continuous:'连续续拍'};
 type Ticket={id:string;model:string};
-export function AiPlanner({apply,close,hasRun,seed}:{seed?:string;
-  apply:(plan:Plan,review:boolean)=>void;close:()=>void;hasRun:boolean;
+export function AiPlanner({apply,close,hasRun,seed,actor,story,ratio}:{seed?:string;
+  actor?:string;story?:boolean;ratio?:PlanBrief['ratio'];
+  apply:(plan:Plan,review:boolean,framesOnly:boolean)=>void;close:()=>void;hasRun:boolean;
 }) {
   const dialog=useRef<HTMLDialogElement>(null);
   const pending=useRef(false);
@@ -14,8 +15,10 @@ export function AiPlanner({apply,close,hasRun,seed}:{seed?:string;
   const [loading,setLoading]=useState(true);
   const [ticket,setTicket]=useState<Ticket>();
   const [error,report]=useState('');
-  const [brief,update]=useState<PlanBrief>({idea:seed?.slice(0,3000) || '',mode:'auto',ratio:'auto',count:0});
+  const [brief,update]=useState<PlanBrief>({idea:seed || '',mode:story?'story':'auto',ratio:ratio||'auto',count:0});
   const [plan,setPlan]=useState<Plan>();
+  const [framesOnly,setFramesOnly]=useState(true);
+  const staged=plan?.mode==='story' && framesOnly;
   const [original,setOriginal]=useState('');
   const [editing,setEditing]=useState(false);
   useEffect(()=>{
@@ -40,7 +43,7 @@ export function AiPlanner({apply,close,hasRun,seed}:{seed?:string;
     finally {pending.current=false;setBusy(false);}
   }
   function insert(review:boolean) {
-    try {apply(readPlan(plan),review);} catch (e) {report(e.message);}
+    try {apply(readPlan(plan),review,staged);} catch (e) {report(e.message);}
   }
   function changeShot(i:number,patch:Partial<Plan['shots'][number]>) {
     setPlan({...plan,shots:plan.shots.map((shot,k)=>i===k?{...shot,...patch}:shot)});
@@ -54,7 +57,9 @@ export function AiPlanner({apply,close,hasRun,seed}:{seed?:string;
     onCancel={e=>{e.preventDefault();if (!pending.current) close();}}
     onKeyDown={e=>e.stopPropagation()} onPaste={e=>e.stopPropagation()}>
     <header><h2>AI 智能编排</h2><button disabled={busy} onClick={close}>关闭</button></header>
+    {actor && <p>主角 · {actor}　添加到画布时关联角色，视频使用多图参考。编排时不发送角色图片。</p>}
     {!plan || editing ? <>
+      {brief.idea.length>3000 && <p role="alert">当前有 {brief.idea.length} 字，请精简至 3000 字以内。原节点内容不变。</p>}
       <fieldset disabled={busy}>
         <label>创作需求<textarea autoFocus maxLength={3000} value={brief.idea}
           placeholder="例如，拍一条 15 秒的民勤白兰瓜宣传片，从沙漠绿洲切到瓜田，最后特写切开的果肉。"
@@ -78,7 +83,7 @@ export function AiPlanner({apply,close,hasRun,seed}:{seed?:string;
       {busy && <p role="status">正在请求文本模型，请勿重复提交…</p>}
       <footer>
         {plan && <button disabled={busy} onClick={()=>{setEditing(false);report('');}}>返回原方案</button>}
-        <button className="mov-canvas-primary" disabled={loading || busy || Boolean(ticket && !brief.idea.trim())}
+        <button className="mov-canvas-primary" disabled={loading || busy || brief.idea.length>3000 || Boolean(ticket && !brief.idea.trim())}
           onClick={generate}>{loading?'读取模型中…':ticket?'确认调用文本模型编排':'读取模型配置'}</button>
       </footer>
     </>:<>
@@ -86,7 +91,14 @@ export function AiPlanner({apply,close,hasRun,seed}:{seed?:string;
         <input aria-label="方案名称" maxLength={32} value={plan.title} onChange={e=>setPlan({...plan,title:e.target.value})}/>
         <strong>{modes[plan.mode]} · {plan.ratio}</strong>
       </div>
-      <p className="mov-template-summary">{planSummary(plan)}</p>
+       {plan.mode==='story' && <label>添加到画布
+        <select value={framesOnly?'frames':'all'} onChange={e=>setFramesOnly(e.target.value==='frames')}>
+          <option value="frames">先出分镜图，审图后转视频</option>
+          <option value="all">完整流程 · 图片、视频{plan.shots.length>1?'与合并':''}</option>
+        </select>
+      </label>}
+      <p className="mov-template-summary">{staged?
+        plan.shots.length+' 张分镜图 → 预览与调整 → 在分镜节点点击「分镜转视频」。本次保留视频提示词，仅安排出图。':planSummary(plan)}</p>
       {plan.mode!=='image' && speechChanged(original,plan.shots.map(s=>s.motion).join('\n')) &&
         <p role="alert">方案中的标注对白与需求不一致，请核对说话人、原话和顺序。<br/>{original}</p>}
       <label>共享提示词<textarea maxLength={1000} value={plan.style} onChange={e=>setPlan({...plan,style:e.target.value})}/></label>
