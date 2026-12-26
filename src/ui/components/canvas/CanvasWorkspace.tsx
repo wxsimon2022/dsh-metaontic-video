@@ -1,3 +1,4 @@
+import { CanvasIcon } from './CanvasIcon.js';
 import { NodeInspector } from './NodeInspector.js';
 import { adoptClip, revisions } from '../../../businesses/canvas/revisions.js';
 import { NodeNavigator, PortChooser } from './NodeNavigator.js';
@@ -112,12 +113,14 @@ function CanvasCard({ id, type, data }: NodeProps<CanvasNode>) {
       if ((event.target as HTMLElement).closest('details,button')) return;
       event.stopPropagation();
       void flow.fitView({nodes:[{id}],maxZoom:1.1,padding:.15,duration:200});
-    }}><strong onDoubleClick={event=>{event.stopPropagation();actions.inspect(id);}}>{data.title?.trim() || (data.character?'角色设计 · '+(data.character.profile.name || '未命名'):merging?'合并导出':extending?'视频续拍':data.video ? '视频生成' : text ? '共享提示词' : board ? '视频分镜' : data.asset?.name || '图片生成')}</strong>
-      <button className="nodrag nopan" onClick={()=>actions.inspect(id)}>属性</button>
-      <button className="nodrag nopan" aria-label={data.collapsed?'展开节点':'折叠节点'} onClick={()=>{
+    }}>
+      <span className="mov-kind-icon"><CanvasIcon name={data.character?'character':text?'prompt':board?'storyboard':data.video || merging?'video':'image'}/></span>
+      <strong onDoubleClick={event=>{event.stopPropagation();actions.inspect(id);}}>{data.title?.trim() || (data.character?'角色设计 · '+(data.character.profile.name || '未命名'):merging?'合并导出':extending?'视频续拍':data.video ? '视频生成' : text ? '共享提示词' : board ? '视频分镜' : data.asset?.name || '图片生成')}</strong>
+      <button className="nodrag nopan" title="节点属性" aria-label="节点属性" onClick={()=>actions.inspect(id)}><CanvasIcon name="settings"/></button>
+      <button className="nodrag nopan" title={data.collapsed?'展开节点':'折叠节点'} aria-label={data.collapsed?'展开节点':'折叠节点'} onClick={()=>{
         if (actions.inspecting===id) actions.inspect('');
         patch({collapsed:!data.collapsed});
-      }}>{data.collapsed?'展开':'折叠'}</button>
+      }}><CanvasIcon name={data.collapsed?'down':'up'}/></button>
       <details className="nodrag nopan" onBlur={event=>{
         if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open=false;
       }} onKeyDown={event=>{
@@ -936,20 +939,20 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
       </Actions.Provider>
       <AlignmentLines guides={guides}/>
       {!project.nodes.length && <CanvasEmptyState plan={()=>setPlanning(true)} roles={()=>setLibrary('')} browse={()=>setTemplatesOpen(true)} create={initialNode} template={startTemplate} />}
-      <div className="mov-flow-tools">
-        <button disabled={busy || !!video.preparing} onClick={()=>setPlanning(true)}>AI 智能编排</button>
-        <button onClick={()=>setLibrary('')}>角色库</button>
-        <button onClick={()=>setTemplatesOpen(true)}>模板中心</button>
-        <button title="快捷键 I" onClick={()=>quick('image')}>＋ 图片</button>
-        <button title="快捷键 V" onClick={()=>quick('video')}>＋ 视频</button>
+      <div className="mov-flow-tools" role="group" aria-label="画布工具">
+        <button disabled={busy || !!video.preparing} onClick={()=>setPlanning(true)} title="AI 智能编排"><CanvasIcon name="plan"/><span>AI 智能编排</span></button>
+        <button onClick={()=>setLibrary('')} title="角色库"><CanvasIcon name="character"/><span>角色库</span></button>
+        <button onClick={()=>setTemplatesOpen(true)} title="模板中心"><CanvasIcon name="template"/><span>模板中心</span></button>
+        <button aria-label="添加图片节点" title="添加图片节点 · 快捷键 I" onClick={()=>quick('image')}><CanvasIcon name="image"/><span>图片</span></button>
+        <button aria-label="添加视频节点" title="添加视频节点 · 快捷键 V" onClick={()=>quick('video')}><CanvasIcon name="video"/><span>视频</span></button>
 
         <button className="mov-canvas-primary" disabled={busy || !!video.preparing || !!confirmation || !!video.offer}
-          onClick={()=>{setReviewSelection(false);setRunner(true);}}>{project.execution?'查看工作流':stale.size?'运行工作流 · '+stale.size+' 待更新':'运行工作流'}</button>
-        <button onClick={()=>choose('')}>素材库</button>
-        <button aria-pressed={tasks} onClick={()=>setTasks(!tasks)}>任务 · {attention ? activity.filter(item=>item.state==='failed'||item.state==='unknown').length+' 需处理' : active+' 进行中'}</button>
+          onClick={()=>{setReviewSelection(false);setRunner(true);}}><CanvasIcon name="run"/>{project.execution?'查看工作流':stale.size?'运行工作流 · '+stale.size+' 待更新':'运行工作流'}</button>
+        <button onClick={()=>choose('')} title="素材库"><CanvasIcon name="assets"/><span>素材库</span></button>
+        <button aria-pressed={tasks} onClick={()=>setTasks(!tasks)}><CanvasIcon name="tasks"/>任务 · {attention ? activity.filter(item=>item.state==='failed'||item.state==='unknown').length+' 需处理' : active+' 进行中'}</button>
         <details className="mov-more-tools" onBlur={e=>{if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open=false;}}
           onKeyDown={e=>{if (e.key==='Escape') e.currentTarget.open=false;}}>
-          <summary>更多工具</summary>
+          <summary title="更多工具" aria-label="更多工具"><span>更多</span><CanvasIcon name="down"/></summary>
           <div onClick={e=>{e.currentTarget.closest('details').open=false;}}>
         <button title="快捷键 T" onClick={()=>quick('prompt')}>＋ 文字</button>
         <button onClick={()=>{

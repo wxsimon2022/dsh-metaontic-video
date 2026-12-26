@@ -1,3 +1,4 @@
+import { CanvasIcon } from './CanvasIcon.js';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CanvasNode } from '../../../businesses/canvas/canvas-store.js';
 import { versionKey, displayedVersion, type CanvasNodeData } from '../../../businesses/canvas/types.js';
@@ -48,7 +49,7 @@ export function NodeInspector({node,patch,sync,close,children,locked,downstream}
     event.stopPropagation();
     if (event.key==='Escape' && !compare && !event.nativeEvent.isComposing) close();
   }}>
-    <footer><strong>节点属性</strong><button onClick={close}>关闭</button></footer>
+    <footer><strong><CanvasIcon name="settings"/>节点属性</strong><button aria-label="关闭节点属性" title="关闭" onClick={close}><CanvasIcon name="close"/></button></footer>
     <label>节点名称<input maxLength={60} value={data.title || ''} placeholder="输入自定义名称"
       onChange={e=>patch({title:e.target.value})}/></label>
     {versions.length>1 && <button onClick={()=>{

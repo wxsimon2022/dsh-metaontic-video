@@ -4,6 +4,7 @@ export const STUDIO_CSS = `
 .mov-panel[data-rail=collapsed] .mov-panel-grid{grid-template-columns:minmax(0,1fr)}
 .mov-panel[data-layout=workspace] .mov-panel-toolbar{height:58px;padding-inline:max(2.4cqw,var(--mov-host-inset,0px)) 2.4cqw}
 .mov-panel[data-layout=project] .mov-panel-toolbar{padding-left:max(16px,var(--mov-host-inset,0px))}
+.mov-panel .mov-panel-toolbar{padding-top:var(--mov-host-offset,0px);min-height:calc(48px + var(--mov-host-offset,0px))}
 .mov-panel-toolbar .mov-panel-actions{flex:none}
 .mov-panel-toolbar .mov-panel-brand h1{overflow:hidden;text-overflow:ellipsis}
 @container mov-panel-width (max-width:380px){.mov-panel[data-layout=workspace] .mov-panel-brand h1{display:none}}
@@ -16,7 +17,7 @@ export const STUDIO_CSS = `
 .mov-studio-nav button:focus-visible{outline-offset:-3px}
 @container mov-panel-width (max-width:980px){
   .mov-studio-brand{display:none}
-  .mov-panel[data-layout=workspace] .mov-panel-toolbar{flex-wrap:wrap;gap:0 8px;height:auto;padding-top:6px;padding-inline:2.4cqw}
+  .mov-panel[data-layout=workspace] .mov-panel-toolbar{flex-wrap:wrap;gap:0 8px;height:auto;padding-top:calc(6px + var(--mov-host-offset,0px));padding-inline:2.4cqw}
   .mov-panel[data-layout=workspace] .mov-panel-path{margin-left:max(0px,calc(var(--mov-host-inset,0px) - 2.4cqw))}
   .mov-studio-nav{order:3;width:100%;min-height:40px;gap:4cqw}
   .mov-studio-nav button{font-size:13px}

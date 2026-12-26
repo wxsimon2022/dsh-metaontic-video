@@ -9,8 +9,11 @@
   --canvas-muted:var(--wb-muted);
   --canvas-dot:var(--wb-line-strong);
   --canvas-brand:var(--home-brand,#5368e8);
+  --canvas-soft:color-mix(in srgb,var(--canvas-brand) 10%,var(--canvas-node));
+  --canvas-ink:var(--home-brand-text,color-mix(in srgb,var(--canvas-brand) 60%,var(--canvas-text)));
+  --canvas-shadow:0 2px 5px #10173508,0 10px 26px #1017350d;
   --canvas-overlay:color-mix(in srgb,#000 46%,transparent);
-  position:absolute; inset:0; display:grid; grid-template:48px minmax(0,1fr) / 60px minmax(0,1fr);
+  position:absolute; inset:0; display:grid; grid-template:auto minmax(0,1fr) / 64px minmax(0,1fr);
   background:var(--canvas-workspace); color:var(--canvas-text); font-size:13px;
   color-scheme:light; overflow:hidden; isolation:isolate;
 }
@@ -20,7 +23,7 @@
   :root:not([data-theme=light]):not([data-color-scheme=light]) .mov-canvas:not(:where(.light,[data-theme=light],[data-color-scheme=light]) *) { color-scheme:dark; }
 }
 .mov-canvas *, .mov-canvas *::before, .mov-canvas *::after { box-sizing:border-box; }
-.mov-canvas > header { grid-column:1/-1; display:flex; align-items:center; gap:12px; padding:0 12px 0 max(12px,var(--mov-host-inset,0px)); }
+.mov-canvas > header { grid-column:1/-1; display:flex; align-items:center; gap:12px; min-height:calc(54px + var(--mov-host-offset,0px)); padding:var(--mov-host-offset,0px) 12px 0 max(12px,var(--mov-host-inset,0px)); }
 .mov-canvas > header span { color:var(--canvas-muted); }
 .mov-canvas > header input { width:min(160px,30vw); }
 .mov-canvas > aside { display:grid; align-content:start; justify-items:center; gap:12px; padding-top:16px; }
@@ -34,7 +37,7 @@
 .mov-canvas button:disabled { cursor:default; }
 .mov-canvas button:hover:not(:disabled) { background:var(--wb-hover); }
 .mov-canvas a { color:inherit; text-decoration:underline; text-underline-offset:3px; }
-.mov-canvas-surface { position:relative; min-height:0; margin:0 4px 4px 0; overflow:hidden; border-radius:16px;
+.mov-canvas-surface { position:relative; min-height:0; container:canvas-surface / size; margin:0 8px 8px 0; overflow:hidden; border-radius:16px;
   border:1px solid var(--canvas-border); background:var(--canvas-background); }
 .mov-canvas-controls,.mov-canvas-menu,.mov-canvas-error { position:absolute; z-index:5; display:flex; gap:4px;
   padding:5px; background:var(--canvas-workspace); border:1px solid var(--canvas-border); border-radius:10px; }
@@ -229,10 +232,10 @@
 .mov-video-approval blockquote { margin:12px 0; padding:12px; white-space:pre-wrap; max-height:24vh; overflow:auto; overflow-wrap:anywhere; background:var(--canvas-preview); border-radius:8px; }
 .mov-video-approval strong { font-size:19px; }
 .mov-clip-dialog video { width:100%; height:calc(100vh - 84px); background:#111; }
-.mov-flow-tools { position:absolute; left:10px; top:10px; z-index:4; display:flex; flex-wrap:wrap; gap:5px; max-width:calc(100% - 186px); }
+.mov-flow-tools { position:absolute; left:10px; top:10px; z-index:4; display:flex; flex-wrap:wrap; gap:5px; max-width:calc(100% - 20px); }
 .mov-flow-tools button[aria-pressed=true] { color:var(--canvas-brand); border-color:var(--canvas-brand); }
 .mov-canvas .react-flow__minimap { background:var(--canvas-node); border-radius:10px; overflow:hidden; border:1px solid var(--canvas-border); }
-@media(max-width:760px) { .mov-flow-tools {max-width:calc(100% - 20px)} .mov-canvas .react-flow__minimap { top:90px; } }
+
 .mov-cut-list { max-height:340px; overflow:auto; }
 .mov-cut-list > div { padding:8px 0; border-bottom:1px solid var(--canvas-border); }
 .mov-video-node summary { cursor:pointer; overflow-wrap:anywhere; }
@@ -373,16 +376,6 @@
 .mov-cast-picker select { max-width:195px; }
 .mov-cast-picker span { flex:1; min-width:0; overflow-wrap:anywhere; }
 .mov-canvas .react-flow__handle[data-handleid=cast] { width:13px; height:13px; }
-@media(max-width:580px) {
-  .mov-flow-tools { display:grid; width:calc(100% - 20px); grid-template-columns:repeat(3,minmax(0,1fr));
-    max-height:calc(100% - 88px); overflow:auto; }
-  .mov-canvas .mov-flow-tools > button:not(.mov-canvas-preview),.mov-canvas .mov-more-tools summary {
-    font-size:12px; padding:4px 1px; min-width:0; overflow:hidden; text-overflow:ellipsis; text-align:center; white-space:nowrap; }
-  .mov-more-tools[open] { grid-column:1/-1; }
-  .mov-canvas .react-flow__minimap { top:130px; }
-  .mov-more-tools[open] > div { position:static; }
-  .mov-start { inset:136px 0 70px; max-height:calc(100% - 206px); }
-}
 
 /* Draw a continuous route underneath the moving highlights. */
 .mov-canvas .mov-link { transition:opacity .16s ease; }
@@ -416,7 +409,7 @@
 
 /* Use the same hue for a node heading and its output. */
 .mov-canvas-card { --node-accent:#4386e5; border-radius:16px; box-shadow:0 4px 16px #1017350a;
-  border-top:3px solid var(--node-accent); transition:box-shadow .16s ease,border-color .16s ease; }
+  border-top:1px solid var(--canvas-border); transition:box-shadow .16s ease,border-color .16s ease; }
 .mov-canvas-card[data-kind=character] { --node-accent:#cf588c; }
 .mov-canvas-card[data-kind=prompt] { --node-accent:#139e88; }
 .mov-canvas-card[data-kind=storyboard] { --node-accent:#cf8727; }
@@ -425,9 +418,7 @@
 .mov-canvas-card > header { cursor:grab; padding:0 0 6px; border-bottom:1px solid var(--canvas-border); }
 .mov-canvas-card > header:active { cursor:grabbing; }
 .mov-canvas-card > header strong { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.mov-canvas-card > header strong::before { content:""; display:inline-block; width:4px; height:14px;
-  margin-right:8px; vertical-align:-2px; border-radius:4px; background:var(--node-accent); }
-.mov-canvas .mov-canvas-card:hover { border-top-color:var(--node-accent); }
+.mov-canvas .mov-canvas-card:hover { border-color:color-mix(in srgb,var(--node-accent) 58%,var(--canvas-border)); }
 .mov-canvas .selected .mov-canvas-card { border-color:var(--node-accent);
   box-shadow:0 0 0 3px color-mix(in srgb,var(--node-accent) 17%,transparent),0 8px 22px #10173512; }
 .mov-canvas .react-flow__node.dragging .mov-canvas-card { box-shadow:0 14px 34px #10173524; }
@@ -465,14 +456,6 @@
 }
 
 .mov-canvas > header .mov-next-step {margin-left:auto;max-width:44%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--canvas-brand);background:color-mix(in srgb,var(--canvas-brand) 9%,var(--canvas-input));border-color:transparent}
-.mov-canvas .mov-start{width:min(660px,92%);padding:clamp(18px,3vw,34px);box-shadow:0 18px 60px rgb(25 37 86/.10);background:linear-gradient(145deg,color-mix(in srgb,var(--canvas-brand) 7%,var(--canvas-node)),var(--canvas-node) 54%)}
-.mov-canvas .mov-start-kicker{letter-spacing:.16em;font-size:11px;color:var(--canvas-brand);font-weight:650}
-.mov-canvas .mov-start h2{font-size:clamp(23px,3vw,30px);margin-top:10px}
-.mov-start-choices{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr));margin:18px 0 24px}
-.mov-canvas .mov-start-choices button{display:grid;gap:5px;text-align:left;padding:14px;border-radius:12px}
-.mov-canvas .mov-start-choices strong{font-size:14px}
-.mov-canvas .mov-start-choices button:hover{color:var(--canvas-brand);border-color:var(--canvas-brand)}
-.mov-canvas .mov-start textarea{min-height:114px;font-size:14px;border-radius:12px}
 @media(max-width:680px){.mov-canvas>header span{display:none}.mov-canvas>header{gap:5px}.mov-canvas>header input{min-width:0;flex:1}.mov-canvas>header button{font-size:11px;padding-inline:5px}}
 
 .mov-canvas > aside {overflow-y:auto;min-height:0;scrollbar-width:thin}
@@ -544,3 +527,137 @@
 .mov-inspector .mov-role-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
 .mov-canvas .mov-canvas-card > header > button.nodrag {flex-shrink:0}
 .mov-directory small[data-state=待更新] {color:#b87508}
+
+/* Controls share the workspace palette, including an explicit host theme. */
+.mov-canvas .mov-canvas-icon { flex:none; display:block; pointer-events:none; }
+.mov-canvas > header { min-width:0; gap:10px; }
+.mov-canvas > header input {
+  font-weight:600; font-size:14px; min-width:0; border-color:transparent; background:transparent; text-overflow:ellipsis;
+}
+.mov-canvas > header input:is(:hover,:focus) { background:var(--canvas-node); border-color:var(--canvas-border); }
+.mov-canvas > header button:first-child { --canvas-button-fill:transparent; white-space:nowrap; color:var(--canvas-muted); }
+.mov-canvas > header .mov-next-step { --canvas-button-fill:var(--canvas-soft); color:var(--canvas-ink); }
+.mov-canvas > aside { gap:8px; padding-top:8px; }
+.mov-canvas > aside button:not(.mov-canvas-preview) { color:var(--canvas-muted); border-radius:12px; padding-block:9px; }
+.mov-canvas > aside button:first-child { color:var(--canvas-ink); --canvas-button-fill:var(--canvas-soft); }
+.mov-canvas > aside button small { color:inherit; font-size:11px; }
+.mov-canvas > aside button:is(:hover,[aria-pressed=true]) { color:var(--canvas-ink); }
+.mov-canvas .mov-canvas-surface {
+  background:radial-gradient(ellipse at 40% 0%,color-mix(in srgb,var(--canvas-brand) 5%,transparent),transparent 65%),var(--canvas-background);
+}
+.mov-canvas :is(.mov-flow-tools,.mov-canvas-controls,.mov-edge-inspector,.mov-more-tools > div,.mov-task-panel,.mov-inspector,.react-flow__minimap) {
+  box-shadow:var(--canvas-shadow);
+}
+.mov-canvas :is(.mov-flow-tools > button,.mov-more-tools summary,.mov-canvas-controls button,.mov-start-mode button,.mov-inspector > footer:first-child strong) {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+}
+.mov-canvas .mov-flow-tools > button:first-child {
+  color:var(--canvas-ink); --canvas-button-fill:var(--canvas-soft);
+}
+.mov-canvas .mov-flow-tools > button[aria-pressed=true] {color:var(--canvas-ink); --canvas-button-fill:var(--canvas-soft)}
+.mov-canvas .mov-more-tools summary { min-height:32px; list-style:none; }
+.mov-canvas .mov-more-tools summary::-webkit-details-marker { display:none; }
+.mov-canvas .mov-more-tools[open] summary svg { transform:rotate(180deg); }
+.mov-canvas .mov-more-tools > div { max-height:50vh; overflow:auto; }
+.mov-canvas .mov-canvas-controls button:nth-child(4) { font-variant-numeric:tabular-nums; min-width:54px; }
+.mov-canvas .mov-canvas-controls button:is(:nth-child(3),:nth-child(6)) { border-left-color:var(--canvas-border); border-radius:0 8px 8px 0; }
+
+/* Node type stays visible even after renaming and collapsing. */
+.mov-canvas .mov-canvas-card {
+  grid-template-columns:minmax(0,1fr); padding:12px; gap:10px;
+  background:linear-gradient(color-mix(in srgb,var(--node-accent) 7%,var(--canvas-node)),var(--canvas-node) 60px);
+}
+.mov-canvas .mov-canvas-card > header { gap:4px; padding-bottom:9px; }
+.mov-canvas .mov-kind-icon {
+  display:grid; place-items:center; flex:0 0 30px; height:30px; margin-right:5px; border-radius:9px;
+  color:color-mix(in srgb,var(--node-accent) 67%,var(--canvas-text));
+  background:color-mix(in srgb,var(--node-accent) 14%,var(--canvas-node));
+}
+.mov-canvas .mov-canvas-card > header strong { font-size:14px; font-weight:620; }
+.mov-canvas .mov-canvas-card > header > button.nodrag,
+.mov-canvas .mov-inspector > footer:first-child button {
+  display:grid; place-items:center; width:32px; padding:0; --canvas-button-fill:transparent; color:var(--canvas-muted);
+}
+.mov-canvas :is(.mov-canvas-card,.mov-inspector) :is(textarea,input[type=text],select,.mov-canvas-preview) { border-radius:10px; }
+.mov-canvas :is(.mov-canvas-card,.mov-inspector) textarea { line-height:1.6; padding:10px; }
+.mov-canvas .mov-inspector > footer:first-child {
+  padding:10px 14px; margin:-14px -14px 0; border-bottom:1px solid var(--canvas-border); font-size:15px;
+}
+.mov-canvas .mov-inspector > footer:first-child strong svg { color:var(--canvas-ink); }
+.mov-canvas .mov-inspector > label { color:var(--canvas-muted); font-size:12px; }
+.mov-canvas .mov-inspector > label input { color:var(--canvas-text); min-height:36px; font-size:14px; }
+.mov-canvas .mov-link.is-running .mov-link-halo { opacity:.14; }
+.mov-canvas .mov-link.is-running .react-flow__edge-path { stroke-width:3; }
+
+/* Start from a story, a character or a template, or compose a draft directly. */
+.mov-canvas .mov-start {
+  width:min(660px,94%); inset:72px 0 70px; max-height:calc(100% - 142px);
+  padding:clamp(16px,4cqw,30px); box-shadow:0 16px 52px #10173512;
+  background:linear-gradient(155deg,var(--canvas-soft),var(--canvas-node) 44%);
+}
+.mov-canvas .mov-start-kicker { display:flex; gap:7px; align-items:center; letter-spacing:.16em; font-size:11px; color:var(--canvas-ink); font-weight:650; }
+.mov-canvas .mov-start h2 { font-size:clamp(22px,4cqw,28px); margin-top:8px; letter-spacing:.015em; }
+.mov-canvas .mov-start-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-bottom:21px; }
+.mov-canvas .mov-start-choices button:not(.mov-canvas-preview) {
+  --canvas-button-fill:var(--canvas-node); --canvas-button-hover:var(--canvas-soft);
+  display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:5px 10px; text-align:left;
+  padding:14px 12px; border:1px solid var(--canvas-border); border-radius:13px;
+}
+.mov-canvas .mov-start-choices button:hover:not(:disabled) { border-color:var(--canvas-brand); }
+.mov-canvas .mov-start-choices strong { font-size:14px; }
+.mov-canvas .mov-start-choices svg {
+  grid-row:span 2; width:36px; height:36px; padding:8px; border-radius:11px;
+  color:var(--canvas-ink); background:var(--canvas-soft);
+}
+.mov-canvas .mov-start-choices button:nth-child(2) svg {color:color-mix(in srgb,#cf588c 72%,var(--canvas-text));background:#cf588c1a}
+.mov-canvas .mov-start-choices button:nth-child(3) svg {color:color-mix(in srgb,#139e88 72%,var(--canvas-text));background:#139e881a}
+.mov-canvas .mov-start-mode button { --canvas-button-fill:transparent; color:var(--canvas-muted); }
+.mov-canvas .mov-start-mode button[aria-pressed=true] { --canvas-button-fill:var(--canvas-soft); color:var(--canvas-ink); }
+.mov-canvas .mov-start-mode button:last-child { margin-left:auto; color:var(--canvas-ink); }
+.mov-canvas .mov-start-composer {
+  background:var(--canvas-node); border:1px solid var(--canvas-border); border-radius:15px; margin-top:10px; padding:10px;
+}
+.mov-canvas .mov-start-composer:focus-within {border-color:var(--canvas-brand);box-shadow:0 0 0 3px var(--canvas-soft)}
+.mov-canvas .mov-start-composer textarea {margin:0 0 6px;min-height:88px;padding:4px;border:0;background:transparent;font-size:14px}
+.mov-canvas .mov-start-composer textarea:focus {outline:none}
+.mov-canvas .mov-start footer {margin-top:8px;border:0;padding:0}
+.mov-canvas .mov-start footer button {--canvas-button-fill:transparent;color:var(--canvas-ink)}
+
+/* The plugin may occupy only part of the DSH window. Keep overlays inside its own surface. */
+@container canvas-surface (max-width:1160px) {
+  .mov-canvas .react-flow__minimap { top:62px; }
+}
+@container canvas-surface (max-width:1020px) {
+  .mov-canvas .mov-flow-tools > button:not(.mov-canvas-primary) { padding-inline:6px; }
+  .mov-canvas .mov-flow-tools > button:not(:first-child) > span,
+  .mov-canvas .mov-more-tools summary span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+}
+@container canvas-surface (max-width:640px) {
+  .mov-canvas .mov-flow-tools { display:grid; width:calc(100% - 20px); grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .mov-canvas .mov-flow-tools > button:not(.mov-canvas-preview),.mov-canvas .mov-more-tools summary {
+    font-size:12px; padding:4px 2px; min-width:0; white-space:normal; text-align:center;
+  }
+  .mov-canvas .mov-flow-tools > button:not(:first-child) > span,
+  .mov-canvas .mov-more-tools summary span { position:static; width:auto; height:auto; clip-path:none; }
+  .mov-canvas .mov-more-tools summary { width:100%; }
+  .mov-canvas .mov-more-tools > div { max-height:max(72px,calc(100cqh - 240px)); }
+  .mov-canvas .react-flow__minimap { top:136px; }
+  .mov-canvas .mov-start { inset:148px 0 68px; max-height:calc(100% - 216px); }
+  .mov-canvas .mov-start-choices button:not(.mov-canvas-preview) { display:flex; flex-direction:column; padding:9px 4px; text-align:center; }
+  .mov-canvas .mov-start-choices small { display:none; }
+}
+@container canvas-surface (max-width:460px) {
+  .mov-canvas .mov-start { inset:168px 0 68px; max-height:calc(100% - 236px); }
+  .mov-canvas .mov-flow-tools > button svg,.mov-canvas .mov-more-tools summary svg { display:none; }
+  .mov-canvas .mov-canvas-controls button span {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .mov-canvas .mov-start-mode button:last-child { margin-left:0; }
+  .mov-canvas .mov-start-choices strong { font-size:12px; }
+  .mov-canvas .mov-start-choices { gap:5px; }
+}
+
+@container canvas-surface (max-height:440px) {
+  .mov-canvas .mov-flow-tools { max-height:104px; overflow:auto; }
+  .mov-canvas .mov-more-tools[open] { flex-basis:100%; grid-column:1/-1; }
+  .mov-canvas .mov-more-tools[open] > div { position:static; max-height:none; }
+  .mov-canvas .mov-start { inset:118px 0 64px; max-height:calc(100% - 182px); }
+}
