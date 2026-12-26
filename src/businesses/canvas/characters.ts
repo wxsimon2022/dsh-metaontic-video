@@ -21,6 +21,8 @@ export interface Character {
   quality:'preview'|'high';
   model?:string;
   lockedId?:string;
+  outfitId?:string;
+  speech?:{accent?:string;pace?:string;emotion?:string};
   saved?:{id:string;revision:string};
 }
 
@@ -61,12 +63,34 @@ function sameReference(a:ImageRef | undefined,b:ImageRef) {
   return !!a.url && a.url===b.url;
 }
 
+export function outfits(data:CanvasNodeData) {
+  const locked=data.character?.lockedId && characterCover(data);
+  if (!locked || !canAnchor(locked)) return [];
+  return (data.results || []).filter(v=>renderedView(v)==='full' && sameReference(v.config.reference,locked.image));
+}
+
+export function selectOutfit(data:CanvasNodeData,id:string):Partial<CanvasNodeData> {
+  const c=data.character!;
+  const variants=outfits(data);
+  const item=id?variants.find(v=>versionKey(v)===id):variants[0];
+  if(id && !item) throw Error('造型与当前主形象不匹配。');
+  const costume=item?.config.prompt.match(/^服装与配饰：(.+)$/m)?.[1];
+  return {displayVersion:item?versionKey(item):data.displayVersion,character:{...c,outfitId:id||undefined,
+    profile:costume?{...c.profile,costume}:c.profile}};
+}
+
+export function voiceDirection(c:Character) {
+  const {accent,pace,emotion}=c.speech || {};
+  return [c.profile.voice,accent && '口音 '+accent,pace && '语速 '+pace,emotion && '情绪 '+emotion].filter(Boolean).join('，');
+}
+
 export function characterSet(data:CanvasNodeData) {
   const locked=data.character?.lockedId ? characterCover(data) : undefined;
   const portrait=canAnchor(locked) ? locked : undefined;
   const find=(view:Essential)=>portrait && data.results?.find(item=>
     renderedView(item)===view && sameReference(item.config.reference,portrait.image));
-  const images={portrait,full:find('full'),turnaround:find('turnaround')};
+  const selected=data.character?.outfitId;
+  const images={portrait,full:selected ? outfits(data).find(v=>versionKey(v)===selected) : find('full'),turnaround:find('turnaround')};
   const next=essentials.find(key=>!images[key]);
   return {images,next,count:essentials.filter(key=>images[key]).length};
 }

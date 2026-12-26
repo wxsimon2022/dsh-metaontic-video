@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { characterCover, characterSet, essentials, designViews, essentialView, canAnchor, characterModel, profileFields, views, type Character } from '../../../../businesses/canvas/characters.js';
+import { characterCover, outfits, selectOutfit, characterSet, essentials, designViews, essentialView, canAnchor, characterModel, profileFields, views, type Character } from '../../../../businesses/canvas/characters.js';
 import { displayedVersion, versionKey, type CanvasNodeData, type ImageRef } from '../../../../businesses/canvas/types.js';
 import { ImageDownload, ImagePreview } from '../MediaPreview.js';
 import { imageModelLabel } from './ImageGenerationNode.js';
@@ -46,14 +46,20 @@ export function CharacterNode({data,patch,models,preview,upload,choose,generate,
               V{versions.length-i} · {v.config.model?v.config.prompt.split('\n')[0].replace('短剧角色设定图 · ',''):'导入形象'}{c.lockedId===versionKey(v)?' · 已锁定':''}
             </option>)}
           </select>
-          <button disabled={!c.lockedId && !canAnchor(shown)} onClick={()=>update({lockedId:c.lockedId?undefined:versionKey(shown),view:c.lockedId?'portrait':'full'})}>{c.lockedId?'解除锁定':'锁定当前形象'}</button>
+          <button disabled={!c.lockedId && !canAnchor(shown)} onClick={()=>update({outfitId:undefined,lockedId:c.lockedId?undefined:versionKey(shown),view:c.lockedId?'portrait':'full'})}>{c.lockedId?'解除锁定':'锁定当前形象'}</button>
         </div>
         {cover && <small>生成参考 · {c.lockedId?'锁定版本':'当前预览'} V{versions.length-versions.indexOf(cover)}</small>}
       </>}
+      {images.portrait && <label>出镜造型<select value={c.outfitId||''} onChange={e=>patch(selectOutfit(data,e.target.value))}>
+        <option value="">跟随最新全身照</option>
+        {outfits(data).map(v=><option key={versionKey(v)} value={versionKey(v)}>V{versions.length-versions.indexOf(v)} · {v.config.prompt.match(/^服装与配饰：(.+)$/m)?.[1]||v.image.name}</option>)}
+      </select></label>}
       <small>必备角色图 {count}/{essentials.length} · {images.portrait ? essentials.filter(k=>images[k]).map(k=>views[k][0]).join('、') : '先锁定单人正脸特写，再生成全身照'}</small>
       <div className="mov-role-fields">{field('name')}{field('role')}</div>
       <details open={!shown}><summary>外貌、服装与声音</summary>
-        <div className="mov-role-fields">{(Object.keys(profileFields) as (keyof Character['profile'])[]).slice(2).map(field)}</div>
+        <div className="mov-role-fields">{(Object.keys(profileFields) as (keyof Character['profile'])[]).slice(2).map(field)}
+          {(['accent','pace','emotion'] as const).map((k,i)=><label key={k}>{['口音','语速','情绪基调'][i]}
+            <input maxLength={48} value={c.speech?.[k]||''} onChange={e=>update({speech:{...c.speech,[k]:e.target.value}})}/></label>)}</div>
       </details>
       <div className="mov-role-fields">
         <label>设定图<select value={view} onChange={e=>update({view:e.target.value as Character['view']})}>

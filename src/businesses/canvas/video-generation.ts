@@ -1,3 +1,4 @@
+import { fetchActualCost } from '../video-generation/workflow/actual-cost.js';
 import { createPlanner } from './ai-planner.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -210,6 +211,14 @@ export function createCanvasVideoService(ctx,liveConfig) {
             void work(run,config,body).catch(()=>{});
             return reply({id,state:'running'});
           } finally { accepting.delete(id); }
+        }
+        if(action==='settlement') {
+          const run=await sourceClip(id);
+          const config=snapshotConfig(liveConfig);
+          if(run.identity!==submissionIdentity(config)) return reject('请切回生成时的连接后再查费用。');
+          if(run.state!=='complete'||!run.taskId) return reject('视频任务尚未完成。');
+          const cost=await fetchActualCost(config,[run.taskId],request.signal);
+          return reply({amount:cost?.amount??null,currency:cost?.currency??null,reason:cost?.reason || (cost?'待结算':'直连请查看渠道账单')});
         }
         if (!['resume','status'].includes(action)) return reject('无效操作。');
         if (accepting.has(id)) return reply({id,state:'running'});

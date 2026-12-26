@@ -54,6 +54,7 @@ export interface VideoRun {
   message?: string;
 }
 export interface VideoVersion {
+  estimateCny?:number;
   id: string;
   taskId: string;
   url: string;
@@ -77,7 +78,7 @@ export interface CanvasNodeData {
   exportRun?:ExportRun;
   exports?:ExportRun[];
   video?: VideoSettings;
-  videoPending?: { id: string; config: VideoInput; run?: VideoRun };
+  videoPending?: { estimateCny?:number; id: string; config: VideoInput; run?: VideoRun };
   clips?: VideoVersion[];
   selectedClip?: string;
   text?: string;

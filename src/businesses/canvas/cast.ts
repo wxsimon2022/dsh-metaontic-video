@@ -1,6 +1,6 @@
 import { maxImageInputs } from './image-inputs.js';
 import type { CanvasProject } from './canvas-store.js';
-import { castReferences, characterCover, profileFields } from './characters.js';
+import { castReferences, voiceDirection, characterCover, profileFields } from './characters.js';
 import type { ImageRef } from './types.js';
 
 // Resolve names only in this canvas. Explicit edges retain identity across renames.
@@ -40,7 +40,7 @@ export function castPrompt(project:CanvasProject,id:string,prompt:string,existin
   if (cast.error) throw Error(cast.error);
   const images:ImageRef[]=[];
   const lines=cast.actors.map(({data})=>{
-    const p=data.character.profile;
+    const p={...data.character.profile,voice:voiceDirection(data.character)};
     const numbers=castReferences(data).map(ref=>{
       const index=[...existing,...images].findIndex(r=>ref.assetId?
         r.assetId===ref.assetId && r.workspace===ref.workspace:ref.runId?r.runId===ref.runId:r.url===ref.url);

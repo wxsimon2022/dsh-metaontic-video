@@ -1,3 +1,4 @@
+import { useStudioValue } from './studio-state.js';
 import { loadCanvas, hasCanvas } from '../../canvas/canvas-store.js';
 import { activities } from '../../canvas/workbench.js';
 import { localMediaUrl, remoteMediaUrl } from './media-preview.js';
@@ -48,7 +49,9 @@ export function studioPages({React,h,t}:any) {
             !target && button('stArchive',()=>manage(id,'archive'))));
       })), projects);
   }
-  function Assets({cwd,add,upload,busy,revision,outputs,canvases}:any) {
+  function Assets({works,cwd,add,upload,busy,revision,outputs,canvases}:any) {
+    const [tags,tag,failed]=useStudioValue(React,JSON.stringify([cwd,'assetTags']),{});
+    const tagKey=item=>JSON.stringify([item.runId || null,item.id || item.localPath || item.url]);
     const [page,change] = React.useState({items:[],cursor:'',busy:false,error:''});
     const [filter,setFilter] = React.useState('');
     const [search,setSearch] = React.useState('');
@@ -69,26 +72,28 @@ export function studioPages({React,h,t}:any) {
       } catch { if (!controller.signal.aborted) change(old=>({...old,busy:false,error:t('stAssetError')})); }
     }
     React.useEffect(()=>{
-      if (cwd) void load();
+      if (cwd && !works) void load();
       return ()=>control.current?.abort();
     },[cwd,revision]);
     const generated = canvases.flatMap(({project})=>project.nodes.flatMap(({data})=>[
       ...(data.results || []).map(r=>({name:r.image.name || project.name,kind:'image',runId:r.image.runId,id:r.image.assetId,url:r.image.url})),
-      ...(data.clips || []).map(r=>({name:project.name,kind:'video',url:r.url})),
-      ...(data.exports || []).filter(r=>r.localPath).map(r=>({name:project.name,kind:'video',localPath:r.localPath})),
+      ...(data.clips || []).map(r=>({name:project.name+' · '+(data.title||r.completedAt||r.id),kind:'video',generated:true,url:r.url})),
+      ...(data.exports || []).filter(r=>r.localPath).map(r=>({name:project.name,kind:'video',generated:true,localPath:r.localPath})),
     ]));
-    const items = [...page.items,...outputs,...generated].filter(a=>(!filter || a.kind===filter) &&
+    const items = [...page.items,...outputs,...generated].filter(a=>!works||a.kind==='video').filter(a=>(!filter || a.kind===filter || tags[tagKey(a)]===filter ||
+      (filter==='finished' && a.kind==='video' && (a.output || a.generated))) &&
       String(a.name || a.localPath).toLowerCase().includes(search.toLowerCase()));
     const seen = new Set<string>();
     return h('section',{className:'mov-st-page'},
-      h('div',{className:'mov-st-actions'},h('h2',null,t('stMaterials')),
+      h('div',{className:'mov-st-actions'},h('h2',null,t(works?'stWorks':'stMaterials')),
         h('input',{type:'search',value:search,placeholder:t('stSearch'),className:'mov-ws-select',onChange:e=>setSearch(e.target.value)}),
-        h('select',{className:'mov-ws-select','aria-label':t('stFilter'),value:filter,onChange:e=>setFilter(e.target.value)},
-          ['', 'image','video'].map(k=>h('option',{key:k,value:k},t('stType_'+k)))),
+        !works && h('select',{className:'mov-ws-select','aria-label':t('stFilter'),value:filter,onChange:e=>setFilter(e.target.value)},
+          ['', 'image','video','scene','prop','finished'].map(k=>h('option',{key:k,value:k},t('stType_'+k)))),
         h('input',{hidden:true,type:'file',multiple:true,ref:input,accept:'.png,.jpg,.jpeg,.gif,.webp,.mp4,.mov,.webm',
           onChange:e=>{ upload(Array.from(e.target.files)); e.target.value=''; }}),
-        button('stUpload',()=>input.current.click(),true,{disabled:busy || !cwd})),
+        !works && button('stUpload',()=>input.current.click(),true,{disabled:busy || !cwd})),
       !cwd && h('p',null,t('workspaceSelect')),
+      failed && h('p',{role:'alert'},t('stFailed')),
       page.error && h('p',{role:'alert'},page.error,button('panelPreviewRetry',()=>load())),
       h('div',{className:'mov-st-cards'},items.map(item=>{
         const src = url(item.localPath || item.url);
@@ -97,7 +102,10 @@ export function studioPages({React,h,t}:any) {
         return h('article',{key:src},
           item.kind==='video' ? h('video',{controls:true,src,preload:'metadata'}) : h('img',{src,alt:'',loading:'lazy',referrerPolicy:'no-referrer'}),
           h('strong',null,item.name || item.localPath),
-          h('footer',null,button('stUse',()=>add(item),true),h('a',{href:src,target:'_blank',rel:'noreferrer',className:'mov-wb-button'},t('stView'))));
+          item.kind==='image' && h('select',{className:'mov-ws-select','aria-label':t('st_category'),value:tags[tagKey(item)]||'',
+            onChange:e=>{const value=e.target.value;tag(old=>({...old,[tagKey(item)]:value}));}},
+            ['','scene','prop'].map(k=>h('option',{key:k,value:k},t(k?'stType_'+k:'st_category')))),
+          h('footer',null,button('stUse',()=>add(item),true),works && h('a',{download:'',href:src,className:'mov-wb-button',target:'_blank',rel:'noreferrer'},t('stDownloadClip')),h('a',{href:src,target:'_blank',rel:'noreferrer',className:'mov-wb-button'},t('stView'))));
       })),
       (busy || page.busy) ? h('p',{role:'status'},t('loading')) : page.cursor ? button('projectLibraryLoadMore',()=>load(page.cursor)) :
         !items.length && !page.error && h('p',{className:'mov-st-empty'},t('stNoAssets')));

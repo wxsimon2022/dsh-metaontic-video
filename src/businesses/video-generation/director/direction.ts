@@ -25,13 +25,17 @@ export function direction(idea:string, kind='', role='quick', scenery=false) {
   const acting=scenery?'空镜只写环境中的运动，不补人物或表演。':'有人物才写视线落点、重心和动作反馈；交接先托稳再松手，听者反应不抢词。';
   const sound='有声时让声源与动作同步，保留换气和反应时间；无声不补声音。跨镜承接方向、道具归属、光源和声场。';
   const audit='按创意、因果、镜头、表演、摄影、连续性、声音、可执行性核对。只标问题镜号与证据，区分缺少描述和实际错误。';
+  const camera=scenery?'远景先交代地形与日照方向，长焦压缩远近层次，留自然运动作切点。':
+    /对话|短剧|对白/.test(idea+kind)?'建立双人位置后在180度轴线同侧拍正反打，50mm中近景保留视线空间。先说话再切听者反应，标明持物手、道具归属和下镜起始姿态。':
+    /商品|产品|美食/.test(idea+kind)?'先交代产品比例，再用85mm近摄和侧逆光展示材质，操作动作中切细节，保持包装方向。':
+    '根据空间用广角交代前后景、标准焦段跟随动作或长焦收取细节。主光、轮廓光和色温服从现场，逆光时保留主体层次。';
   const rules:Record<string,string>={
     creative:premise,screenwriter:premise+acting,character:acting,scene:'明确空间方向、光源和道具初始位置，分别记录可变状态。',
     storyboard:shot+acting+sound,reviewer:audit,
     'prompt-engineer':'用主体与起始构图、动作变化、机位与落点、光线、声音的顺序写当前镜头。逐字保留台词、说话人和约束，删除策划解释及重复修饰，禁止把审核意见写进画面。'+sound,
     director:premise+audit,quick:premise+shot+acting+sound,
   };
-  return '【导演建议 · '+label+'】仅在符合原需求时采用，已确认的事实、风格、声音和对白优先。'+(rules[role] || premise)+cinematography(label,role);
+  return '【导演建议 · '+label+'】仅在符合原需求时采用，已确认的事实、风格、声音和对白优先。'+(rules[role] || premise)+cinematography(label,role)+(['quick','storyboard','director'].includes(role)?camera:'');
 }
 
 export interface Take {

@@ -1,7 +1,8 @@
 import { createHostHeaderRef } from '../../../ui/host-header.js';
 import { studioLayout, LAYOUT_CSS, DESIGN_CSS } from './studio-layout.js';
 import { imageRequest } from '../../canvas/canvas-store.js';
-import { finishLibraryImage } from '../../canvas/characters.js';
+import { pronunciation } from '../../canvas/production.js';
+import { finishLibraryImage, voiceDirection } from '../../canvas/characters.js';
 import { independentCanvases, StudioRoleError, mentioned, newBoard, replaceTemplate, roleReference, roleReferences, useStudioValue, workspaceTarget } from './studio-state.js';
 import { studioPages, canvasRecords } from './studio-pages.js';
 import { composerTools } from './studio-composer.js';
@@ -271,6 +272,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
     const [rail, setRail] = React.useState('collapsed');
     const [canvasOrigin, setCanvasOrigin] = React.useState('project');
     const [more, setMore] = React.useState(false);
+    const [dictionary,setDictionary,dictFailed]=useStudioValue(React,area+'pronunciation','');
     const [spec, setSpec, specFailed] = useStudioValue(React,area+'spec',{ ratio:'', duration:'', quality:'' });
     const fileInput = React.useRef(null);
     const [refs, setRefs, refsFailed] = useStudioValue(React,area+'refs',[]);
@@ -339,14 +341,14 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       return ()=>{ active=false; window.clearTimeout(timer); };
     },[roles]);
     const boards = React.useMemo(()=>{
-      if (!['pickCanvas','target','tasks','assets','projects'].includes(view)) return [];
+      if (!['pickCanvas','target','tasks','assets','works','projects'].includes(view)) return [];
       try { return independentCanvases(currentCwd); } catch { return []; }
     },[view,area,attempt,meta]);
-    const canvases = React.useMemo(()=>['tasks','assets'].includes(view) ?
+    const canvases = React.useMemo(()=>['tasks','assets','works'].includes(view) ?
       [...boards,...canvasRecords(live.filter(row=>sessionSnapshot.byId?.[row.sessionId]?.cwd===currentCwd))] : [],
       [boards,view,catalog,sessionSnapshot]);
     const outputs = live.filter(row=>row.video && sessionSnapshot.byId?.[row.sessionId]?.cwd===currentCwd)
-      .map(row=>({localPath:row.video,name:row.title,kind:'video'}));
+      .map(row=>({localPath:row.video,name:row.title,kind:'video',output:true}));
     const manage = (id:string,field:string,title='') => {
       const value = field==='name' ? window.prompt(t('stRename'),title)?.trim().slice(0,100) : !meta[id]?.[field];
       if (field==='name' && !value) return;
@@ -423,6 +425,9 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
           setUploadError(t('studioMismatch'));
           return;
         }
+        let reading='';
+        try {if(mode!=='image') reading=pronunciation(idea,dictionary);}
+        catch (error) {setUploadError(error.message);return;}
         const selectedRoles = mentioned(idea,roles,true);
         if (new Set(selectedRoles.map(r=>r.data.character.profile.name.trim())).size !== selectedRoles.length) {
           setUploadError(t('stDuplicate')); return;
@@ -430,9 +435,9 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
         const settings = mode==='image' ? [spec.ratio] : [spec.ratio,spec.duration && spec.duration+t('studioSeconds'),spec.quality];
         const profiles = selectedRoles.map(entry=>{
           const images = mode==='image' ? [roleReference(entry)].filter(Boolean) : roleReferences(entry);
-          return [t('roleProfile')+' '+JSON.stringify(entry.data.character.profile),...images.map((image,i)=>t(i?'stLookRef':'stFaceRef')+' @'+JSON.stringify(image))].filter(Boolean).join('\n');
+          return [t('roleProfile')+' '+JSON.stringify({...entry.data.character.profile,voice:mode==='image'?undefined:voiceDirection(entry.data.character)}),...images.map((image,i)=>t(i?'stLookRef':'stFaceRef')+' @'+JSON.stringify(image))].filter(Boolean).join('\n');
         });
-        const prompt = [mode==='video' && t('stVideoSeed'),idea.trim(), settings.filter(Boolean).join(' · '),...profiles,
+        const prompt = [mode==='video' && t('stVideoSeed'),idea.trim(),reading, settings.filter(Boolean).join(' · '),...profiles,
           ...refs.map(ref=>'@'+JSON.stringify(ref.localPath))].filter(Boolean).join('\n');
         await startNativeConversation(prompt,mode==='image'?'image-creator':'video-director');
       }
@@ -572,7 +577,10 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
         const images = action==='idea' ? refs.map(r=>({name:r.name,assetId:r.id,workspace:r.cwd,
           runId:r.runId,url:r.url || localMediaUrl(r.localPath,document.baseURI)})) : [];
         if (images.some(image=>!image.runId && !image.assetId)) return setUploadError(t('stMissing'));
-        const id = newBoard(currentCwd,name,source,seed,action==='idea'?{spec,roles:cast,refs:images}:undefined);
+        let reading='';
+        try {if(seed) reading=pronunciation(seed,dictionary);}
+        catch (error) {setUploadError(error.message);return;}
+        const id = newBoard(currentCwd,name,source,[seed,reading].filter(Boolean).join('\n'),action==='idea'?{spec,roles:cast,refs:images}:undefined);
         openBoard(id,action,seed);
       } catch (error) {
         if (error instanceof StudioRoleError) setUploadError(t(error.key)+' @'+error.message);
@@ -615,6 +623,11 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
             event.preventDefault();
             begin();
           } }),
+        mode!=='image' && h('details',{key:'dictionary',style:{fontSize:12,margin:'4px 0'}},
+          h('summary',{style:{cursor:'pointer'}},t('st_dict')),
+          h('textarea',{rows:3,style:{width:'100%',resize:'vertical'},maxLength:3000,value:dictionary,placeholder:'民勤=mín qín',
+            'aria-label':t('st_dict'),onChange:e=>{setDictionary(e.target.value);setUploadError('');},onKeyDown:e=>e.stopPropagation()}),
+          h('small',{role:'status'},t(dictFailed?'stFailed':'st_dictHint'))),
         h('div', { key:'footer', className:'mov-panel-composer-footer' }, [
           h('button', { key:'attach', type:'button', disabled:uploading, title:t('studioAttach'), 'aria-label':t('studioAttach'),
             className:'mov-wb-button mov-panel-icon-button', onClick:() => fileInput.current?.click() }, icon('plus')),
@@ -704,7 +717,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
           ])
       : view === 'roles' ? h(StudioRoles, { upload:uploadAssets, revision:roleRevision, onChange:()=>refreshRoles(n=>n+1), query:roleQuery, setQuery:setRoleQuery,
           choose:(entry:CharacterEntry) => { navigate('target'); chooseRole(entry); } })
-      : view==='assets' ? h(Assets,{key:area,cwd:currentCwd,add:addAsset,outputs,canvases,busy:uploading,revision:assetRevision,
+      : (view==='assets'||view==='works') ? h(Assets,{key:area+view,works:view==='works',cwd:currentCwd,add:addAsset,outputs,canvases,busy:uploading,revision:assetRevision,
           upload:async files=>{setUploading(true);setUploadError('');try {await uploadAssets(files);setAssetRevision(n=>n+1);}
             catch {setUploadError(t('stAssetError'));}finally {setUploading(false);}}})
       : view==='tasks' ? h(Tasks,{roles,showRoles:()=>navigate('roles'),rows:live,canvases,open:openBoard,select:selectProject,refresh:()=>setAttempt(n=>n+1)})
@@ -761,7 +774,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
           })) : active ? h('span', { key:'current', className:'mov-wb-muted mov-panel-breadcrumb' }, active.title || t('panelUntitled')) : null,
         ]),
         !active ? h('nav', { key:'nav', className:'mov-studio-nav', 'aria-label':t('panelProjects') },
-          [['home','panelHome'],['projects','panelAllProjects'],...(CanvasPage ? [['pickCanvas','studioCanvas'],['roles','studioRoles']] : []),['assets','stAssets'],['commerce','commerceNav'],['tasks','stTasks']]
+          [['home','panelHome'],['projects','panelAllProjects'],...(CanvasPage ? [['pickCanvas','studioCanvas'],['roles','studioRoles']] : []),['assets','stAssets'],['works','stWorks'],['commerce','commerceNav'],['tasks','stTasks']]
             .map(([id,label]) => h('button', { key:id, type:'button', 'aria-current':view === id || id === 'roles' && view === 'target' ? 'page' : undefined,
               onClick:() => navigate(id) }, t(label)))) : null,
         h('div', { key:'actions', className:'mov-panel-actions' }, [

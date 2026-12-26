@@ -102,13 +102,20 @@ export function useCanvasVideo(current:MutableRefObject<CanvasProject>,
     if (offer) void request('cancel',{id:offer.id}).catch(()=>{});
     setOffer(undefined);
   }
-  async function submitPrepared(approved:Pick<VideoOffer,'id'|'node'|'config'>=offer,workflow=false) {
+  async function submitPrepared(approved:Pick<VideoOffer,'id'|'node'|'config'> & {cny?:number}=offer,workflow=false) {
     if (!approved || busy.current.has(approved.id)) return false;
     const {id,node,config}=approved;
     const data=find(node);
-    if (!data || taskLocked(data)) return;
+    if (!data || taskLocked(data) || data.clips?.some(clip=>clip.id===id)) return;
+    if (!workflow) {
+      try {
+        if(JSON.stringify(videoConfig(current.current,node))!==JSON.stringify(config)) {
+          report('预检后镜头参数已变化，请重新确认费用。');cancel();return false;
+        }
+      } catch(error) {report(error.message);cancel();return false;}
+    }
     // Persist the recovery handle before any paid request can leave the browser.
-    if (!patch(node,{videoPending:{id,config}},undefined,workflow?id:undefined)) { cancel(); return; }
+    if (!patch(node,{videoPending:{id,config,estimateCny:approved.cny}},undefined,workflow?id:undefined)) { cancel(); return; }
     busy.current.add(id);
     setOffer(undefined);
     try { await request('submit',{id,confirmed:true}); return true; }

@@ -1,5 +1,6 @@
 import { CanvasIcon } from './CanvasIcon.js';
 import { NodeInspector } from './NodeInspector.js';
+import { ShotDesk } from './ShotDesk.js';
 import { adoptClip, createRevisionSelector } from '../../../businesses/canvas/revisions.js';
 import { NodeNavigator, PortChooser } from './NodeNavigator.js';
 import { creationSteps, taskQueue } from '../../../businesses/canvas/navigation.js';
@@ -266,6 +267,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
   const [models, setModels] = useState<string[]>([]);
   const [modelMessage, setModelMessage] = useState('');
   const [modelRevision, setModelRevision] = useState(0);
+  const [desk,setDesk]=useState(false);
   const [preview, setPreview] = useState<PreviewItem>();
   const [guides,setGuides]=useState<Guides>({});
   const [snap,setSnap]=useState(true);
@@ -631,7 +633,8 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
   async function submit(approved=confirmation,workflow=false) {
     if (!approved || confirming.current) return;
     const { id, node, config } = approved;
-    if (!current.current.nodes.some(item => item.id === node) || locked(node)) return;
+    const target=current.current.nodes.find(item=>item.id===node);
+    if (!target || locked(node) || target.data.results?.some(v=>v.id===id)) return;
     confirming.current = true;
     updating.current.add(id);
     setBusy(true);
@@ -771,7 +774,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
   const selectedEdges=project.edges.filter(e=>e.selected);
   const inspected=selectedEdges.length===1 && !project.nodes.some(n=>n.selected) ? selectedEdges[0] : undefined;
   return <div ref={root} data-immersive={immersive} className="mov-canvas mov-wb-theme" onKeyDown={event => {
-    if (library!==undefined || batch || runner || planning || templatesOpen || video.offer) return;
+    if (desk || library!==undefined || batch || runner || planning || templatesOpen || video.offer) return;
     if (event.nativeEvent.isComposing || (event.target as HTMLElement).closest('input,textarea,select,button,video,dialog,[contenteditable]')) return;
     if (!picker && !confirmation && !preview && !menu && !event.ctrlKey && !event.metaKey && !event.altKey && !event.repeat) {
       if (event.key==='/') {event.preventDefault();browse(true);return;}
@@ -955,6 +958,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
           onKeyDown={e=>{if (e.key==='Escape') e.currentTarget.open=false;}}>
           <summary title="更多工具" aria-label="更多工具"><span>更多</span><CanvasIcon name="down"/></summary>
           <div onClick={e=>{e.currentTarget.closest('details').open=false;}}>
+        <button disabled={busy || !!video.preparing || !!confirmation || !!video.offer} onClick={()=>setDesk(true)}>分镜审片台</button>
         <button title="快捷键 T" onClick={()=>quick('prompt')}>＋ 文字</button>
         <button onClick={()=>{
           const first=project.nodes.flatMap(mediaFor)[0];
@@ -1025,6 +1029,13 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
       merge={(node,clips)=>video.exportClips(node,clips,true)}
       query={node=>current.current.nodes.find(n=>n.id===node)?.data.video ? video.query(node,true) : resume(node)}/>}
     {batch && <BatchDialog jobs={batch} request={request} send={sendBatch} close={submitted=>{setBatch(undefined);if (submitted) setTasks(true);}}/>}
+    {desk && <ShotDesk project={project} workspace={workspace} close={()=>setDesk(false)} locate={locate} prepare={id=>void video.prepare(id)}
+      commit={next=>{
+        const before=current.current;
+        if(project!==before || !change(()=>next)) return false;
+        remember(before,current.current);
+        return true;
+      }}/>}
     {video.offer && <VideoApproval offer={video.offer} submit={video.submit} cancel={video.cancel}/>}
     {confirmation && <div className="mov-canvas-overlay"><section role="dialog" aria-modal="true" aria-label="确认图片生成费用">
       <h2>确认图片生成费用</h2><p>{imageModelLabel(confirmation.config.model)} · {confirmation.config.ratio ?? '1:1'} · {confirmation.config.quality === 'preview' ? '1K 预览' : '2K 高清'} · {canvasSpec(confirmation.config)?.size.replace('x', ' × ')} · 1 张</p>
