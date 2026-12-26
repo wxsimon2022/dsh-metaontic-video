@@ -70,4 +70,3 @@ export function composerTools({React, h, t}:any) {
   }
   return { Polish, References, Mentions };
 }
-
