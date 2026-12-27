@@ -99,3 +99,21 @@ test('只有同一所有者和审核版本的本地成片可交付', async t => 
   await recordOutcome(root,project,'p',{status:'failed'});
   assert.equal((await read()).status,'failed');
 });
+
+test('历史项目与独立画布不因更新重新显示，原数据保留', t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:storage()});
+  t.after(() => previous ? Object.defineProperty(globalThis,'localStorage',previous) : delete globalThis.localStorage);
+  const legacy = studio.newBoard('/A','旧画布');
+  const key = localStorage.key(0);
+  const old = loadCanvas(legacy);
+  delete old.canvasEligible;
+  old.updatedAt = Date.now()+10000;
+  localStorage.setItem(key, JSON.stringify(old));
+  const current = studio.newBoard('/A','新画布');
+  assert.deepEqual(studio.independentCanvases('/A').map(row=>row.id),[current]);
+  assert.equal(loadCanvas(legacy).name,'旧画布');
+  assert.equal(studio.supportsProjectCanvas({projectId:'old'}),false);
+  assert.equal(studio.supportsProjectCanvas({canvasEligible:true}),false);
+  assert.equal(studio.supportsProjectCanvas({projectId:'new',canvasEligible:true}),true);
+});

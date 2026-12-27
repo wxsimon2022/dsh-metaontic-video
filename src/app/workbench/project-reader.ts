@@ -113,6 +113,8 @@ async function catalogSummary(cache: CatalogCache, file: string, id: string, kin
         seconds:data.duration, source:data.filmSource ? data.filmSource.path || "invalid" : undefined, sourceRevision:data.filmSource?.revision,
         plan:data.approved ? approvedPlanReference(data) : undefined, cover: productionCatalogCover(data), status: data.approved ? undefined : 'draft' };
     }
+    // Only new projects opt in. Editing an old project must not change its canvas visibility.
+    if (summary && data.canvasEligible === true) summary.canvasEligible = true;
     // Keep the cache bounded without evicting every entry on scans larger than the cache.
     if (cached || cache.size < 4096) cache.set(file, { stamp, summary });
     return summary;

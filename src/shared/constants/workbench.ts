@@ -10,6 +10,7 @@ export interface WorkbenchProjectRow {
   title: string;
   updatedAt: number;
   createdAt?: number;
+  canvasEligible?: boolean;
   workType?: string;
   seconds?: number;
   video?: string;

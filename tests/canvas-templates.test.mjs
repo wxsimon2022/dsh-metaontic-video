@@ -12,6 +12,16 @@ const {planExecution,nextAction,recordAttempt,currentStep}=await import(base+'ex
 const {restoreGraph}=await import(base+'graph-history.ts');
 const {connectionError}=await import(base+'image-connections.ts');
 const {shotsFor}=await import(base+'workflow.ts');
+const {captureTemplate,parseTemplate,applyCustomTemplate,listTemplates,saveTemplate}=await import(base+'custom-templates.ts');
+const {readPlan}=await import(base+'ai-plan.ts');
+const {compilePlan}=await import(base+'ai-graph.ts');
+const {stageStoryboard,bindPlanActor,updateShotDraft,syncCutOrder}=await import(base+'story-video.ts');
+const {starter,moveShot}=await import(base+'workflow.ts');
+const {newCharacter,addCharacterImage}=await import(base+'characters.ts');
+const {diagramEdges,diagramLayout}=await import(base+'diagram.ts');
+const {insertOnWire}=await import(base+'insert-node.ts');
+const {durationRange,shotNumbers,shotTitle,preferredCut}=await import(base+'shot-guide.ts');
+const {shotList}=await import(base+'production.ts');
 const videoModel='doubao-seedance-2-0-mini-260615';
 const asset={name:'商品',assetId:'ref',url:'https://mock.invalid/photo'};
 const blank={id:'canvas',nodes:[],edges:[]};
@@ -88,7 +98,6 @@ test('missing first frame or blank subject cannot create a broken plan',()=>{
   assert.deepEqual(blank.nodes,[]);
 });
 
-const {captureTemplate,parseTemplate,applyCustomTemplate,listTemplates,saveTemplate}=await import(base+'custom-templates.ts');
 
 test('custom templates round trip structure, prompts, notes and shot timing without live state',()=>{
   const project=insert(blank,'story');
@@ -160,8 +169,6 @@ test('same-name saves use distinct keys and damaged entries do not hide intact t
   assert.equal(listTemplates(storage)[0].key,second);
 });
 
-const {readPlan}=await import(base+'ai-plan.ts');
-const {compilePlan}=await import(base+'ai-graph.ts');
 for (const [mode,count,images] of [['image',1,1],['story',1,1],['story',6,6],['continuous',3,1]]) {
   test('AI '+mode+' '+count+' shots compile locally into an isolated executable group',()=>{
     const shots=Array.from({length:count},(_,i)=>({frame:'画面'+i,motion:'运动'+i}));
@@ -206,9 +213,6 @@ test('AI rejects empty edits, unexpected shot counts and missing motion',()=>{
   assert.throws(()=>readPlan(draft,{mode:'auto',count:2,ratio:'auto'}));
 });
 
-const {stageStoryboard,bindPlanActor,updateShotDraft,syncCutOrder}=await import(base+'story-video.ts');
-const {starter,moveShot}=await import(base+'workflow.ts');
-const {newCharacter,addCharacterImage}=await import(base+'characters.ts');
 
 test('storyboard stages edited order, motion, duration and missing frames without running',()=>{
   const p=starter(blank,'image-model',{x:0,y:0});
@@ -364,7 +368,6 @@ test('continuation reuses completed shots and can selectively refresh stale fram
   assert.equal(planExecution(q,true).steps.at(-1).reused,undefined);
 });
 
-const {diagramEdges,diagramLayout}=await import(base+'diagram.ts');
 test('diagram fans out three shots without rewriting inputs, billing order or existing positions',()=>{
   const p=starter(blank,'image-model',{x:0,y:0});
   const board=p.nodes.find(n=>n.type==='storyboard').id;
@@ -395,7 +398,6 @@ test('diagram retains individual prompt connections for mixed storyboard inputs'
   assert.ok(!diagramEdges(edges).some(e=>e.targetHandle==='style'));
 });
 
-const {insertOnWire}=await import(base+'insert-node.ts');
 test('inserting a continuation retains the adopted version and follows shot sorting',()=>{
   const p=starter(blank,'image-model',{x:0,y:0});
   const board=p.nodes.find(n=>n.type==='storyboard').id;
@@ -432,8 +434,6 @@ test('image insertion requires an available reference and leaves managed storybo
   assert.equal(insertOnWire(p,edge.id,['model']),p);
 });
 
-const {durationRange,shotNumbers,shotTitle,preferredCut}=await import(base+'shot-guide.ts');
-const {shotList}=await import(base+'production.ts');
 
 test('legacy short shots stay visible and longer shots follow the actual video model',()=>{
   const p=starter(blank,'image-model',{x:0,y:0});

@@ -4,7 +4,7 @@ import { imageRequest } from '../../canvas/canvas-store.js';
 import { coverage, presets, canvasBrief } from '../director/coverage.js';
 import { pronunciation } from '../../canvas/production.js';
 import { finishLibraryImage, voiceDirection } from '../../canvas/characters.js';
-import { independentCanvases, StudioRoleError, mentioned, newBoard, replaceTemplate, roleReference, roleReferences, useStudioValue, workspaceTarget } from './studio-state.js';
+import { supportsProjectCanvas, independentCanvases, StudioRoleError, mentioned, newBoard, replaceTemplate, roleReference, roleReferences, useStudioValue, workspaceTarget } from './studio-state.js';
 import { studioPages, canvasRecords } from './studio-pages.js';
 import { composerTools } from './studio-composer.js';
 import { STUDIO_TOOLS_CSS } from './studio-theme.js';
@@ -36,7 +36,7 @@ export function workbenchSessions(snapshot: any, eligible: ReadonlySet<string>) 
   });
 }
 
-type PanelProject = Pick<WorkbenchProjectRow, 'id' | 'title' | 'updatedAt' | 'workType' | 'status' | 'seconds' | 'video' | 'progress' | 'cover' | 'createdAt'> & {
+type PanelProject = Pick<WorkbenchProjectRow, 'id' | 'title' | 'updatedAt' | 'workType' | 'status' | 'seconds' | 'video' | 'progress' | 'cover' | 'createdAt' | 'canvasEligible'> & {
   sessionId?: string;
   projectId?: string;
   kind?: string;
@@ -617,7 +617,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       const button = (key,fn) => h('button',{type:'button',className:'mov-wb-button',onClick:fn},t(key));
       return h('div',{className:'mov-st-project-actions'},
         row.video && h('a',{className:'mov-wb-button',href:localMediaUrl(row.video,document.baseURI),target:'_blank',rel:'noreferrer'},t('stPlay')),
-        !meta[row.id]?.archive && CanvasPage && row.projectId && button('studioCanvas',()=>openCanvas(row)),
+        !meta[row.id]?.archive && CanvasPage && supportsProjectCanvas(row) && button('studioCanvas',()=>openCanvas(row)),
         !meta[row.id]?.archive && button(meta[row.id]?.star?'stUnstar':'stStar',()=>manage(row.id,'star')),
         !compact && button('stRename',()=>manage(row.id,'name',row.title)),
         !compact && button(meta[row.id]?.archive?'stRestore':'stArchive',()=>manage(row.id,'archive')));
@@ -704,6 +704,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       ]),
     ]);
     const openCanvas = (row:PanelProject) => {
+      if (!supportsProjectCanvas(row)) return;
       setCanvasError('');
       try {
         setBoard(null);
@@ -719,10 +720,10 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       description:picking ? t('studioCanvasHint') : undefined,
       backToRoles:view === 'target' ? () => navigate('roles') : undefined,
       canvasAction:picking ? (row:PanelProject) => t(view === 'target' ? 'roleAdd' : hasCanvas(row.id) ? 'canvasOpen' : 'canvasCreate') : undefined,
-      rows:picking ? live.filter(row=>row.projectId) : rows.filter(row=>filter==='archive'?meta[row.id]?.archive:!meta[row.id]?.archive && (filter!=='star'||meta[row.id]?.star)),
+      rows:picking ? live.filter(supportsProjectCanvas) : rows.filter(row=>filter==='archive'?meta[row.id]?.archive:!meta[row.id]?.archive && (filter!=='star'||meta[row.id]?.star)),
       projectActions:picking ? undefined : projectActions, filter, setFilter, search, setSearch, selected,
       library:picking ? canvasLibrary : library, setLibrary:picking ? setCanvasLibrary : setLibrary,
-      selectProject:picking ? (id:string) => { const row = rows.find(item => item.id === id && item.projectId); if (row) openCanvas(row); } : selectProject,
+      selectProject:picking ? (id:string) => { const row = rows.find(item => item.id === id && supportsProjectCanvas(item)); if (row) openCanvas(row); } : selectProject,
       openConversation:(sessionId:string) => openWorkbenchSession?.(sessionId), showCreate,
       loading:catalog === null && (catalogPhase === 'loading' || Boolean(requestWorkbench && sessionSnapshot.phase === 'loading')),
       failed:catalogPhase === 'error', retry:() => setAttempt(attempt + 1),
@@ -768,7 +769,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
           uploadAsset:uploadAssets, getPreview:(asset:any)=>asset.localPath ? (()=>{try{return new URL(`api/file?path=${encodeURIComponent(asset.localPath)}`,document.baseURI).href}catch{return ''}})() : '' })
       : home;
 
-    const canvasProject = board ? {id:board.id,title:board.name,sessionId:''} : rows.find(row => row.id === selected && row.projectId);
+    const canvasProject = board ? {id:board.id,title:board.name,sessionId:''} : rows.find(row => row.id === selected && supportsProjectCanvas(row));
     if (CanvasPage && view === 'canvas' && canvasProject) return h(CanvasPage, {
       key:canvasProject.id, projectId:canvasProject.id, projectName:canvasProject.title,
       workspace:board?.workspace ?? (sessionSnapshot.byId?.[canvasProject.sessionId]?.cwd || ''), launch:board?.action, seed:board?.seed, backLabel:canvasOrigin === 'target' ? t('studioReturnRoles') : canvasOrigin !== 'project' ? t('studioBack') : undefined,
@@ -806,7 +807,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
             'aria-expanded':rail === 'expanded', onClick:() => setRail(rail === 'expanded' ? 'collapsed' : 'expanded') }, icon('rail')) : null,
           !active && openSettings ? h('button', { key:'settings', type:'button', className:'mov-wb-button mov-panel-icon-button',
             onClick:openSettings, title:t('panelSettings'), 'aria-label':t('panelSettings') }, icon('settings')) : null,
-          CanvasPage && active?.projectId && h('button', {
+          CanvasPage && active && supportsProjectCanvas(active) && h('button', {
             key:'canvas', type:'button', className:'mov-wb-button', onClick:() => openCanvas(active),
           }, t(hasCanvas(active.id) ? 'canvasOpen' : 'canvasCreate')),
           active ? null : h('a', { key:'guide', className:'mov-wb-button', title:t('panelGuide'), 'aria-label':t('panelGuide'), href:GUIDE_URL, target:'_blank', rel:'noopener noreferrer' }, icon('book')),

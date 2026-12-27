@@ -1,4 +1,4 @@
-import { useStudioValue } from './studio-state.js';
+import { supportsProjectCanvas, useStudioValue } from './studio-state.js';
 import { loadCanvas, hasCanvas } from '../../canvas/canvas-store.js';
 import { activities } from '../../canvas/workbench.js';
 import { localMediaUrl, remoteMediaUrl } from './media-preview.js';
@@ -149,7 +149,7 @@ export function studioPages({React,h,t}:any) {
 
 export function canvasRecords(rows:any[]) {
   return rows.flatMap(row=>{
-    try { return row.projectId && hasCanvas(row.id) ? [{id:row.id,project:loadCanvas(row.id)}] : []; }
+    try { return supportsProjectCanvas(row) && hasCanvas(row.id) ? [{id:row.id,project:loadCanvas(row.id)}] : []; }
     catch { return []; }
   });
 }

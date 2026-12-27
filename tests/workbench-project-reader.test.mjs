@@ -28,7 +28,7 @@ test('workbench reads distinct saved projects from one visible session without c
   const ids = [randomUUID(), randomUUID()];
   for (const [index, id] of ids.entries()) {
     await writeRecord(root, ['film-projects', owner, id, 'project.json'], {
-      project_id: id, title: '项目 ' + index, revision: 2, duration_ms: 15000, status: 'STOPPED',
+      project_id: id, ...(index ? {canvasEligible:true} : {}), title: '项目 ' + index, revision: 2, duration_ms: 15000, status: 'STOPPED',
       project_spec: { work_type: 'DRAMA', references: ['创作方向', '/tmp/reference.png'] },
       artifacts: {
         script: { revision: 2, data: { screenplay: '已保存的剧本 ' + index } },
@@ -37,11 +37,12 @@ test('workbench reads distinct saved projects from one visible session without c
     });
   }
   const standalone = randomUUID();
-  await writeRecord(root, ['projects', standalone + '.json'], { version: 1, owner, id: standalone, duration: 15 });
+  await writeRecord(root, ['projects', standalone + '.json'], { version: 1, owner, id: standalone, canvasEligible:true, duration: 15 });
   const orphan = randomUUID();
   await writeRecord(root, ['projects', orphan + '.json'], { version: 1, owner, id: orphan, filmSource: { revision: 0 } });
   const rows = await listWorkbenchProjects(root, [sessionId]);
   assert.deepEqual(new Set(rows.map(row => row.id)), new Set([...ids, standalone]));
+  assert.deepEqual(new Set(rows.filter(row=>row.canvasEligible).map(row=>row.id)),new Set([ids[1],standalone]));
   assert.equal(rows.find(row => row.id === ids[0]).workType, 'DRAMA');
   assert.equal(rows.find(row => row.id === ids[0]).cover, '/tmp/reference.png');
   assert.equal(rows.find(row => row.id === ids[0]).status, 'stopped');

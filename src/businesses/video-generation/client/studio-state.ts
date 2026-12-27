@@ -71,6 +71,10 @@ export function workspaceTarget(items:any[], workspaceId:string | null | undefin
   return item?.path || (workspaceId && !item?.sessionIds?.includes(current?.id) ? '' : current?.cwd || '');
 }
 
+export function supportsProjectCanvas(row?:{projectId?:string;canvasEligible?:boolean}) {
+  return Boolean(row?.projectId && row.canvasEligible === true);
+}
+
 export function independentCanvases(workspace:string) {
   const rows = [];
   for (let i=0; i<localStorage.length; i++) {
@@ -80,7 +84,7 @@ export function independentCanvases(workspace:string) {
     try {
       const id = decodeURIComponent(key.slice(prefix.length));
       const project = loadCanvas(id);
-      if (project.workspace === workspace) rows.push({ id, project });
+      if (project.canvasEligible === true && project.workspace === workspace) rows.push({ id, project });
     } catch { /* Isolate an unreadable record. */ }
   }
   return rows.sort((a,b) => b.project.updatedAt-a.project.updatedAt);
@@ -90,6 +94,7 @@ export function newBoard(workspace:string, name:string, source?:CanvasProject, i
   const id = 'studio:' + canvasId();
   const project = loadCanvas(id,name);
   project.workspace = workspace;
+  project.canvasEligible = true;
   if (source) {
     // The graph has its own namespace. Keep internal edge/clip IDs but never clone live jobs.
     project.nodes = source.nodes.map(node => {

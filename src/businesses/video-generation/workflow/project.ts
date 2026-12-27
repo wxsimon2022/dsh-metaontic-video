@@ -30,7 +30,7 @@ export async function lockProject(id, fn) {
   try { return await fn(); } finally { locks.delete(id); }
 }
 export async function createProject(exec, subjectType) {
-  const data = { version: 1, id: randomUUID(), owner: sessionOwner(exec), subjectType, choice: '', approved: null, planning: null, storyboard: null };
+  const data = { version: 1, canvasEligible: true, id: randomUUID(), owner: sessionOwner(exec), subjectType, choice: '', approved: null, planning: null, storyboard: null };
   await writeProject(data);
   return data;
 }
