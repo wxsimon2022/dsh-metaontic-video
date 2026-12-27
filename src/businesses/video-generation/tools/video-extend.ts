@@ -1,3 +1,4 @@
+import { segmentInputs } from '../workflow/execution-plan.js';
 import { validateExtensionDuration } from '../workflow/planning.js';
 import { executeSegmentPlan } from '../workflow/segment-executor.js';
 import { initialCharacterReferences } from '../workflow/character-references.js';
@@ -286,17 +287,10 @@ export function extendTool(liveConfig, deps, ctx) {
           options: { ...pickResumeOptions(args), direction, wording, startAt: state.cursor }, segments, pendingTask: state.pendingTask, operationState,
           characterReferences: state.characterReferences,
         }),
-        buildStep: async ({ step, state }) => {
-          const { body, seconds, notes: validationNotes } = buildRequestBody(config, {
-            ...lastOptions,
-            ...args,
-            characterReferences: state.characterReferences,
-            prompt,
-            duration: step.seconds,
-            startAt: state.cursor,
-            direction,
-            wording,
-          }, state.referenceUrl);
+        buildStep: async ({ step, state, position }) => {
+          const input = segmentInputs(config, { ...lastOptions, ...args, prompt, direction, wording },
+            step, position, fullPlan.length, state.cursor, state.characterReferences, true);
+          const { body, seconds, notes: validationNotes } = buildRequestBody(config, input, state.referenceUrl);
           notes.push(...validationNotes);
           return { body, seconds };
         },

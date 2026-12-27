@@ -127,7 +127,7 @@ test('resume estimates use actual remaining steps and inherited merge option for
     sumStepSeconds: steps => steps.reduce((n, s) => n + s.seconds, 0),
     resumePlanFrom: data => ({ plan: data.plan.slice(data.done) }),
   });
-  vm.runInContext(sourceOf('businesses/video-generation/workflow/approval'), estimator);
+  vm.runInContext(sourceOf('businesses/video-generation/workflow/recovery','businesses/video-generation/workflow/approval'), estimator);
   for (const name of ['video_generate', 'video_extend']) {
     const args = name === 'video_generate'
       ? { prompt: 'story', duration: 20, segmentPrompts: ['first', 'second'] }

@@ -20,7 +20,7 @@ flowchart TD
   S --> M["Seedance content.text + 媒体角色 + 参数"]
 ```
 
-专业角色多数由当前 Harness 会话模型在一个工具协议下执行。插件直接发文本模型请求的是 `video_script` 与独立终审；分章终审有全片后置审核。设计师预设 `businesses: []`，与制作工具隔离。技能参考由宿主/助手按阶段使用，未发现插件自动将所有参考文件拼进每次请求。 [bootstrap.ts](../../src/app/bootstrap.ts) · [prompt-scope.ts](../../src/app/prompt-scope.ts) · [designer](../../src/agents/creative-video-designer/index.ts) · [video preset](../../src/agents/presets/video-director.ts) · [designer preset](../../src/agents/presets/creative-video-designer.ts)
+专业角色多数由当前 Harness 会话模型在一个工具协议下执行。插件直接发文本模型请求的是 `video_script` 与独立终审；分章终审有全片后置审核。新设计由视频助手按需处理，旧设计师会话保持 `businesses: []`，与制作工具隔离。技能参考由宿主/助手按阶段使用，未发现插件自动将所有参考文件拼进每次请求。 [bootstrap.ts](../../src/app/bootstrap.ts) · [prompt-scope.ts](../../src/app/prompt-scope.ts) · [designer](../../src/agents/creative-video-designer/index.ts) · [video preset](../../src/agents/presets/video-director.ts) · [创意设计](../../skills/video-director/references/prompt-playbook.md)
 
 ## 可执行提示词与契约
 
@@ -29,7 +29,7 @@ flowchart TD
 | H01 [orchestration](../../src/businesses/video-generation/prompts/orchestration.ts) | `buildPromptGuidance` → video-director 会话 | 用户意图、已有项目和角色 → 路由、确认和能力用法 | 与技能路由存在重复，P2 |
 | H02 [guidance](../../src/businesses/video-generation/prompts/guidance.ts) | `systemPrompt.section` → video-director，创作/制作 | 配置、scope、规则与展示补齐 → 对话、工具及付费边界 | 制作 scope 大，冷会话回退制作，P2 |
 | H03 [film guidance](../../src/businesses/film-production/prompts/guidance.ts) | `filmDirectorBusiness.prompt` 及 `buildPromptGuidance` | CREATIVE、FILM_WORKFLOW、INTENT、ORCHESTRATION、PRODUCTION_STRATEGY → 专业动作、创作及编译约束 | 流程说明分布多处，P2 |
-| H04 [designer](../../src/agents/creative-video-designer/prompt.ts) | designer preset → 宿主会话模型；含 mode boundary 与 19 章 | 用户需求、可选外部模型能力、默认值 → 标题、参数、可直接用的提示词、摄影摘要 | 全量常驻与画质目标口径，P2 |
+| H04 [designer](../../src/agents/creative-video-designer/prompt.ts) | 旧会话兼容 → 宿主会话模型；含 mode boundary 与 19 章 | 用户需求、可选外部模型能力、默认值 → 标题、参数、可直接用的提示词、摄影摘要 | 全量常驻与画质目标口径，P2 |
 | T01 [text](../../src/businesses/video-generation/providers/text.ts) | `video_script → writeScript → scriptPrompt`，插件文本模型 | idea、计划、画幅、作品类型及系统 Markdown 指令 → 剧本 Markdown、每生成段一行 | 4,000 字符边界，生成段与镜头粒度需显式隔离，P1 |
 | T02 [script-generation](../../src/businesses/video-generation/prompts/script-generation.ts) | T01 的编剧基础指令 | 用户要求、因果、表演、声音与时长原则 → 可拍剧本 | 与 T01 参数化说明重复；冲突输出主要靠自然语言，P2 |
 | C01 [roles](../../src/businesses/film-production/roles/index.ts) | `nextTask / routeIntent → roleInstructions`，宿主会话模型 | 角色文本、Profile、运行时契约、短片规则、当前修订 → 候选阶段产物 | 两角色资产任务会拼角色共同规则，P2 |

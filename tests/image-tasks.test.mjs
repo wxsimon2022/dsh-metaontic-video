@@ -212,7 +212,7 @@ test('missing ffmpeg does not block paid video preflight before the normal cost 
  });
  assert.equal(decision.kind,'ask',decision.reason);
  assert.match(decision.reason,/制作确认/);
- assert.doesNotMatch(decision.reason,/ffmpeg|安装/);
+ assert.match(decision.reason,/未检测到 FFmpeg，可先交付分段/);
  assert.equal(h.videos,0);
 }));
 

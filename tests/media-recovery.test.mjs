@@ -14,6 +14,10 @@ const delays = [];
 let simulate;
 
 const mocks = {
+  'execution-plan.js': {segmentInputs:null, characterSources:null},
+  'delivery-check.js': {deliveryCheck:null},
+  'files.js': {resolveOutputDir:null},
+  'seedance.js': {compileGeneration:null,compileExtension:null},
   'seedance-prompt.js': {compileSeedancePrompt:null, reviewedSegmentAudio:null, seedanceRatioNotice:null},
   'video-estimate.js': {estimateSegmentCosts:null},
   'character-choice.js': {characterChoiceGate:null},

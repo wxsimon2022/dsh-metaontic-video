@@ -1,3 +1,4 @@
+import { recoveryMode } from './recovery.js';
 import path from 'node:path';
 import { dshHome } from '../../../shared/paths/index.js';
 import { DATA_DIR } from '../../../shared/constants/plugin.js';
@@ -29,12 +30,15 @@ export async function dialogueStatus(project:any,current:boolean,exec:any) {
   if(result.status==='completed')return {phase:'complete',video:result.video,nextAction:'展示已交付视频。'};
   const resume=resumeDirOf(result.resume);
   const unknown={phase:'recovery_required',nextAction:'请核对原任务编号和暂停目录，不要重新提交。'};
+  if(['submission_unknown','submission_in_progress','SUBMISSION_IN_PROGRESS'].includes(result.error))return unknown;
   if(!resume)return result.status==='failed'?{phase:'failed',error:result.error,nextAction:'先核对失败原因和原任务状态。'}:unknown;
   const saved=await readPauseFile(resume).catch(()=>null);
   if(!saved||saved.options?.projectId!==projectId||saved.toolName!==project.approved.name)return unknown;
   const progress={completed:saved.done,total:saved.plan.length,nextTool:saved.toolName,nextArguments:{resume}};
-  if(saved.pendingTask)return {...progress,phase:'task_pending',taskId:saved.pendingTask.taskId,nextAction:'仅续查原任务，不重复提交。'};
-  if(saved.deliveryPending)return {...progress,phase:'delivery_pending',nextAction:'只恢复本地交付。'};
+  const mode = recoveryMode(saved);
+  if(mode==='unconfirmed')return unknown;
+  if(mode==='query')return {...progress,phase:'task_pending',taskId:saved.pendingTask.taskId,nextAction:'仅续查原任务，不重复提交。'};
+  if(mode==='deliver')return {...progress,phase:'delivery_pending',nextAction:'只恢复本地交付。'};
   const segment=await readSegmentProgress({...project,segmentResume:resume},exec);
   if(!segment)return unknown;
   if(segment.revisionFeedback)return {phase:'revision',segment,nextAction:'按本段反馈处理，暂不续拍。'};

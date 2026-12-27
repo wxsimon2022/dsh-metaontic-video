@@ -1,3 +1,4 @@
+import { rebuildFailedStep } from './recovery.js';
 import { reportOutcome } from '../../../platform/telemetry/outcomes.js';
 /** 生成与续拍共用的执行边界：持久化、原任务查询、结果记录、逐段暂停与中断收尾。 */
 import { runTask, normalizeReferenceUrl } from '../providers/seedance.js';
@@ -32,8 +33,7 @@ export async function executeSegmentPlan({ config, ctx, exec, args, plan, doneBe
             const position = doneBefore + offset;
             let saved = operationState[position] ||= {};
             // 明确失败、未进入真人转换的分段可按新审核参数重新构造；已提交/未知任务保留原请求。
-            if (!state.pendingTask && saved.originalResult?.status === 'failed'
-                && saved.originalResult.errorCode !== 'real_person_rejected' && !saved.retryUsed && !saved.phase) {
+            if (rebuildFailedStep(saved, state.pendingTask)) {
                 saved = operationState[position] = {};
                 await checkpoint();
             }

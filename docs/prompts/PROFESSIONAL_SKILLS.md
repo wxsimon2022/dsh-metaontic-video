@@ -1,6 +1,6 @@
 # V8.0｜专业能力映射
 
-已有八个逻辑角色通过 [roleInstructions](../../src/businesses/film-production/roles/index.ts) 提供专业规则。[独立设计师](../../src/agents/creative-video-designer/prompt.ts) 已有摄影、表演、声音和剪辑规则。本方案补足可传递接口与质量检查，继续使用现有调用边界。
+已有八个逻辑角色通过 [roleInstructions](../../src/businesses/film-production/roles/index.ts) 提供专业规则。[视频助手创意设计](../../skills/video-director/references/prompt-playbook.md) 已有摄影、表演、声音和剪辑规则。本方案补足可传递接口与质量检查，继续使用现有调用边界。
 
 | 能力 | 可复用现行实现 | 目标补齐与验收 |
 |---|---|---|

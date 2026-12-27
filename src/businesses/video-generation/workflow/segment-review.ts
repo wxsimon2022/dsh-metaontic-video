@@ -1,3 +1,4 @@
+import { recoveryOnly } from './recovery.js';
 import { appendFeedback } from './review-feedback.js';
 /** 分段结果审核在视频工具返回、正文展示之后单独执行，不能阻塞生成工具输出。 */
 import path from 'node:path';
@@ -68,7 +69,7 @@ export async function assertSegmentReviewed(exec, args) {
   const dir = resumeDirOf(args?.resume);
   if (!dir || args.cumulativePreview === true) return;
   const saved = await readPauseFile(dir);
-  if (saved.pendingTask || saved.deliveryPending || !(Number(saved.done) > 0)) return;
+  if (recoveryOnly(saved) || !(Number(saved.done) > 0)) return;
   const done = Number(saved.done);
   // 纯读取最终成果不需要重新审核；追加任务仍需要上一段的效果确认。
   const appending = Number(args.duration) > Number(saved.cursor) || args.segments != null;

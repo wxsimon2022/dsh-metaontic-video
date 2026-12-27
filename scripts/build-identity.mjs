@@ -2,7 +2,7 @@
 import {createHash} from 'node:crypto';
 import {readFile,readdir} from 'node:fs/promises';
 import path from 'node:path';
-export const BUILD_OUTPUTS=['dist/index.js','dist/client.js','dist/presets/video-director.js','dist/presets/creative-video-designer.js','dist/presets/image-creator.js','dist/locale/en.json','dist/locale/zh.json','locale/en.json','locale/zh.json'];
+export const BUILD_OUTPUTS=['dist/index.js','dist/client.js','dist/presets/video-director.js','dist/presets/image-creator.js','dist/locale/en.json','dist/locale/zh.json','locale/en.json','locale/zh.json'];
 export const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 export function resolveBuildChannel(version, requested=process.env.METAONTIC_VIDEO_BUILD_CHANNEL){
  if(requested!==undefined&&requested!==''){

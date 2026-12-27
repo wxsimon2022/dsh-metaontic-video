@@ -19,8 +19,8 @@ export interface BusinessRuntime {
   defer(dispose: unknown): void;
 }
 /** 一个宿主入口装配多个业务；注册失败回滚，退出逐项清理，单项清理失败不阻断其他模块。 */
-export function createPluginRuntime(definitions: { agents: readonly AgentDefinition[]; businesses: readonly BusinessModule[]; setup?: (runtime: BusinessRuntime) => unknown }) {
-  const agents = createAgentRegistry(definitions.agents);
+export function createPluginRuntime(definitions: { agents: readonly AgentDefinition[]; retiredPresets?: readonly AgentDefinition[]; businesses: readonly BusinessModule[]; setup?: (runtime: BusinessRuntime) => unknown }) {
+  const agents = createAgentRegistry(definitions.agents, definitions.retiredPresets);
   const businesses = new Map<string, BusinessModule>();
   for (const module of definitions.businesses) {
     if (!module.id || businesses.has(module.id)) throw new Error(`重复或无效的业务：${module.id}`);

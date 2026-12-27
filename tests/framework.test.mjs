@@ -201,6 +201,10 @@ test('browser modules merge settings pages into one host slot without overwritin
 test('built-in agent declarations agree with shipped preset, icon, locale and skill resources', async () => {
   const patch = await readFile('cordis.patch.yml', 'utf8');
   const pkg = JSON.parse(await readFile('package.json', 'utf8'));
+  assert.deepEqual(api.agents.map(agent=>agent.id).sort(),['image-creator','video-director']);
+  assert.doesNotMatch(patch,/creative-video-designer|无论创意是否完整/);
+  assert.match(patch,/需求完整时直接准备方案/);
+  assert.equal(Object.keys(pkg.exports).some(key=>key.includes('creative-video-designer')),false);
   for (const definition of api.agents) {
     assert.ok(patch.includes(`id: ${definition.id}`));
     assert.equal(JSON.parse(await readFile(`locale/presets/${definition.id}/zh.json`, 'utf8')).meta.title, definition.name);
@@ -219,4 +223,17 @@ test('overlapping hot reloads cannot restore a registry whose runtime was alread
   const stopFirst = api.bindAgentRegistry(ctx, first), stopSecond = api.bindAgentRegistry(ctx, second);
   stopFirst(); assert.equal(api.registryForContext(ctx, fallback), second);
   stopSecond(); assert.equal(api.registryForContext(ctx, fallback), fallback);
+});
+
+test('retired designer sessions never become unrestricted or appear in the active registry',()=>{
+  const registry=api.createAgentRegistry([agent('video-director',['video'])],[agent('creative-video-designer',['video'])]);
+  const context={agent:{session:{header:{agentPreset:'creative-video-designer'}}}};
+  const ctx=selected=>({get:()=>({presetForSession:()=>selected})});
+  assert.equal(registry.get('creative-video-designer'),null);
+  assert.equal(registry.list().length,1);
+  for(const selected of [null,'creative-video-designer']) {
+    assert.deepEqual(registry.resolve(context,ctx(selected)).businesses,[]);
+  }
+  assert.equal(registry.resolve(context,ctx('video-director')).id,'video-director');
+  assert.equal(registry.resolve(context,ctx('standard')),null);
 });

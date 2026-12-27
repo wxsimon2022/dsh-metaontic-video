@@ -37,7 +37,7 @@ function harness({ segments }) {
     },
   });
   const mocks = {prepareSeamTrims:context.prepareSeamTrims, mergeClips:context.mergeClips, cleanupSegmentTemps:context.cleanupSegmentTemps};
-  vm.runInContext(sourceOf('businesses/video-generation/media/merge'), context);
+  vm.runInContext(sourceOf('businesses/video-generation/workflow/delivery-check','businesses/video-generation/media/merge'), context);
   Object.assign(context,mocks);
   return { context, state, segments };
 }

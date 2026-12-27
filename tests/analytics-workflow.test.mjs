@@ -10,7 +10,7 @@ function fixture() {
   runTask:async()=>({status:'succeeded',videoUrl:'https://media.invalid/result',taskId:'private-task'}),
   approvedCharacterReferences:refs=>refs,normalizeReferenceUrl:value=>value,
  });
- vm.runInContext(sourceOf('businesses/video-generation/workflow/segment-run','businesses/video-generation/workflow/segment-executor'),context);
+ vm.runInContext(sourceOf('businesses/video-generation/workflow/recovery','businesses/video-generation/workflow/segment-run','businesses/video-generation/workflow/segment-executor'),context);
  const options={config:{},ctx:{},exec:{},args:{},plan:[{kind:'generate',seconds:12}],doneBefore:0,segments:[],segmentsDir:'private-flow',operationState:{},notes:[],initial:{characterReferences:[],cursor:0},save:async()=>{},buildStep:async()=>({body:{},seconds:12})};
  return {events,context,options};
 }

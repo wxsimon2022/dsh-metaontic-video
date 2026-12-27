@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-for (const [id,title] of [['video-director','视频创作助手'], ['creative-video-designer','创意视频设计师']]) {
+for (const [id,title] of [['video-director','视频创作助手'], ['image-creator','图片创作助手']]) {
 test(`preset ${id} resolves through its package entry`, async () => {
   const spec = `dsh-metaontic-video/presets/${id}`;
   const english = JSON.parse(await readFile(fileURLToPath(import.meta.resolve(`${spec}/locale/en.json`)), 'utf8'));

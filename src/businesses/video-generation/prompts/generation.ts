@@ -65,7 +65,7 @@ export function buildSegmentExecutionPrompt({ prompt, kind, index, count }) {
   const boundary = index >= count - 1 ? '' : kind === 'generate'
     ? '只演本段事件，不做整片结束式收尾；在指定状态自然交接，保留位置、视线、持物与镜头运动。'
     : '在指定状态自然交接，保留位置、视线、持物与镜头运动。';
-  return boundary ? `${content}\n${boundary}` : content;
+  return boundary && !content.endsWith(boundary) ? `${content}\n${boundary}` : content;
 }
 
 export function buildGenerationPrompt({ prompt, seconds, model = '', generateAudio = true, hasImageReference = false, imageRoles = [] as readonly string[] }) {
@@ -79,6 +79,8 @@ export function buildGenerationPrompt({ prompt, seconds, model = '', generateAud
     ...(imageRoles.includes('first_frame') ? ['从首帧所示状态开始，按本段动作向前发展。'] : []),
     ...(imageRoles.includes('last_frame') ? ['动作与机位自然过渡到尾帧所示状态。'] : []),
     ...(imageRoles.includes('reference_image') ? ['普通参考图仅约束分配给它的主体、场景或风格；从本段指定状态开始。'] : []),
+    ...(imageRoles.length && /商品|产品|包装|实物|果皮|果肉/.test(prompt)
+      ? ['各镜保持商品参考图中的轮廓、颜色和表面纹理，不凭空补造内部结构。'] : []),
     ...(hasImageReference || imageRoles.length ? ['以对应参考画面为视觉锚点，保持已确定的主体外观。'] : []),
     speechExecution(String(prompt), generateAudio),
     '按已审变化衔接人物、服装、光源和空间方位。动作与机位按指定状态收尾；未明确要求时不新增字幕、水印、片头片尾或配乐。',

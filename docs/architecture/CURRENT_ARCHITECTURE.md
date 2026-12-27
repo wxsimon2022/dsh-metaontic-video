@@ -50,7 +50,7 @@ flowchart TD
 4. **公共制作审核**由 `video_project.review` 核对已展示脚本、绑定图、有效规格、费用说明和专业来源，持久化批准的指纹。宿主 pre-execute 调 `assertSegmentReviewed`、`assertProjectApproved`、`preflightGate`，按风险取得费用同意。执行包装 `withProjectApproval` 再核对制作事实；未确认的用户输入不能改变已有批准。 [project.ts](../../src/businesses/video-generation/workflow/project.ts) · [approval.ts](../../src/businesses/video-generation/workflow/approval.ts)
 5. **执行与恢复**由 `videoTool` 或 `extendTool` 固定本次有效配置并构建计划，再交给 `executeSegmentPlan`。它复用原请求和任务 ID，`runTask` 经 `guardedSubmit` 抢占后 POST，取 ID 后写业务断点，`waitForCompletion` 用 GET 查询。真人受限只在特定分类下进入转换流程，转换费用、图片审核与一次视频重试分别有保护。已有任务用 `video_status` 或原 `resume` 查询，未知提交用 `media_submission` 核对。 [video-generate.ts](../../src/businesses/video-generation/tools/video-generate.ts) · [video-extend.ts](../../src/businesses/video-generation/tools/video-extend.ts) · [segment-executor.ts](../../src/businesses/video-generation/workflow/segment-executor.ts)
 6. **结果与交付**由 `recordSegmentResult` 保存真实结果，`runSegmentDelivery` 检查已有文件、下载、按需合并，工具结果转为媒体预览。多段完成一段先返回，用户预览后由 `video_project.review_segment` 确认，续做才处理下一次付费。全部生成与本地交付分别判断，下载或合并失败走已有结果恢复。 [segment-run.ts](../../src/businesses/video-generation/workflow/segment-run.ts) · [result-state.ts](../../src/businesses/video-generation/workflow/result-state.ts)
-7. **创意视频设计师**为独立宿主预设，仅加载导演提示词；其 `businesses: []`，上述生成和保存工具对它保持隔离。 [creative-video-designer/index.ts](../../src/agents/creative-video-designer/index.ts)
+7. **视频创作助手**直接处理文字设计请求。历史创意视频设计师会话仅加载原导演提示词，继续隔离生成和保存工具。 [creative-video-designer/index.ts](../../src/agents/creative-video-designer/index.ts)
 
 ## 构建和发布
 

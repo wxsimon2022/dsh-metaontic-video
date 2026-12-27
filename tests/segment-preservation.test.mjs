@@ -15,7 +15,7 @@ for (const cumulative of [false, true]) for (const cuts of [false, true]) for(co
       const originals = ['01-generate.mp4', independent?'02-generate.mp4':'02-extend.mp4'].map(name => path.join(segmentsDir, name));
       await fs.writeFile(originals[0], 'first-source');
       await fs.writeFile(originals[1], 'second-source');
-      const source = sourceOf('businesses/video-generation/media/merge');
+      const source = sourceOf('businesses/video-generation/workflow/delivery-check','businesses/video-generation/media/merge');
       const context = vm.createContext({
         timedStage: async (_stage, operation) => operation(),
         ref: (config, key, fallback) => config[key] ?? fallback,
@@ -33,7 +33,7 @@ for (const cumulative of [false, true]) for (const cuts of [false, true]) for(co
         },
       });
       const mocks = {prepareSeamTrims:context.prepareSeamTrims, mergeClips:context.mergeClips, cleanupSegmentTemps:context.cleanupSegmentTemps};
-      vm.runInContext(sourceOf('businesses/video-generation/media/merge'), context);
+      vm.runInContext(sourceOf('businesses/video-generation/workflow/delivery-check','businesses/video-generation/media/merge'), context);
       Object.assign(context,mocks);
       const result = await context.downloadSegmentsAndMerge({ mergeMode: 'reencode', keepSegments: false, seamTrimSeconds: cuts ? '0.5' : '0' }, {
         segments: [{index:1,kind:'generate',seconds:15},{index:2,kind:independent?'generate':'extend',seconds:15}],

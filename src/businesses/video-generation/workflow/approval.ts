@@ -1,7 +1,13 @@
+import { segmentInputs, characterSources } from './execution-plan.js';
+import { compileGeneration, compileExtension } from '../providers/seedance.js';
+import { deliveryCheck } from './delivery-check.js';
+import { resolveOutputDir } from '../utils/files.js';
+import { timedStage } from '../../../shared/utils/timing.js';
+import { recoveryOnly, rebuildFailedStep } from './recovery.js';
 import { preflightImage } from '../../image-generation/approval.js';
 import { approvalPolicy } from '../../media/approval-policy.js';
 export { approvalPolicy };
-import { compileSeedancePrompt, reviewedSegmentAudio, seedanceRatioNotice } from '../providers/seedance-prompt.js';
+import { seedanceRatioNotice } from '../providers/seedance-prompt.js';
 import { estimateSegmentCosts } from '../tools/video-estimate.js';
 import { characterChoiceGate } from './character-choice.js';
 /** workflow/approval：从宿主入口拆出的独立职责模块。 */
@@ -69,10 +75,10 @@ function setupGate(ctx, exec) {
  * 读取本次真实剩余计划；费用只估当前会执行的一段，环境预检检查完整计划。
  * 续做使用暂停记录，不把剩余秒数重新拆段。待查询任务和交付重试不新增生成费用。
  */
-export async function estimateArgsFor(config, toolName, args) {
+export async function estimateArgsFor(config, toolName, args, checkpoint = undefined) {
   const dir = resumeDirOf(args?.resume);
   if (!dir) return args;
-  const data = await readPauseFile(dir);
+  const data = checkpoint ?? await readPauseFile(dir);
   assertResumeConnection(data, config, args);
   const merged = { ...(data.options || {}), ...args };
   let plan;
@@ -95,11 +101,11 @@ export async function estimateArgsFor(config, toolName, args) {
   const hasMeasuredDuration = Number.isFinite(measuredSeconds) && measuredSeconds > 0;
   return { ...merged, inputVideoSeconds: hasMeasuredDuration ? measuredSeconds : previous?.seconds ?? merged.inputVideoSeconds,
     inputDurationEstimated: Boolean(previous && !hasMeasuredDuration && plan[0]?.kind === 'extend'),
-    remainingPlan: data.pendingTask || data.deliveryPending ? [] : plan,
+    remainingPlan: recoveryOnly(data) ? [] : plan,
     duration: sumStepSeconds(plan) };
 }
 
-export async function preflightGate(ctx, config, exec) {
+export async function preflightGate(ctx, config, exec, deps = undefined, capture?: (saved?: any) => Promise<void>) {
   // 装环境：只有真要装的时候才拦（让用户先看到命令）；纯检查放行。
   if (exec.name === 'video_setup') return setupGate(ctx, exec);
 
@@ -116,17 +122,23 @@ export async function preflightGate(ctx, config, exec) {
   // 续做入口就是「每段确认」那一关：这一步拿到暂停记录里的进度，确认框才说得清是第几段。
   let resumeSegment = null;
   let savedBody = false;
+  let rebuild = false;
+  let pause;
   if (resumeDirOf(rawArgs.resume)) {
     try {
       const saved = await readPauseFile(resumeDirOf(rawArgs.resume));
+      await capture?.(saved);
       if (Object.values(saved.operationState || {}).some((state: any) => state.phase === 'review')) {
         if (rawArgs.referenceImagesReviewed !== true) return { kind: 'allow' }; // 只返回图片预览，不能提交视频。
         if (approvalPolicy(ctx, exec) === 'never') return { kind: 'deny', reason: '需要确认转换图片效果与视频重试。' };
         return { kind: 'ask', reason: '请确认已看过转换后的全部图片，图片已呈现非真人风格且符合要求，并同意使用这些图片重试视频一次。视频重试按实际调用计费；图片不合适请拒绝，插件不会自动重画。' };
       }
 
-      savedBody = Boolean(saved.operationState?.[Number(saved.done) || 0]?.originalBody);
-      effectiveArgs = await estimateArgsFor(config, exec.name, rawArgs);
+      pause = saved;
+      const operation = saved.operationState?.[Number(saved.done) || 0];
+      rebuild = rebuildFailedStep(operation, saved.pendingTask);
+      savedBody = Boolean(operation?.originalBody && !rebuild);
+      effectiveArgs = await estimateArgsFor(config, exec.name, rawArgs, saved);
       const remaining = effectiveArgs.remainingPlan;
       if (remaining?.length === 0) return { kind: 'allow' };
       const lastStep = (saved.steps || []).at(-1);
@@ -177,7 +189,7 @@ export async function preflightGate(ctx, config, exec) {
   if (isManualKey(config)) {
     assertConfigured(config, resolveApiKey(config));
     const plan = effectiveArgs.remainingPlan ?? estimatePlan(config, exec.name, effectiveArgs);
-    const ratio = effectiveArgs.ratio ?? ref(config, 'ratio', '9:16');
+    const ratio = effectiveArgs.ratio ?? ref(config, 'ratio', 'adaptive');
     const resolution = resolveResolution(config, effectiveArgs);
     let costZh, costEn;
     try {
@@ -186,34 +198,35 @@ export async function preflightGate(ctx, config, exec) {
       costEn = `This segment ~CNY ${measured.segments[0].cny.toFixed(4)}; remaining ${plan.length} segments ~CNY ${measured.cny.toFixed(4)} (base estimate, multiplier 1; minimum billing excluded)`;
     } catch (error) { costZh = `无法可靠估价（${error?.message || error}）`; costEn = 'A reliable cost estimate is unavailable'; }
     const nextIndex = resumeSegment?.done ?? 0;
-    const nextFrame = effectiveArgs.shotFrames?.[nextIndex];
-    const isExtension = plan[0]?.kind === 'extend' || exec.name === 'video_extend';
-    const mode = isExtension ? 'extend' : 'generate';
+    const standalone = exec.name === 'video_extend';
+    const count = nextIndex + plan.length;
     const model = resolveModel(config);
-    const firstFrame = Boolean(nextFrame?.firstFrameUrl || effectiveArgs.firstFrameUrl);
-    const ratioNotice = seedanceRatioNotice(model, ratio, mode, firstFrame);
-    const segmentPrompt = effectiveArgs.segmentPrompts?.[nextIndex];
-    const nextPrompt = segmentPrompt || effectiveArgs.prompt;
-    const defaultAudio = effectiveArgs.generateAudio ?? ref(config, 'generateAudio', true);
-    const audio = exec.name === 'video_generate' && typeof segmentPrompt === 'string' ? reviewedSegmentAudio(segmentPrompt, defaultAudio) : defaultAudio;
+    const characters = (rebuild ? null : pause?.characterReferences) ?? characterSources(config, effectiveArgs).map(url => ({ image_url: { url } }));
+    const prompt = String(effectiveArgs.prompt ?? '').trim() || pause?.prompt;
+    const input = segmentInputs(config, { ...effectiveArgs, prompt }, plan[0], nextIndex, count,
+      pause ? pause.cursor : standalone ? effectiveArgs.startAt : 0, characters, standalone);
+    const mode = standalone || plan[0].kind === 'extend' ? 'extend' : 'generate';
+    const ratioNotice = seedanceRatioNotice(model, ratio, mode, Boolean(input.firstFrameUrl));
+    const audio = input.generateAudio ?? ref(config, 'generateAudio', true);
     let validationNotice = '';
-    if (!savedBody && typeof nextPrompt === 'string' && Number.isInteger(plan[0]?.seconds)) {
-      const compiled = compileSeedancePrompt({
-        model, mode, creativeIntent: nextPrompt, seconds: plan[0].seconds, ratio, resolution, generateAudio: audio,
-        referenceAssets: isExtension ? ['reference_video'] : firstFrame ? ['first_frame'] : [],
-      });
+    if (!savedBody && typeof input.prompt === 'string' && Number.isInteger(plan[0]?.seconds)) {
+      const { compiled } = mode === 'extend' ? compileExtension(config, input) : compileGeneration(config, input, plan[0].seconds);
       const error = compiled.issues.find(issue => issue.level === 'ERROR');
       if (error) return { kind: 'deny', reason: error.message };
       validationNotice = compiled.issues.filter(issue => issue.level === 'WARNING' && issue.code !== 'SEEDANCE_ADAPTIVE_RATIO')
         .map(issue => issue.message).join('');
     }
-    const summary = `${effectiveArgs.productionStrategy==='independent_shots'?'独立镜头生成，每镜计费、人物一致性需参考图；':'连续续拍；'}${resolveModel(config)} · ${ratio} · ${resolution} · ${audio ? '有音频' : '无音频'} · 本段${plan[0]?.seconds ?? '未知'}秒 · 剩余${plan.map(s => s.seconds).join('+')}秒`;
+    if (!pause) await capture?.();
+    const dir = await resolveOutputDir(config, exec, deps);
+    validationNotice += await timedStage('delivery_preflight', () =>
+      deliveryCheck(config, dir, count > 1 && effectiveArgs.merge !== false, exec.signal));
+    const summary = `${effectiveArgs.productionStrategy==='independent_shots'?'独立镜头生成，每镜计费、人物一致性需参考图；':count === 1 && !standalone ? '单段生成；' : '连续续拍；'}${resolveModel(config)} · ${ratio} · ${resolution} · ${audio ? '有音频' : '无音频'} · 本段${plan[0]?.seconds ?? '未知'}秒 · 剩余${plan.map(s => s.seconds).join('+')}秒`;
     return {
       kind: 'ask',
       reason: `${resumeLead?.zh || ''}制作确认：${connectionLabel(config)} ${summary}；${costZh}。按当前 API密钥在渠道的实际用量计费。${ratioNotice}${validationNotice}`,
       displayReason: {
         zh: `${resumeLead?.zh || ''}${summary}；${costZh}。图片及重做另计，按当前 API密钥在渠道的实际用量计费。点「允许」开始本段制作，拒绝则保留已有成果。${ratioNotice}${validationNotice}`,
-        en: `${resumeLead?.en || ''}${summary}. ${costEn}. Images and retries cost extra; billed by actual usage. Allow to start this segment; reject to keep existing results.${ratioNotice ? ' Seedance 2.5 requires adaptive aspect ratio for this task. Output inherits the source, so the target ratio is not guaranteed.' : ''}${validationNotice ? ' Review prompt validation warnings before allowing this request.' : ''}`,
+        en: `${resumeLead?.en || ''}${summary}. ${costEn}. Images and retries cost extra; billed by actual usage. Allow to start this segment; reject to keep existing results.${ratioNotice ? ' Seedance 2.5 requires adaptive aspect ratio for this task. Output inherits the source, so the target ratio is not guaranteed.' : ''}${validationNotice ? ' Review validation and local delivery warnings before allowing this request. ' + validationNotice : ''}`,
       },
     };
   }
