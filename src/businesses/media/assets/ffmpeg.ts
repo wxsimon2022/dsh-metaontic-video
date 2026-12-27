@@ -191,7 +191,15 @@ export function commonFfmpegPaths(platform = currentPlatform(), env: NodeJS.Proc
     add(env.ProgramFiles, 'WinGet', 'Links', 'ffmpeg.exe');
     add(env['ProgramFiles(x86)'], 'WinGet', 'Links', 'ffmpeg.exe');
     add(env.ChocolateyInstall || env.ProgramData && path.win32.join(env.ProgramData, 'chocolatey'), 'bin', 'ffmpeg.exe');
-    add(env.SCOOP || env.USERPROFILE && path.win32.join(env.USERPROFILE, 'scoop'), 'apps', 'ffmpeg', 'current', 'bin', 'ffmpeg.exe');
+    const scoop = env.SCOOP || env.USERPROFILE && path.win32.join(env.USERPROFILE, 'scoop');
+    const globalScoop = env.SCOOP_GLOBAL || env.ProgramData && path.win32.join(env.ProgramData, 'scoop');
+    for (const root of [scoop,globalScoop]) {
+      add(root,'apps','ffmpeg','current','bin','ffmpeg.exe');
+      add(root,'shims','ffmpeg.exe');
+    }
+    add(env.LOCALAPPDATA, 'Programs', 'FFmpeg', 'bin', 'ffmpeg.exe');
+    add(env.ProgramW6432, 'WinGet', 'Links', 'ffmpeg.exe');
+    add(env.ProgramW6432, 'FFmpeg', 'bin', 'ffmpeg.exe');
 
     // 常见的手动安装目录；仅探测，不扫描任意磁盘或目录。
     add(env.SystemDrive || 'C:', 'ffmpeg', 'bin', 'ffmpeg.exe');
@@ -223,7 +231,7 @@ export async function probeBinaryVersion(binary, signal, resolved?:(file:string)
 export async function wingetFfmpegPaths(env: NodeJS.ProcessEnv, list = (dir:string)=>readdir(dir,{withFileTypes:true})) {
   const paths = new Set<string>();
   const win = path.win32;
-  for (const base of [env.LOCALAPPDATA && win.join(env.LOCALAPPDATA,'Microsoft'), env.ProgramFiles, env['ProgramFiles(x86)']]) {
+  for (const base of new Set([env.LOCALAPPDATA && win.join(env.LOCALAPPDATA,'Microsoft'), env.ProgramFiles, env.ProgramW6432, env['ProgramFiles(x86)']])) {
     if (!base || !win.isAbsolute(base)) continue;
     const root = win.join(base,'WinGet','Packages');
     const dirs = async (dir:string, pattern:RegExp) => {

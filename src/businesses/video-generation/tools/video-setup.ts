@@ -5,13 +5,15 @@ import { tail } from '../utils/files.js';
 export function classifyFfmpegInstallFailure(output:string, exitCode:number|null|undefined) {
   if (exitCode===0) return 'install_not_found_after_install';
   const code=exitCode==null?'':'0x'+(exitCode>>>0).toString(16);
+  if(exitCode===9009)return 'package_manager_missing';
   const evidence=output+'\n'+code;
   if(/(?:winget|choco)(?:\.exe)?['"]?\s+(?:is not recognized|not found|不是内部或外部命令|无法识别)|无法将.{0,3}(?:winget|choco).{0,3}识别|command not found:\s*(?:winget|choco)/i.test(output))return 'package_manager_missing';
   if(/access is denied|permission denied|0x80070005|需要提升权限|拒绝访问|requires elevation/i.test(evidence))return 'permission_denied';
   if(/hash (?:does not match|mismatch)|checksum mismatch|哈希.{0,6}不匹配|校验和不匹配/i.test(output))return 'integrity_failed';
   if(/agreements?.{0,40}(?:not accepted|must be accepted|required)|(?:accept|agree to).{0,30}agreements?|同意.{0,12}(?:协议|条款)|需要.{0,12}交互/i.test(output))return 'interaction_required';
-  if(/no package found|找不到匹配的程序包/i.test(output))return 'package_not_found';
-  if(/source[^\r\n]*(?:unavailable|failed|not found)|failed (?:to open|when opening) source|打开源失败|network|internet|download.{0,20}(?:failed|error|timeout)|failed to download|connection|proxy|0x80072|网络|连接超时|下载失败|证书/i.test(evidence))return 'network_or_source';
+  if(/no applicable upgrade|no available upgrade|already installed|已安装了?现有包|未找到可用的升级|没有可用的升级/i.test(output))return 'already_installed_unresolved';
+  if(/no package found|找不到匹配的程序包|找不到与输入条件匹配的程序包/i.test(output))return 'package_not_found';
+  if(/source[^\r\n]*(?:unavailable|failed|not found)|failed (?:to open|when opening) source|打开源失败|network|internet|download.{0,20}(?:failed|error|timeout)|failed to download|connection|proxy|0x80072|0x800b0109|0x800b010f|failed when searching source|搜索源时失败|网络|连接超时|下载失败|证书/i.test(evidence))return 'network_or_source';
   return 'install_command_failed';
 }
 function installFailureGuidance(reason:string, os:string) {
@@ -22,6 +24,7 @@ function installFailureGuidance(reason:string, os:string) {
     case 'package_manager_missing': return '系统未识别 winget。请打开 Microsoft Store，搜索并安装 App Installer；安装后关闭并重新打开 PowerShell，再重试 winget 命令。';
     case 'permission_denied': return '安装被 Windows 权限或组织策略拦截。若出现 UAC 确认，请核对安装来源后允许；设备受组织管理时联系管理员，不要关闭安全策略。';
     case 'network_or_source': return 'winget 下载或软件源访问失败。检查网络/代理后，在 PowerShell 运行 winget source update，再重试安装命令。';
+    case 'already_installed_unresolved': return '软件包已登记或没有可用升级，但尚未验证到可运行的 ffmpeg。不要重复安装。请新开 PowerShell 运行 where.exe ffmpeg 和 ffmpeg -version，确认后在设置中保存完整路径，并用原 resume 恢复合并。';
     case 'package_not_found': return 'winget 软件源没有返回该包。先运行 winget search ffmpeg 检查结果；若已安装 Chocolatey，可使用下方备用命令。';
     case 'install_not_found_after_install': return '安装命令结束后仍未找到 ffmpeg。关闭并重新打开 PowerShell，运行 where.exe ffmpeg；若能找到，将返回的 ffmpeg.exe 完整路径填入插件设置的「ffmpeg 路径」。';
     default: return '安装命令未成功。请按下方步骤手动安装并核对命令输出；无需重跑视频生成任务。';
@@ -275,7 +278,7 @@ export function setupTool(config) {
         ...(installExitCode!==null?{installExitCode}:{}),
         ...base,
         installCommand: needsBootstrap ? bootstrap.command : installs[0].command,
-        manualSteps: failureReason==='integrity_failed' ? ['请向软件源维护方确认文件完整性，或手动选择已有的可信安装目录。'] : needsBootstrap
+        manualSteps: failureReason==='already_installed_unresolved' ? ['检查已安装的版本及安装目录，确认 ffmpeg.exe 和 ffprobe.exe 可用后重新检查环境。'] : failureReason==='integrity_failed' ? ['请向软件源维护方确认文件完整性，或手动选择已有的可信安装目录。'] : needsBootstrap
           ? [`先装包管理器：${bootstrap.command}`, ...manualSteps]
           : os==='Windows' && target!=='chocolatey' && failureReason==='network_or_source'
             ? ['先运行 winget source update --name winget，再检查 winget search --id Gyan.FFmpeg --source winget。若仍不可达，可离线安装后在设置中指定 ffmpeg.exe。', ...manualSteps]
@@ -284,7 +287,7 @@ export function setupTool(config) {
         note: needsBootstrap
           ? `本机没有 ${os} 的包管理器，得先装它：${bootstrap.command}；装好之后再装 ffmpeg。`
             + '这两步都可以让我来做 —— 说一声就行。'
-          : target==='chocolatey' && !['integrity_failed','permission_denied'].includes(failureReason) ? '请检查 Chocolatey 安装、软件源和权限。原分段仍可使用，勿重新生成。'
+          : target==='chocolatey' && !['integrity_failed','permission_denied','already_installed_unresolved'].includes(failureReason) ? '请检查 Chocolatey 安装、软件源和权限。原分段仍可使用，勿重新生成。'
           : installFailureGuidance(failureReason,os),
       };
     },

@@ -56,14 +56,15 @@ export function validateAudio(stage: string, value: any, state: any) {
     const cues = design.cues === undefined ? [] : design.cues;
     if (!Array.isArray(cues) || cues.length > 100) throw Error('INVALID_AUDIO_CUES:' + shot.shot_id);
     const referenced = new Map<string, any>();
-    for (const cue of cues) {
+    for (const [index,cue] of cues.entries()) {
       if (!cue || !tracks.has(cue.track) || !Number.isSafeInteger(cue.start_ms) || !Number.isSafeInteger(cue.end_ms) ||
           cue.start_ms < 0 || cue.end_ms <= cue.start_ms || cue.end_ms > shot.end_ms - shot.start_ms ||
           (cue.pause_ms !== undefined && (!Number.isSafeInteger(cue.pause_ms) || cue.pause_ms < 0)) ||
           (cue.rate !== undefined && (!Number.isFinite(cue.rate) || cue.rate < 1 || cue.rate > 8)) ||
           [cue.performance, cue.sound, cue.action].some(value => value !== undefined && !text(value)) ||
           (cue.lip_sync !== undefined && typeof cue.lip_sync !== 'boolean'))
-        throw Error('INVALID_AUDIO_CUE:' + shot.shot_id);
+        throw Object.assign(Error(`INVALID_AUDIO_CUE:镜头 ${shot.shot_id} 的第 ${index+1} 个音频提示无效。track 可选 ${soundTracks.join('、')}。起止时间使用镜头内相对毫秒，0 ≤ start_ms < end_ms ≤ ${shot.end_ms-shot.start_ms}。pause_ms 为非负整数，rate 为 1–8，lip_sync 为布尔值，描述使用单行非空文本。`),
+          {shotId:shot.shot_id,field:'sound_design.cues['+index+']'});
       if (design.strategy === 'silent' || (design.ambience_only && cue.track !== 'ambience') || (design.no_music && cue.track === 'music'))
         throw Error('AUDIO_LOCKED_MODE_CONFLICT:' + shot.shot_id + '：音轨与声音设置冲突。保留原稿台词；有口播时使用 native 并关闭 ambience_only，仅禁配乐时使用 no_music。');
       if (voiced(cue.track)) {
