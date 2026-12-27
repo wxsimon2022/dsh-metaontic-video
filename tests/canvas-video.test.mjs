@@ -438,3 +438,15 @@ test('polish rejects invalid specs, absent confirmation and rewritten or reorder
   }
   assert.equal(planningCalls.length,count+4);
 });
+
+test('plan pricing returns totals only and rejects unsupported or invalid specs',async()=>{
+  const one=await call('plan-estimate',{items:[input]});
+  assert.equal(one.status,200);
+  assert.ok(one.cny>0&&one.priceDate);
+  const two=await call('plan-estimate',{items:[input,input]});
+  assert.equal(two.cny,2*one.cny);
+  assert.deepEqual(Object.keys(two).sort(),['cny','priceDate','status']);
+  for(const item of [{...input,model:'missing'},{...input,duration:-1}]){
+    assert.ok((await call('plan-estimate',{items:[item]})).status>=400);
+  }
+});

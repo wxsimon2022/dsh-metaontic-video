@@ -1,5 +1,6 @@
 import type { CanvasNode, CanvasProject } from './canvas-store.js';
 import type { CanvasNodeData, ImageRef } from './types.js';
+import {durationRange} from './shot-guide.js';
 import { canvasId } from './canvas-id.js';
 
 type Part={type:CanvasNode['type'];x:number;y:number;data:Pick<CanvasNodeData,'text'|'config'|'video'>};
@@ -42,7 +43,7 @@ function cleanNode(node:Part):Part {
   if (videoTypes.includes(type)) {
     const v=data.video;
     check(v && ['16:9','9:16'].includes(v.ratio) && ['480p','720p'].includes(v.resolution));
-    check(Number.isInteger(v.duration) && v.duration>=4 && v.duration<=15 && typeof v.generateAudio==='boolean');
+    check(Number.isInteger(v.duration) && v.duration>=4 && v.duration<=durationRange(v.model).max && typeof v.generateAudio==='boolean');
     out.data.video={model:field(v.model,160),prompt:field(v.prompt),duration:v.duration,
       resolution:v.resolution,ratio:v.ratio,generateAudio:v.generateAudio};
   }
@@ -74,7 +75,7 @@ function clean(value:CustomTemplate):CustomTemplate {
     outgoing[from].push(to);
     const edge:Wire={from,to,port};
     if (port==='shot') {
-      if (seconds!==undefined) {check(Number.isInteger(seconds) && seconds>=1 && seconds<=15);edge.seconds=seconds;}
+      if (seconds!==undefined) {check(Number.isInteger(seconds) && seconds>=1 && seconds<=30);edge.seconds=seconds;}
       if (note!==undefined) edge.note=field(note);
     }
     return edge;

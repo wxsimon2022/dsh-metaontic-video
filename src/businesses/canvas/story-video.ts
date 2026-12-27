@@ -1,5 +1,6 @@
 import {currentStep} from './execution.js';
 import {canvasId} from './canvas-id.js';
+import {durationRange} from './shot-guide.js';
 import {resolveCast} from './cast.js';
 import {shotsFor,promptFor} from './workflow.js';
 import {taskLocked,videoDefaults} from './video-flow.js';
@@ -32,7 +33,9 @@ export function stageStoryboard(project:CanvasProject,id:string,model:string,rat
     const frame=project.nodes.find(n=>n.id===source);
     const label='镜头 '+number+'：';
     if(!frame||(!frame.data.config&&!frame.data.asset))throw Error(label+'请重新连接图片。');
-    if(shot.seconds<4)throw Error(label+'视频至少需要 4 秒，请先调整分镜时长。');
+    const linked=!fork&&existingVideo(project,id,shot.id);
+    const {min,max}=durationRange(linked?linked.data.video.model:model);
+    if(shot.seconds<min||shot.seconds>max)throw Error(label+'视频至少需要 '+min+' 秒，最长 '+max+' 秒，请调整分镜时长。');
     if(!shot.note.trim()||shot.note.length>5000)throw Error(label+'请填写 1–5000 字镜头描述。');
     const shared=promptFor(project,frame.id);
     const cast=resolveCast(project,frame.id,[shared,frame.data.config?.prompt,shot.note].filter(Boolean).join('\n'),id);
@@ -56,7 +59,7 @@ export function stageStoryboard(project:CanvasProject,id:string,model:string,rat
 }
 
 // Only bind unambiguous older drafts. A manually connected video may serve another cut.
-function existingVideo(p:CanvasProject,board:string,shot:string) {
+export function existingVideo(p:CanvasProject,board:string,shot:string) {
   const edge=p.edges.find(e=>e.id===shot);
   if(!edge)return;
   const ids=new Set(p.edges.filter(e=>e.source===edge.source && ['first','references'].includes(e.targetHandle)).map(e=>e.target));
@@ -137,7 +140,7 @@ export function bindPlanActor(before:CanvasProject,next:CanvasProject,actorId:st
 }
 
 // Keep hand-edited motion intact. A conflicting edit is resolved explicitly on staging.
-export function updateShotDraft(p:CanvasProject,id:string,fields:Record<string,unknown>):CanvasProject {
+export function updateShotDraft(p:CanvasProject,id:string,fields:Record<string,unknown>,overwrite=false):CanvasProject {
   const edge=p.edges.find(e=>e.id===id);
   if(!edge || edge.targetHandle!=='shot' || p.execution)return p;
   const video=existingVideo(p,edge.target,id);
@@ -147,9 +150,10 @@ export function updateShotDraft(p:CanvasProject,id:string,fields:Record<string,u
   const current=video.data.video;
   const motion=prior?.prompt ?? String(edge.data?.note ?? '');
   const length=prior?.duration ?? Number(edge.data?.seconds ?? 5);
-  if(motion!==current.prompt || length!==current.duration)return {...p,edges};
+  if(!overwrite&&(motion!==current.prompt || length!==current.duration))return {...p,edges};
   const prompt=String(fields.note??motion),duration=Number(fields.seconds??length);
-  if(duration<4 || !prompt.trim())return {...p,edges};
+  const {min,max}=durationRange(current.model);
+  if(duration<min || duration>max || !Number.isInteger(duration) || !prompt.trim())return {...p,edges};
   return {...p,edges,nodes:p.nodes.map(n=>n!==video?n:{...n,data:{...n.data,
     shotLink:{edge:id,prompt,duration},video:{...current,prompt,duration}}})};
 }

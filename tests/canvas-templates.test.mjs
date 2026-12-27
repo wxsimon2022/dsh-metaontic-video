@@ -431,3 +431,119 @@ test('image insertion requires an available reference and leaves managed storybo
   p.nodes.find(n=>n.id===edge.target).data.shotLink={edge:'shot'};
   assert.equal(insertOnWire(p,edge.id,['model']),p);
 });
+
+const {durationRange,shotNumbers,shotTitle,preferredCut}=await import(base+'shot-guide.ts');
+const {shotList}=await import(base+'production.ts');
+
+test('legacy short shots stay visible and longer shots follow the actual video model',()=>{
+  const p=starter(blank,'image-model',{x:0,y:0});
+  const board=p.nodes[1].id,edge=p.edges.find(e=>e.target===board);
+  edge.data={seconds:2};
+  assert.equal(shotsFor(p,board)[0].seconds,2);
+  assert.throws(()=>stageStoryboard(p,board,videoModel,'16:9'),/4 秒/);
+  edge.data.seconds=30;
+  assert.throws(()=>stageStoryboard(p,board,videoModel,'16:9'),/15 秒/);
+  const omni='doubao-seedance-2-5-260615';
+  const draft=stageStoryboard(p,board,omni,'16:9');
+  const first=draft.nodes.find(n=>n.data.video);
+  assert.equal(first.data.video.duration,30);
+  assert.deepEqual(durationRange(omni),{min:4,max:30});
+  assert.equal(updateShotDraft(draft,edge.id,{seconds:3}).nodes.find(n=>n.id===first.id).data.video.duration,30);
+});
+
+test('explicit storyboard sync can be undone, and cannot overwrite an in-flight video',()=>{
+  const p=starter(blank,'image-model',{x:0,y:0});
+  const draft=stageStoryboard(p,p.nodes[1].id,videoModel,'16:9');
+  const first=draft.nodes.find(n=>n.data.video);
+  const id=first.data.shotLink.edge;
+  first.data.video.prompt='独立设计';
+  const changed=updateShotDraft(draft,id,{note:'缓慢推近'});
+  const read=p=>p.nodes.find(n=>n.id===first.id).data.video.prompt;
+  assert.equal(read(changed),'独立设计');
+  const applied=updateShotDraft(changed,id,{note:'缓慢推近',seconds:6},true);
+  assert.equal(read(applied),'缓慢推近');
+  assert.equal(read(restoreGraph(applied,applied,changed)),'独立设计');
+  first.data.videoPending={run:{state:'unknown'}};
+  assert.equal(read(updateShotDraft(changed,id,{note:'推近'},true)),'独立设计');
+});
+
+test('review follows reordered cut with original clip versions and multi-reference shot numbers',()=>{
+  const p=starter(blank,'image-model',{x:0,y:0});
+  const draft=stageStoryboard(p,p.nodes[1].id,videoModel,'16:9');
+  const first=draft.nodes.find(n=>n.data.video);
+  draft.edges.find(e=>e.target===first.id&&e.targetHandle==='first').targetHandle='references';
+  const id=first.data.shotLink.edge;
+  const moved=syncCutOrder(moveShot(draft,id,1),id);
+  const order=shotNumbers(moved);
+  assert.equal(shotTitle(first,order.get(first.id)),'镜头 02');
+  const cut=preferredCut(moved);
+  assert.equal(shotList(moved,cut)[1].node.id,first.id);
+  assert.equal(shotList(moved)[0].node.id,first.id);
+  assert.equal(preferredCut(p),'');
+});
+
+test('long boards share an overflow port without losing edge ids or order',()=>{
+  const edges=Array.from({length:9},(_,i)=>({id:'s'+i,source:'img'+i,target:'board',targetHandle:'shot'}));
+  const folded=diagramEdges(edges);
+  assert.equal(new Set(folded.map(e=>e.sourceHandle)).size,4);
+  const full=diagramEdges(edges,new Set(['board']));
+  assert.equal(new Set(full.map(e=>e.sourceHandle)).size,9);
+  assert.deepEqual(full.map(e=>e.id),edges.map(e=>e.id));
+});
+
+test('preflight identifies the actual invalid node before any task starts',()=>{
+  const p=starter(blank,'image-model',{x:0,y:0});
+  p.nodes[3].data.config.model='';
+  assert.throws(()=>planExecution(p),e=>e.node===p.nodes[3].id);
+});
+
+test('plan summary separates cached, resumed and chargeable work',async()=>{
+  const {executionSummary}=await import(base+'execution.ts');
+  const p=starter(blank,'image-model',{x:0,y:0});
+  const draft=stageStoryboard(p,p.nodes[1].id,videoModel,'16:9');
+  const plan=planExecution(draft);
+  const all=executionSummary(draft,plan);
+  assert.deepEqual([all.images,all.videos,all.quotes.length,all.merges],[3,3,3,1]);
+  assert.equal(all.seconds,all.quotes.reduce((n,q)=>n+q.duration,0));
+  const videos=plan.steps.filter(s=>s.kind==='video');
+  videos[0].reused=true;
+  videos[1].attempt='running';
+  draft.nodes.find(n=>n.id===videos[2].node).type='video-extend';
+  const next=executionSummary(draft,plan);
+  assert.deepEqual([next.videos,next.quotes.length,next.resuming,next.reused],[1,0,1,1]);
+});
+
+test('dragging across two shots preserves intermediate order and replacing one occurrence keeps other pins',async()=>{
+  const {replaceCutClip,cameraTags}=await import(base+'production.ts');
+  assert.equal(cameraTags('中近景，缓慢推近人物'),'中近景 · 缓慢推近');
+  const p=starter(blank,'image-model',{x:0,y:0});
+  const draft=stageStoryboard(p,p.nodes[1].id,videoModel,'16:9');
+  const cut=preferredCut(draft);
+  const [a,b,c]=shotList(draft,cut);
+  const id=a.node.data.shotLink.edge;
+  const moved=syncCutOrder(moveShot(draft,id,2),id);
+  assert.deepEqual(shotList(moved,cut).map(s=>s.key),[b.key,c.key,a.key]);
+  a.node.data.clips=['new','old'].map(id=>({id,config:a.node.data.video}));
+  const edge=moved.edges.find(e=>e.id===a.key);
+  edge.data={clipId:'old'};
+  moved.edges.push({...edge,id:'another'});
+  const next=replaceCutClip(moved,cut,a.key,'new');
+  const pins=p=>p.edges.filter(e=>e.source===a.node.id&&e.target===cut).map(e=>e.data.clipId);
+  assert.deepEqual(pins(next),['new','old']);
+  assert.deepEqual(pins(restoreGraph(next,next,moved)),['old','old']);
+  assert.equal(next.nodes,moved.nodes);
+  assert.equal(replaceCutClip(next,cut,a.key,'missing'),next);
+  const locked={...next,execution:{steps:[]}};
+  assert.equal(replaceCutClip(locked,cut,a.key,'old'),locked);
+});
+
+test('undo a reshoot prompt preserves clips and subsequent edits',()=>{
+  const make=(prompt,clips=[])=>({nodes:[{id:'shot',position:{x:0,y:0},data:{video:{prompt},clips}}],edges:[]});
+  const original=make('原要求'),saved=make('原要求，保持视线一致');
+  const live=make('新的修改');
+  saved.nodes[0].data.clips.push({id:'kept'});
+  const restored=restoreGraph(saved,saved,original).nodes[0].data;
+  assert.equal(restored.video.prompt,'原要求');
+  assert.equal(restored.clips[0].id,'kept');
+  assert.equal(restoreGraph(live,saved,original).nodes[0].data.video.prompt,'新的修改');
+});

@@ -1,8 +1,9 @@
+import {shotNumbers,shotTitle} from '../../../businesses/canvas/shot-guide.js';
 import {useEffect,useRef,useState} from 'react';
 import {saveCanvas,videoRequest,type CanvasProject} from '../../../businesses/canvas/canvas-store.js';
 import {transcribeClip,visualNotes,localReviewBase} from '../../../businesses/canvas/local-review.js';
 import {selectedVideo} from '../../../businesses/canvas/video-flow.js';
-import {shotList,continuity,cameraDraft,snapshot,restoreCopy,canEditShot} from '../../../businesses/canvas/production.js';
+import {replaceCutClip,shotList,continuity,cameraDraft,snapshot,restoreCopy,canEditShot} from '../../../businesses/canvas/production.js';
 import {screenClip,frameDistance,spokenText,transcriptCheck} from '../../../businesses/canvas/screening.js';
 import {dictionReview} from '../../../businesses/video-generation/director/diction.js';
 import {duplicateSelection} from '../../../businesses/canvas/video-flow.js';
@@ -94,22 +95,28 @@ function Check({shot,previous,suggest}:{shot:Shot;previous?:Shot;suggest:(note:s
       {pending && <button onClick={()=>{controller.current?.abort();setPending(false);}}>停止等待</button>}
       <p role="status">{pending?'正在复核…':answer}</p>
     </details>
-    <p>复核人物面容、衣着、道具位置和视线方向。多人镜头逐一核对说话人。</p>
+    <p>发现问题可点选加入补拍要求，再补充具体细节。</p>
+    {['保持角色面容和服装一致','衔接前镜的道具位置和视线方向','核对说话人、台词发音与口型'].map(item=>
+      <button key={item} disabled={reason.includes(item)||reason.length+item.length+1>400}
+        onClick={()=>setReason([reason,item].filter(Boolean).join('，'))}>＋ {item}</button>)}
     <textarea aria-label="补拍要求" maxLength={400} value={reason} onChange={e=>setReason(e.target.value)} placeholder="记录具体问题，例如右手的杯子换到了左手"/>
     <button disabled={!reason.trim()} onClick={()=>suggest('补拍要求：'+reason.trim()+'。只调整上述问题，保留原台词、人物身份和其他已确认动作。')}>加入补拍草稿</button>
   </section>;
 }
 
-export function ShotDesk({project,workspace,close,commit,locate,prepare}:{
-  project:CanvasProject;workspace:string;close:()=>void;commit:(p:CanvasProject)=>boolean;locate:(id:string)=>void;prepare:(id:string)=>void;
+export function ShotDesk({initialVideo,initialCut,openCut,project,workspace,close,commit,locate,prepare}:{
+  initialVideo?:string;initialCut?:string;openCut?:(id:string)=>void;project:CanvasProject;workspace:string;close:()=>void;commit:(p:CanvasProject)=>boolean;locate:(id:string)=>void;prepare:(id:string)=>void;
 }) {
   const dialog=useRef<HTMLDialogElement>(null);
-  const [cut,setCut]=useState(''),[choice,select]=useState(''),[compare,pick]=useState('');
+  const [cut,setCut]=useState(initialCut||''),[choice,select]=useState(initialVideo||''),[compare,pick]=useState('');
   const [message,notify]=useState(''),[draft,setDraft]=useState('');
   const [fees,setFees]=useState<Record<string,string>>({});
   const [lookup,setLookup]=useState(false);
   const [wall,toggle]=useState(false);
+  const [playing,play]=useState(false);
+  const player=useRef<HTMLVideoElement>(null);
   const shots=shotList(project,cut);
+  const order=shotNumbers(project);
   const shot=shots.find(x=>x.key===choice)||shots[0];
   const index=shots.indexOf(shot),previous=shots[index-1];
   const node=shot?.node,clip=shot?.clip;
@@ -118,6 +125,24 @@ export function ShotDesk({project,workspace,close,commit,locate,prepare}:{
   const editable=canEditShot(project,node);
   const key='metaontic-video.review.backup.'+JSON.stringify([workspace,project.id]);
   useEffect(()=>{dialog.current?.showModal();},[]);
+  useEffect(()=>{
+    if(!playing)return;
+    const current=player.current;
+    let live=true;
+    dialog.current?.querySelector('nav [aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+    current?.play().catch(()=>{if(live){play(false);notify('无法连播，请检查本片段或手动播放。');}});
+    return ()=>{live=false;current?.pause();};
+  },[playing,shot?.key,clip?.id]);
+  function advance(){
+    if(!playing)return;
+    const next=shots[index+1];
+    if(!next?.clip){
+      play(false);
+      notify(next?'片段 '+(index+2)+' 尚未生成，连播已暂停。':'已播至最后一镜。');
+      return;
+    }
+    select(next.key);
+  }
   function mayDiscard(action:string) {
     return !draft || window.confirm(action+'将放弃未保存的补拍草稿，继续？');
   }
@@ -127,6 +152,7 @@ export function ShotDesk({project,workspace,close,commit,locate,prepare}:{
     return true;
   }
   function go(id:string) {
+    play(false);
     if(id===shot?.key) {toggle(false);return true;}
     if(!mayDiscard('切换镜头')) return false;
     select(id);setDraft('');pick('');notify('');toggle(false);return true;
@@ -135,7 +161,7 @@ export function ShotDesk({project,workspace,close,commit,locate,prepare}:{
     if(!commit(next)) {notify('未保存，请检查是否存在版本冲突或存储空间不足。');return false;}
     setDraft('');notify('已保存，可撤销。未提交生成。');return true;
   }
-  function append(note:string) {if(historic)return notify('请先切回当前节点再编辑。');setDraft(old=>[old,note].filter(Boolean).join('\n'));}
+  function append(note:string) {play(false);if(historic)return notify('请先切回当前节点再编辑。');setDraft(old=>[old,note].filter(Boolean).join('\n'));}
   async function cost() {
     if(!clip || lookup)return;
     setLookup(true);
@@ -160,6 +186,11 @@ export function ShotDesk({project,workspace,close,commit,locate,prepare}:{
       }
     } catch (e) {notify(e.message);}
   }
+  function saveDraft(preflight:boolean){
+    const prompt=[node.data.video!.prompt,draft.trim()].filter(Boolean).join('\n');
+    if(prompt.length>5000) return notify('合计超过 5000 字，请精简要求。');
+    if(save({...project,nodes:project.nodes.map(n=>n.id===node.id?{...n,data:{...n.data,video:{...n.data.video!,prompt}}}:n)})&&preflight){close();prepare(node.id);}
+  }
   const spoken=shot?spokenText(shot.config.prompt):'';
   const reading=shot?.config.generateAudio && spoken ? dictionReview(spoken,shot.config.duration):null;
   const gaps=previous?continuity(previous.config.prompt,shot.config.prompt):[];
@@ -173,16 +204,18 @@ export function ShotDesk({project,workspace,close,commit,locate,prepare}:{
     <footer><select aria-label="镜头顺序" value={cut} onChange={e=>{if(go(''))setCut(e.target.value);}}>
       <option value="">全部视频节点 · 创建顺序</option>
       {project.nodes.filter(n=>n.type==='video-merge').map((n,i)=><option key={n.id} value={n.id}>{n.data.title||'合并序列 '+(i+1)}</option>)}</select>
-      <button aria-pressed={wall} onClick={()=>toggle(!wall)}>分镜墙</button>
+      {cut&&openCut&&<button className="mov-canvas-primary" onClick={()=>{if(leave())openCut(cut);}}>检查并合并</button>}
+      <button disabled={!clip||!!draft||wall||!!other} aria-pressed={playing} onClick={()=>{notify('');play(!playing);}}>{playing?'暂停连播':'从当前连播'}</button>
+      <button aria-pressed={wall} onClick={()=>{play(false);toggle(!wall);}}>分镜墙</button>
       <small>{shots.length} 镜 · 计划 {shots.at(-1)?.end||0} 秒 · {shots.filter(x=>x.clip).length} 镜已有版本</small></footer>
     {message && <p role="status">{message}</p>}
     {!shot && <p>添加视频节点，或为合并节点连接成片，即可按顺序审片。</p>}
     <nav aria-label="时间轴">{shots.map((s,i)=><button key={s.key} style={{flex:s.config.duration+' 0 0'}} aria-pressed={shot.key===s.key}
-      onClick={()=>go(s.key)}>镜 {i+1} · {s.clip?'有片':'待拍'}<br/>{s.start}–{s.end}s</button>)}</nav>
+      onClick={()=>go(s.key)}>片段 {i+1} · {s.clip?'有片':'待拍'}<br/>{s.start}–{s.end}s</button>)}</nav>
     {wall?<div className="frames">{shots.map((s,i)=><section key={s.key}>
       {s.clip && <video preload="metadata" controls src={s.clip.url}/>}
-      <p>{s.config.prompt.slice(0,140)}</p><button onClick={()=>go(s.key)}>查看镜 {i+1} · {s.config.duration}s</button></section>)}</div>:
-      shot && <><header><strong>镜 {index+1} · {node.data.title||'视频'}</strong>
+      <p>{s.config.prompt.slice(0,140)}</p><button onClick={()=>go(s.key)}>查看片段 {i+1} · {s.config.duration}s</button></section>)}</div>:
+      shot && <><header><strong>片段 {index+1} · {shotTitle(node,order.get(node.id))||'视频'}</strong>
         <button onClick={()=>{if(leave()) locate(node.id);}}>定位节点</button>
         <button disabled={!editable||!!draft} onClick={()=>{
           const copy=duplicateSelection({...project,nodes:project.nodes.map(n=>({...n,selected:n.id===node.id}))});
@@ -190,23 +223,26 @@ export function ShotDesk({project,workspace,close,commit,locate,prepare}:{
         }}>复制为新镜</button>
         <button disabled={!editable || !!draft || historic} onClick={()=>{if(leave()) prepare(node.id);}}>单镜生成预检</button></header>
       {historic && <p>此序列锁定了历史版本。复制与修改使用当前节点的参数。若要按历史版本重拍，请先回到节点核对并恢复参数。</p>}
-      {clip && <><div className="frames">{[clip,other].map(v=>v && <div key={v.id}><video controls preload="metadata" src={v.url}/>
+      {clip && <><div className="frames">{[clip,other].map(v=>v && <div key={shot.key+v.id}><video ref={v===clip?player:undefined}
+        onEnded={v===clip?advance:undefined} onPause={e=>{if(v===clip&&!e.currentTarget.ended)play(false);}} controls preload="metadata" src={v.url}/>
         <p>{v===clip?'当前':'对照'} · {v.config.duration}s · {v.completedAt}</p></div>)}</div>
-        <footer><select aria-label="对照版本" value={other?.id||''} onChange={e=>pick(e.target.value)}>
-          <option value="">选择历史版本对比</option>{node.data.clips?.filter(v=>v.id!==clip.id).map(v=><option key={v.id} value={v.id}>{v.completedAt}</option>)}</select>
-          {other && <button disabled={!editable||!!draft} onClick={()=>{if(window.confirm('采用对照版本并同步下游剪辑引用？') && save(adoptClip(project,node.id,other.id)))pick('');}}>采用并同步</button>}
+        <footer><select aria-label="对照版本" value={other?.id||''} onChange={e=>{play(false);pick(e.target.value);}}>
+          <option value="">选择其他版本对比</option>{node.data.clips?.filter(v=>v.id!==clip.id).map(v=><option key={v.id} value={v.id}>{v.id===selectedVideo(node)?.id?'节点当前版 · ':''}{v.completedAt}</option>)}</select>
+          {cut&&other&&<button disabled={!editable||!!draft} onClick={()=>{
+            const next=replaceCutClip(project,cut,shot.key,other.id);
+            if(next===project)return notify('当前片段不可修改，请检查任务状态。');
+            if(save(next)){pick('');notify('仅替换了此处引用，可撤销。已有成片保留，重新合并后生效。');}
+          }}>仅替换当前片段</button>}
+          {other && <button disabled={!editable||!!draft} onClick={()=>{if(window.confirm('采用对照版本并同步下游剪辑引用？') && save(adoptClip(project,node.id,other.id)))pick('');}}>采用并同步全部下游</button>}
           <span>本版预估 {clip.estimateCny==null?'未记录':'¥'+clip.estimateCny.toFixed(2)}</span>
           <button disabled={lookup} onClick={cost}>查询实际费用</button><span role="status">{fees[clip.id]}</span></footer></>}
       <section><strong>{cut?'序列镜头':'当前节点'} · 拍摄要求</strong><p>{shot.config.prompt}</p>
         {reading && <p>{reading.summary}</p>}{gaps.map(note=><p key={note}>{note}</p>)}
         <button disabled={!editable} onClick={()=>append(cameraDraft(shot.config.prompt,index,shots.length))}>添加摄影建议</button>
         <p><small>下方修改只追加到当前节点。不会改写历史成片或自动付费。选用前请核对机位、光线与原要求。</small></p>
-        <textarea rows={3} aria-label="补拍草稿" maxLength={1600} value={draft} onChange={e=>setDraft(e.target.value)}/>
-        <button disabled={!draft.trim()||!editable||historic} onClick={()=>{
-          const prompt=[node.data.video!.prompt,draft.trim()].filter(Boolean).join('\n');
-          if(prompt.length>5000) return notify('合计超过 5000 字，请精简要求。');
-          save({...project,nodes:project.nodes.map(n=>n.id===node.id?{...n,data:{...n.data,video:{...n.data.video!,prompt}}}:n)});
-        }}>保存到当前节点</button></section>
+        <textarea rows={3} aria-label="补拍草稿" maxLength={1600} value={draft} onChange={e=>{play(false);setDraft(e.target.value);}}/>
+        <button disabled={!draft.trim()||!editable||historic} onClick={()=>saveDraft(false)}>保存到当前节点</button>
+        <button disabled={!draft.trim()||!editable||historic} onClick={()=>saveDraft(true)}>保存并补拍预检</button></section>
       {clip && <div key={shot.key+clip.id}><Check shot={shot} previous={previous} suggest={append}/></div>}</>}
   </dialog>;
 }

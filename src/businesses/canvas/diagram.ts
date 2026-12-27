@@ -10,7 +10,7 @@ export const slotTop=(i:number,count:number,merge=false)=>{
 
 // Projection only. Storage, validation and billing always use the original input edges.
 // Collapse shared style links only if every frame in the same board actually shares them.
-export function diagramEdges(edges:CanvasProject['edges']):CanvasProject['edges'] {
+export function diagramEdges(edges:CanvasProject['edges'],expanded=new Set<string>()):CanvasProject['edges'] {
   const boards=new Map<string,typeof edges>();
   const prompt=new Map<string,string>();
   const frames=new Map<string,string>();
@@ -40,7 +40,7 @@ export function diagramEdges(edges:CanvasProject['edges']):CanvasProject['edges'
   for(const e of edges){
     if(e.targetHandle==='shot'){
       const slot=boards.get(e.target).indexOf(e);
-      result.push({...e,source:e.target,target:e.source,sourceHandle:shotPort(slot),targetHandle:'scene'});
+      result.push({...e,source:e.target,target:e.source,sourceHandle:shotPort(expanded.has(e.target)?slot:Math.min(3,slot)),targetHandle:'scene'});
     }else if(e.targetHandle==='clip'){
       const i=clips.get(e.target)||0;
       clips.set(e.target,i+1);
@@ -54,7 +54,7 @@ export function diagramEdges(edges:CanvasProject['edges']):CanvasProject['edges'
 
 export function diagramHeight(node:Pick<CanvasNode,'data'|'type'>,count:number){
   if(node.data.collapsed)return 110;
-  if(node.type==='storyboard')return 94+Math.min(3,Math.max(count,1))*84;
+  if(node.type==='storyboard')return 94+Math.min(node.data.expandedShots?Infinity:3,Math.max(count,1))*84;
   if(node.type==='video-merge')return 298;
   if(node.type==='prompt')return 226;
   const ratio=node.data.video?.ratio||node.data.config?.ratio;

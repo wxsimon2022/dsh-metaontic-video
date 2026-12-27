@@ -182,6 +182,22 @@ export function createCanvasVideoService(ctx,liveConfig) {
         const {id,action}=input;
         if (['plan-info','plan-submit','polish-info','polish-submit'].includes(action)) return await planner.handle(input);
         if (action==='models') return reply({models:models()});
+        // Read the local price table only. No media resolution, offers or task submission.
+        if(action==='plan-estimate'){
+          if(!Array.isArray(input.items)||!input.items.length||input.items.length>100)return reject('预估范围无效。');
+          const available=models();
+          let cny=0,priceDate='';
+          for(const item of input.items){
+            if(!item||!available.includes(item.model))return reject('没有匹配的模型价目。');
+            const {model,ratio,resolution,duration}=item;
+            try{
+              validateVideo({model,ratio,resolution,duration,prompt:'预估',generateAudio:false,images:[]});
+              const quote=estimateSegmentCosts({...snapshotConfig(liveConfig),model},{ratio,resolution},[{kind:'generate',seconds:duration}]);
+              cny+=quote.cny;priceDate=quote.priceDate;
+            }catch{return reject('缺少可靠价目。');}
+          }
+          return reply({cny,priceDate});
+        }
         if (action==='prepare') {
           if (ctx.get?.('approval')?.config?.policy==='never') return reject('当前权限策略无法确认视频费用。',403);
           return await prepare(input.config);
