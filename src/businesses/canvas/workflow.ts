@@ -35,7 +35,7 @@ export function shotsFor(project: CanvasProject, id: string) {
     const cast=resolveCast(project,edge.source,base,id);
     const seconds = Number(edge.data?.seconds ?? 5);
     return {
-      id:edge.id, image, seconds:Number.isInteger(seconds) && seconds >= 1 && seconds <= 15 ? seconds : 5,
+      id:edge.id, image, seconds:Number.isInteger(seconds) && seconds >= 1 && seconds <= 30 ? seconds : 5,
       cast:cast.actors.map(a=>a.data.character.profile.name),castError:cast.error,
       note:String(edge.data?.note ?? version?.config?.sourcePrompt ?? version?.config?.prompt ?? (source?.data.config ? base : undefined) ?? image?.name ?? ''),
     };
@@ -60,8 +60,12 @@ export function moveShot(project: CanvasProject, id: string, delta: number): Can
   const group = edges.filter(edge => edge.target === edges[index]?.target && edge.targetHandle === edges[index]?.targetHandle);
   const other = group[group.findIndex(edge => edge.id === id) + delta];
   if (index < 0 || !other) return project;
-  const j = edges.indexOf(other);
-  [edges[index], edges[j]] = [edges[j], edges[index]];
+  // Move, don't swap. Preserve interleaved unrelated edges and pinned versions.
+  const positions=group.map(edge=>edges.indexOf(edge));
+  const from=group.indexOf(edges[index]);
+  group.splice(from,1);
+  group.splice(from+delta,0,edges[index]);
+  positions.forEach((position,i)=>{edges[position]=group[i];});
   return {...project,edges};
 }
 

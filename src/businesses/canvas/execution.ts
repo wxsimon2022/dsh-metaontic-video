@@ -5,6 +5,11 @@ import { revisions } from './revisions.js';
 import { generationConfig } from './workflow.js';
 import type { Job } from './workbench.js';
 
+export class PlanProblem extends Error {
+  readonly node:string;
+  constructor(node:string,message:string){super(message);this.node=node;}
+}
+
 export interface Step {
   node:string;
   kind:'image'|'video'|'export';
@@ -55,7 +60,7 @@ export function planExecution(project:CanvasProject,selectedOnly=false,updatesOn
     }
     const type=kind(node);
     if (!type || done.has(id)) continue;
-    if (visiting.has(id)) throw Error('工作流存在循环依赖，请检查连线。');
+    if (visiting.has(id)) throw new PlanProblem(id,'工作流存在循环依赖，请检查连线。');
     visiting.add(id);
     const pending=data.pending || data.videoPending || data.exportRun;
     const image=displayedVersion(data);
@@ -68,12 +73,12 @@ export function planExecution(project:CanvasProject,selectedOnly=false,updatesOn
       const incoming=inputs.get(id) || [];
       if (type==='export') {
         const count=incoming.filter(e=>e.targetHandle==='clip').length;
-        if (count<2 || count>30) throw Error('合并节点需要连接 2–30 段视频。');
+        if (count<2 || count>30) throw new PlanProblem(id,'合并节点需要连接 2–30 段视频。');
       }
-      if (node.type==='video-extend' && !incoming.some(e=>e.targetHandle==='previous')) throw Error('续拍节点缺少原片连线。');
+      if (node.type==='video-extend' && !incoming.some(e=>e.targetHandle==='previous')) throw new PlanProblem(id,'续拍节点缺少原片连线。');
       for (let i=incoming.length-1;i>=0;i--) {
         const source=nodes.get(incoming[i].source);
-        if (!source) throw Error('找不到上游节点，请检查连线。');
+        if (!source) throw new PlanProblem(id,'找不到上游节点，请检查连线。');
         stack.push({node:source});
       }
     }
@@ -87,9 +92,11 @@ export function planExecution(project:CanvasProject,selectedOnly=false,updatesOn
     const shared=inputs.get(node.id)?.find(e=>e.targetHandle==='prompt');
     const prompt=[shared && nodes.get(shared.source)?.data.text?.trim(),settings?.prompt?.trim()].filter(Boolean).join('\n\n');
     if (!settings?.model || !prompt || prompt.length>5000)
-      throw Error('请检查节点 '+(project.nodes.indexOf(node)+1)+' 的模型和描述（1–5000 字）。');
-    if (node.data.config) generationConfig(project,node.id);
-    else preflightVideo(project,node.id,scheduled);
+      throw new PlanProblem(node.id,'请检查节点 '+(project.nodes.indexOf(node)+1)+' 的模型和描述（1–5000 字）。');
+    try {
+      if (node.data.config) generationConfig(project,node.id);
+      else preflightVideo(project,node.id,scheduled);
+    } catch(error) { throw new PlanProblem(node.id,error.message); }
   }
   // Reuse the visible export only when every cut and its order are unchanged.
   const rendered=new Set(steps.filter(s=>s.kind==='video' && !s.reused).map(s=>s.node));
@@ -172,4 +179,31 @@ export function recordAttempt(project:CanvasProject,node:string,id:string):Execu
   const step=run && currentStep(project,run);
   if (!step || step.node!==node || !['ready','failed'].includes(stepStatus(project,step))) throw Error('工作流步骤已变化。');
   return {...run,steps:run.steps.map(s=>s===step?{...s,attempt:id}:s)};
+}
+
+// Summarize the actual plan, excluding cached outputs and existing submissions.
+export function executionSummary(project:CanvasProject,plan:Execution){
+  const nodes=new Map(project.nodes.map(n=>[n.id,n]));
+  const totals={images:0,videos:0,seconds:0,merges:0,reused:0,resuming:0,untouched:0,
+    quotes:[] as {model:string;ratio:string;resolution:string;duration:number}[]};
+  const seen=new Set<string>();
+  for(const step of plan.steps){
+    seen.add(step.node);
+    if(step.reused){totals.reused++;continue;}
+    if(step.attempt){totals.resuming++;continue;}
+    if(step.kind==='image')totals.images++;
+    if(step.kind==='export')totals.merges++;
+    if(step.kind==='video'){
+      const node=nodes.get(step.node);
+      if(!node?.data.video)continue;
+      const {model,resolution,ratio,duration}=node.data.video;
+      totals.videos++;
+      totals.seconds+=duration;
+      // Extensions require a verified input duration from the original clip.
+      if(node.type==='video-generation')totals.quotes.push({model,resolution,ratio,duration});
+    }
+  }
+  totals.untouched=project.nodes.filter(n=>!seen.has(n.id)&&kind(n)&&
+    (n.data.results?.length||n.data.clips?.length||n.data.exports?.length)).length;
+  return totals;
 }

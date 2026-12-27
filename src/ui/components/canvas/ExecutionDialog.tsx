@@ -1,6 +1,8 @@
+import {videoRequest} from '../../../businesses/canvas/canvas-store.js';
+import {shotNumbers,shotTitle} from '../../../businesses/canvas/shot-guide.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CanvasProject, imageRequest } from '../../../businesses/canvas/canvas-store.js';
-import { currentStep, nextAction, planExecution, stepStatus, type Execution } from '../../../businesses/canvas/execution.js';
+import { executionSummary,PlanProblem,currentStep, nextAction, planExecution, stepStatus, type Execution } from '../../../businesses/canvas/execution.js';
 import type { Job, Offer } from '../../../businesses/canvas/workbench.js';
 import { revisions } from '../../../businesses/canvas/revisions.js';
 import { CanvasIcon } from './CanvasIcon.js';
@@ -9,8 +11,39 @@ import { BatchDialog } from './BatchDialog.js';
 const states={ready:'待执行',running:'运行中',complete:'已完成',failed:'失败',unknown:'待核对',missing:'记录不匹配'};
 const kinds={image:'图片',video:'视频',export:'本地合并'};
 
-export function ExecutionDialog({selectedInitially=false,add,updatesCount,project,save,request,send,merge,query,close}:{
-  add:(kind:'image'|'video')=>void; updatesCount:number;
+function PlanSummary({summary}: {summary:ReturnType<typeof executionSummary>}){
+  const {images,videos,merges,reused,seconds,untouched,resuming,quotes}=summary;
+  const key=JSON.stringify(quotes);
+  const [price,setPrice]=useState<{key:string;label:string}>();
+  useEffect(()=>{
+    if(key==='[]')return;
+    let live=true;
+    const timer=setTimeout(()=>{
+      videoRequest('plan-estimate',{items:JSON.parse(key)}).then(value=>{
+        if(!Number.isFinite(value.cny))throw Error();
+        if(live)setPrice({key,label:'预估 ¥'+value.cny.toFixed(2)+'（价目 '+value.priceDate+'）'});
+      }).catch(()=>{if(live)setPrice({key,label:'费用在逐段预检时确认'});});
+    },120);
+    return ()=>{live=false;clearTimeout(timer);};
+  },[key]);
+  return <section className="mov-plan-summary">
+    <div className="mov-run-stats">
+      <strong>{images+videos?'需生成 '+(images+videos)+' 项':merges?'仅本地合并':resuming?'继续已有任务':'无需新生成'}</strong>
+      {!!images&&<span>{images} 张图片</span>}
+      {!!videos&&<span>{videos} 段视频 · {seconds} 秒</span>}
+      {!!merges&&<span>本地合并 {merges} 项</span>}
+      {!!resuming&&<span>继续查询 {resuming} 项</span>}
+      <span>复用 {reused} 项</span>
+    </div>
+    {!!untouched&&<small>另有 {untouched} 个已有结果的节点不在本次计划内。</small>}
+    {!!quotes.length&&<small>普通视频 {quotes.length} 段 · {price?.key===key?price.label:'正在核对价目…'}</small>}
+    {videos>quotes.length&&<small>续拍 {videos-quotes.length} 段另计，核实原片时长后逐段报价。</small>}
+    {!!images&&<small>图片按渠道实际用量另计。</small>}
+  </section>;
+}
+
+export function ExecutionDialog({review,guided,locate,selectedInitially=false,add,updatesCount,project,save,request,send,merge,query,close}:{
+  review?:(cut:string)=>void;guided?:'image'|'video';locate?:(id:string)=>void; add:(kind:'image'|'video')=>void; updatesCount:number;
   selectedInitially?:boolean; project:CanvasProject; save:(run?:Execution)=>boolean; request:typeof imageRequest;
   send:(offer:Offer)=>Promise<boolean>; merge:(node:string,clips:string[])=>Promise<boolean>;
   query:(node:string)=>Promise<void>; close:()=>void;
@@ -18,13 +51,16 @@ export function ExecutionDialog({selectedInitially=false,add,updatesCount,projec
   const dialog=useRef<HTMLDialogElement>(null);
   const [mode,setMode]=useState<'all'|'selected'|'updates'>(selectedInitially?'selected':'all');
   const [decision,decide]=useState<'refresh'|'reuse'>();
+  const [reviewCut,setReviewCut]=useState<string>();
   const [finished,finish]=useState(false);
   const stale=useMemo(()=>updatesCount?revisions(project):new Map<string,string>(),[project,updatesCount]);
   const targets=project.nodes.filter(n=>n.data.config||n.data.video||n.type==='video-merge');
-  const selection=targets.filter(n=>n.selected).length;
+  const scope=guided?{...project,nodes:project.nodes.map(n=>({...n,selected:guided==='image'?
+    !!n.data.config&&!n.data.results?.length:!!n.data.video&&!n.data.clips?.length}))}:project;
+  const selection=scope.nodes.filter(n=>n.selected&&(n.data.config||n.data.video||n.type==='video-merge')).length;
   const options=[
     {id:'all',label:'继续生成',hint:'复用已有结果',count:targets.length},
-    {id:'selected',label:selectedInitially?'继续所选镜头':'重新生成所选',hint:selection?(selectedInitially?'复用已有结果':'补齐所需素材'):'请先选中生成节点',count:selection},
+    {id:'selected',label:guided==='image'?'只生成缺少的图片':guided==='video'?'只生成缺少的视频':selectedInitially?'继续所选镜头':'重新生成所选',hint:selection?(selectedInitially?'复用已有结果':'补齐所需素材'):'请先选中生成节点',count:selection},
     {id:'updates',label:'只更新修改内容',hint:updatesCount?'保留旧版本':'暂无待更新结果',count:updatesCount},
   ] as const;
   const [active,setActive]=useState(false);
@@ -36,19 +72,20 @@ export function ExecutionDialog({selectedInitially=false,add,updatesCount,projec
   const nodes=useMemo(()=>new Map(project.nodes.map(n=>[n.id,n])),[project.nodes]);
   const numbers=useMemo(()=>new Map(project.nodes.map((n,i)=>[n.id,i+1])),[project.nodes]);
   let plan=run;
-  let problem='';
+  const order=shotNumbers(project);
+  let problem='',problemNode='';
   let step:Execution['steps'][number] | undefined;
   let changed:string[]=[];
   try {
     const scoped=mode==='selected';
-    plan=run || planExecution(project,scoped,mode==='updates',selectedInitially);
+    plan=run || planExecution(scope,scoped,mode==='updates',selectedInitially);
     if(!run && mode!=='updates'){
       changed=plan.steps.filter(s=>s.reused && stale.has(s.node)).map(s=>s.node);
       if(changed.length && decision==='refresh')
-        plan=planExecution(project,scoped,false,selectedInitially,new Set(stale.keys()));
+        plan=planExecution(scope,scoped,false,selectedInitially,new Set(stale.keys()));
     }
     step=currentStep(project,plan,nodes);
-  } catch (e) { problem=e.message; }
+  } catch (e) { problem=e.message;if(e instanceof PlanProblem)problemNode=e.node; }
   const state=step && stepStatus(project,step);
   const done=plan?.steps.filter(s=>stepStatus(project,s,nodes.get(s.node))==='complete').length || 0;
   const pageSize=40;
@@ -66,7 +103,12 @@ export function ExecutionDialog({selectedInitially=false,add,updatesCount,projec
   useEffect(()=>{
     if(run && !step && !problem && !jobs && run.steps.length && done===run.steps.length){
       setActive(false);
-      if(save(undefined))finish(true);
+      if(save(undefined)){
+        const videos=new Set(run.steps.filter(s=>s.kind==='video'&&!s.reused).map(s=>s.node));
+        const cut=run.steps.find(s=>s.kind==='export')?.node;
+        if(videos.size||cut)setReviewCut(cut||project.edges.find(e=>e.targetHandle==='clip'&&videos.has(e.source))?.target||'');
+        finish(true);
+      }
       else setError('结果已保存，未能结束任务，请重试。');
     }
   },[run,step,problem,jobs,done]);
@@ -100,7 +142,8 @@ export function ExecutionDialog({selectedInitially=false,add,updatesCount,projec
       <button aria-label="关闭工作流窗口" title={run&&step?'暂停并返回画布':'返回画布'} onClick={close}><CanvasIcon name="close"/></button>
     </header>
     {finished ? <><p role="status">本次任务已完成，结果保存在对应节点。</p>
-      <footer><button className="mov-canvas-primary" onClick={close}>返回画布查看结果</button></footer></> : <>
+      <footer>{review&&reviewCut!==undefined&&<button className="mov-canvas-primary" onClick={()=>review(reviewCut)}>按序审片</button>}
+        <button onClick={close}>返回画布查看结果</button></footer></> : <>
     <div className="mov-run-body">
     {!run && !targets.length ? <section className="mov-run-empty">
       <div aria-hidden="true"><CanvasIcon name="prompt"/><i/><CanvasIcon name="image"/><i/><CanvasIcon name="video"/></div>
@@ -128,16 +171,9 @@ export function ExecutionDialog({selectedInitially=false,add,updatesCount,projec
     </section>}
     {mode==='updates' && !run && <p>更新计划内引用当前片段的连线，已固定的其他版本保持不变。</p>}
     {run && run.steps.length>0 && <progress aria-label="工作流进度" value={done} max={run.steps.length}/>}
-    {!run && plan && <div className="mov-run-stats">
-      <strong>本次生成内容</strong>
-      {(['image','video'] as const).map(kind=>{
-        const items=plan.steps.filter(s=>s.kind===kind && !s.attempt);
-        if(!items.length)return null;
-        return <span key={kind}>{kind==='image'?items.length+' 张图片':items.length+' 段视频 · '+items.reduce((t,s)=>t+(nodes.get(s.node)?.data.video?.duration||0),0)+' 秒'}</span>;
-      })}<span>需生成 {plan.steps.filter(s=>!s.attempt && s.kind!=='export').length} 项</span>
-      <span>复用 {plan.steps.filter(s=>s.reused).length} 项</span>
-      {plan.steps.some(s=>s.kind==='export'&&!s.attempt) && <span>本地合并 {plan.steps.filter(s=>s.kind==='export'&&!s.attempt).length} 项</span>}
-    </div>}
+    {!run && plan && <PlanSummary summary={executionSummary(project,plan)}/>}
+    {plan&&<details key={run?'active':'preview'} open={!!run||!!problem||!!changed.length}>
+      <summary>查看步骤与复用明细 · {plan.steps.length} 项</summary>
     {pages>1 && <header>
       <button disabled={!visible} onClick={()=>setPage(visible-1)}>上一页</button>
       <button onClick={()=>setPage(undefined)}>跟随进度 · {visible+1}/{pages}</button>
@@ -150,12 +186,15 @@ export function ExecutionDialog({selectedInitially=false,add,updatesCount,projec
       const message=data?.pending?.run?.message || data?.videoPending?.run?.message || data?.exportRun?.message;
       return <li key={s.node} data-state={status} aria-current={step===s?'step':undefined}>
         <i><CanvasIcon name={s.kind==='export'?'layout':s.kind}/></i>
-        <strong>{node?.data.title || (node?.type==='video-extend'?'续拍':kinds[s.kind])} · 节点 {numbers.get(s.node) || '已移除'}</strong>
+        <strong>{(node&&shotTitle(node,order.get(node.id))) || (node?.type==='video-extend'?'续拍':kinds[s.kind])} · 节点 {numbers.get(s.node) || '已移除'}</strong>
         <span>{s.reused && status==='complete'?'复用':states[status]}</span>
         <small>{(status!=='ready' && status!=='complete' && message) || data?.video?.prompt || data?.config?.prompt || data?.exportRun?.localPath}</small>
       </li>;
     })}</ol>}
+    </details>}
     {(problem || error) && <p role="alert">{problem || error}</p>}
+    {locate&&!active&&(problemNode||step&&(state==='failed'||state==='unknown'||error))&&
+      <button onClick={()=>locate(problemNode||step.node)}>定位问题节点</button>}
     {state==='missing' && <p>任务记录已变化，请核对原任务后重新规划。</p>}
     {run && !step && !problem && <p role="status">全部步骤已完成，结果保存在对应节点。</p>}
     {!run && plan && !step && <p role="status">所有结果均可复用，无需再次生成。</p>}
@@ -168,7 +207,7 @@ export function ExecutionDialog({selectedInitially=false,add,updatesCount,projec
       {run && !active && <button onClick={()=>{if (save(undefined)) setError('');}}>结束本次任务</button>}
       {state==='unknown' && step && <button onClick={()=>void query(step.node)}>查询原任务</button>}
       {!problem && step && !active && (state==='ready' || state==='failed' || state==='running') &&
-        <button className="mov-canvas-primary" disabled={!!changed.length && !decision} onClick={start}>{state==='failed'?'重试当前步骤':run?'继续执行':'开始执行'}</button>}
+        <button className="mov-canvas-primary" disabled={!!changed.length && !decision} onClick={start}>{state==='failed'?'重试当前步骤':run?'继续执行':step.kind==='export'?'开始本地合并':'开始执行 · 逐项预检'}</button>}
     </footer>
     </>}
     {jobs && <BatchDialog jobs={jobs} request={request} send={async item=>{

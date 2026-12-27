@@ -78,3 +78,19 @@ export function restoreCopy(project:CanvasProject,backup:ReturnType<typeof snaps
 export function canEditShot(project:CanvasProject,node:CanvasNode) {
   return !project.execution && !!node?.data.video && !taskLocked(node.data);
 }
+
+// A review choice belongs to one revision at one position in a cut.
+export function replaceCutClip(project:CanvasProject,cut:string,edgeId:string,clipId:string) {
+  const edge=project.edges.find(e=>e.id===edgeId&&e.target===cut&&e.targetHandle==='clip');
+  const source=edge&&project.nodes.find(n=>n.id===edge.source);
+  const target=project.nodes.find(n=>n.id===cut&&n.type==='video-merge');
+  if(!source||!target||!canEditShot(project,source)||taskLocked(target.data)||
+      !source.data.clips?.some(v=>v.id===clipId))return project;
+  return {...project,edges:project.edges.map(e=>e===edge?{...e,data:{...e.data,clipId}}:e)};
+}
+
+export function cameraTags(prompt:string) {
+  return [prompt.match(/大远景|远景|大全景|全景|中全景|中近景|中景|近景|大特写|特写/)?.[0],
+    prompt.match(/固定机位|固定镜头|静止机位|缓慢推近|推近|推进|拉远|后拉|横移|平移|环绕|跟拍|摇镜|俯拍|航拍/)?.[0]]
+    .filter(Boolean).join(' · ');
+}
