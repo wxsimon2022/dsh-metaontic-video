@@ -1,3 +1,4 @@
+import { normalizeCredential } from '../../media/providers/credential.js';
 import { createHostHeaderRef } from '../../../ui/host-header.js';
 import { studioLayout, LAYOUT_CSS, DESIGN_CSS } from './studio-layout.js';
 import { imageRequest } from '../../canvas/canvas-store.js';
@@ -411,10 +412,10 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
     const values = snapshot?.value;
     const direct = values?.connectionMode === 'volcengine';
     const independent = !direct && values?.imageUseVideoKey === false;
-    const missingVideo = values && !String(values[direct?'volcengineApiKey':'metaonticApiKey'] || '').trim();
+    const missingVideo = values && !normalizeCredential(values[direct?'volcengineApiKey':'metaonticApiKey']);
     const needsSetup = mode==='image' && independent
-      ? !String(values.imageApiKey || '').trim()
-      : missingVideo || (mode==='video' && independent && !String(values.textApiKey || '').trim());
+      ? !normalizeCredential(values.imageApiKey)
+      : missingVideo || (mode!=='image' && mode!=='canvas' && independent && !normalizeCredential(values.textApiKey));
     const supported = typeof sessions?.retain === 'function' && typeof conversation?.binding === 'function';
     const history = active?.sessionId ? conversations.get(active.sessionId) || [] : [];
     const query = search.trim().toLocaleLowerCase();

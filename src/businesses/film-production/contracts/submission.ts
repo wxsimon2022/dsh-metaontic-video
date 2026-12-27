@@ -41,10 +41,20 @@ export function checkSubmission(state:any,stage:string,content:unknown) {
   const shots=stage==='shots' ? data.shots : undefined;
   const index=shots && typeof error?.shotId==='string' ? shots.findIndex(shot=>shot.shot_id===error.shotId) : -1;
   issues.push({path:index>=0 ? `shots[${index}].${error.field}` : stage,message});
-  // 引用检查先于时间线；一次返回两个独立问题，避免逐次试提交。
-  if(shots && message.startsWith('INVALID_REFERENCE:')) {
+  // Timing can be checked independently of bad references, scene bindings or audio.
+  if(Array.isArray(shots) && !/^(DUPLICATE_OR_MISSING_ID|GAP_OR_OVERLAP|SHOT_DURATION_MISMATCH|DURATION_MISMATCH)\b/.test(message)) {
     try { validateTimeline(shots,state.duration_ms); }
     catch(timing) { issues.push({path:'shots',message:timing.message}); }
+  }
+  if(Array.isArray(shots) && !message.startsWith('DIALOGUE_COVERAGE_GAP:') &&
+     shots.every(shot=>Array.isArray(shot.dialogue_refs))) {
+    const lines=state.artifacts?.script?.data?.dialogue;
+    if(Array.isArray(lines)){
+      const covered=new Set(shots.flatMap(shot=>shot.dialogue_refs));
+      const missing=lines.filter(line=>line?.dialogue_id && !covered.has(line.dialogue_id));
+      if(missing.length)issues.push({path:'shots',message:'DIALOGUE_COVERAGE_GAP: 请按场次补齐 dialogue_refs，保留原话。'+
+        missing.slice(0,12).map(line=>line.scene_id+' / '+line.dialogue_id).join('、')});
+    }
   }
   return {valid:false,error_code:'ARTIFACT_VALIDATION_FAILED',issues,expectedRevision:state.revision};
  }

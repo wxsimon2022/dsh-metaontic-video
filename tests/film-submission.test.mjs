@@ -170,3 +170,23 @@ test('专业命令直接接收原生参数，保留引号换行，不合并冲�
   assert.throws(()=>parseFilmCommand({...args,commandData:value,commandItems:[value]}),/INVALID_COMMAND_PAYLOAD/);
  }
 });
+
+test('分镜预检同时定位音频提示、总时长及缺失对白，不写回候选材料',()=>{
+ const project=state();
+ project.artifacts.script.data.scenes=[{scene_id:'SC1',chapter_id:'CH1'}];
+ project.artifacts.assets={data:{characters:[],scenes:[{scene_id:'SC1',location_id:'L',scene_state_id:'SS'}],
+   locations:[{location_id:'L'}],scene_states:[{scene_id:'SC1',scene_state_id:'SS',location_id:'L'}],props:[]}};
+ const shot={shot_id:'S1',scene_id:'SC1',scene_state_id:'SS',start_ms:0,end_ms:14000,
+   narrative_purpose:'铺垫',character_ids:[],prop_ids:[],costume_ids:[],dialogue_refs:[],
+   sound_design:{cues:[{track:'ambience',start_ms:0,end_ms:15000}]}};
+ const before=structuredClone(shot);
+ const result=checkSubmission(project,'shots',{shots:[shot]});
+ assert.equal(result.valid,false);
+ assert.equal(result.issues[0].path,'shots[0].sound_design.cues[0]');
+ assert.match(result.issues[0].message,/INVALID_AUDIO_CUE:.*14000/);
+ assert.match(result.issues[1].message,/DURATION_MISMATCH/);
+ project.artifacts.script.data.dialogue=[{scene_id:'SC1',dialogue_id:'D1',speaker_id:'C1',exact_text:'原话'}];
+ const missing=checkSubmission(project,'shots',{shots:[{...shot,prop_ids:['unknown']}]});
+ assert.ok(missing.issues.some(issue=>issue.message.includes('SC1 / D1')));
+ assert.deepEqual(shot,before);
+});

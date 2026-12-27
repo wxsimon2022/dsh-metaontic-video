@@ -162,6 +162,7 @@ for (const name of ['video_generate', 'video_extend']) test(`${name}: final-segm
 test('paused runs download only new clips; cumulative preview never creates the next segment',()=>fixture(async h=>{
   const first=await h.execute('video_generate',{prompt:'three parts',duration:45,segmentPrompts:['one','two','three']});
   assert.equal(first.previewOnly,true);assert.equal(first.merged,false);assert.ok(first.previewPath);assert.equal(first.videoPath,undefined);
+  assert.ok(first.ffmpegInstallReminder);assert.equal((await h.record(first.resumeDir)).deliveryPending,false);
   assert.equal(h.state.creates,1);assert.equal(h.state.downloads,1);
   const second=await h.execute('video_generate',{resume:first.resumeDir});
   assert.equal(second.previewOnly,true);assert.equal(h.state.creates,2);assert.equal(h.state.downloads,2);assert.equal(second.remainingSeconds,15);

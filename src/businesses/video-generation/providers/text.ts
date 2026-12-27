@@ -299,6 +299,11 @@ export async function writeScript(config: any, brief: any, options: any = {}) {
     const status = response.status;
     if ([401, 403, 402, 404, 429].includes(status)) {
       const classified = classifyError(status, { message });
+      if (classified.code === 'provider_auth') {
+        const field = cfg.connectionMode==='volcengine' ? '火山引擎直连密钥'
+          : cfg.imageUseVideoKey===false ? '文本模型独立 API密钥' : '与视频共用的 API密钥';
+        classified.message += ' 本次脚本使用'+field+'。请检查文本模型的访问权限，无需在对话中提供密钥。';
+      }
       if (classified.code === 'provider_quota_exceeded') classified.message = '文本服务额度不足，请检查余额或配额。';
       if (classified.code === 'provider_rate_limited') classified.message = '文本服务请求过于频繁，请稍后再试。';
       throw Object.assign(new Error(`文本模型调用失败：${classified.message}`), {

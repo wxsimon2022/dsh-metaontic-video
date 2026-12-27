@@ -313,3 +313,17 @@ test('仅有 SSE 保活和空增量时按无输出时限停止，不等到总超
  }),{headers:{'content-type':'text/event-stream'}});
  await assert.rejects(api.writeScript(config,{idea:'x'},{fetcher,idleTimeoutMs:80,timeoutMs:800}),/没有输出/);
 });
+
+test('文本鉴权失败定位本次密钥来源，不回显凭据或响应正文',async()=>{
+ for(const imageUseVideoKey of [true,false]) {
+   const cfg={...config,imageUseVideoKey,textApiKey:'private-text'};
+   await assert.rejects(()=>api.writeScript(cfg,{idea:'清晨',totalSeconds:15},{
+     fetcher:async()=>response({error:{message:'private-upstream'}},false,401)
+   }),error=>{
+     assert.equal(error.code,'provider_auth');
+     assert.match(error.message,imageUseVideoKey?/与视频共用/:/文本模型独立/);
+     assert.doesNotMatch(error.message,/private-|secret-never-persist/);
+     return true;
+   });
+ }
+});

@@ -194,11 +194,11 @@ export async function runSegmentDelivery({
     if (previewOnly) { result.merged = false; result.previewOnly = true; }
     await appendRequestLog({ event: 'preview_required', previewPath: result.previewPath, resumeDir: result.resumeDir });
     result.remainingSeconds = remainingSeconds;
-    if (!cumulativePreview && completed.length >= 2 && !(await hasFfmpeg(config, undefined))) {
+    if (!cumulativePreview && completed.length >= 1 && remainingSeconds > 0 && !(await hasFfmpeg(config, undefined))) {
       const guide = ffmpegInstallHint(config);
       result.ffmpegInstallReminder = guide.hint;
       result.installHint = guide.hint;
-      notes.push('已经生成至少两段。本机没有 ffmpeg；可现在安装以便最终合并，也可先继续生成剩余分段，之后再统一合并。');
+      notes.push('当前分段已保留。本机未检测到可用的 ffmpeg；可现在安装以便最终合并，也可先继续生成剩余分段，之后再统一合并。');
       notes.push(guide.hint);
     }
     notes.push(previewOnly ? '本次只下载并交付新段；最终完成后再合并完整成片。需要累计预览时可用原resume并传cumulativePreview:true，不新增生成费用。' : pauseNote);

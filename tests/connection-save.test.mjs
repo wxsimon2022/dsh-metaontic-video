@@ -99,7 +99,7 @@ test('saved manual connection reloads with complete addresses, models and isolat
     envValue: () => '',
     RELAY_PRESET: {baseUrl:'https://ai.bileego.com', submitPath:'/doubao/api/v3/contents/generations/tasks', queryPath:'/doubao/api/v3/contents/generations/tasks/{task_id}',model:'doubao-seedance-2-0-mini-260615'},
   });
-  vm.runInContext(sourceOf('businesses/video-generation/connection-defaults', 'businesses/video-generation/providers/connection'), runtime);
+  vm.runInContext(sourceOf('businesses/video-generation/connection-defaults', 'businesses/media/providers/credential', 'businesses/video-generation/providers/connection'), runtime);
   for (const mode of ['metaontic', 'volcengine']) {
     const disk = {};
     await context.persistConnection({

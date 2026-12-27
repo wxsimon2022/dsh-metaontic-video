@@ -216,6 +216,8 @@ test('粘贴 Authorization 请求头时，独立和共享密钥只保留一次�
   assert.equal(api.resolveApiKey(api.textConfig(config)),'test-text');
   assert.equal(api.resolveApiKey(api.imageConfig(config)),'test-image');
   assert.equal(config.metaonticApiKey,' Bearer video ');
+  assert.equal(api.resolveApiKey({metaonticApiKey:'"Bearer sample-key"'}),'sample-key');
+  for(const metaonticApiKey of ['***','••••','key\u0000bad','key\u200b'])assert.equal(api.resolveApiKey({metaonticApiKey}),'');
   for(const metaonticApiKey of ['Bearer','Bearer Bearer invalid','one\ntwo','Authorization: Basic invalid'])
     assert.equal(api.resolveApiKey({metaonticApiKey}),'');
 });
@@ -255,4 +257,14 @@ test('重复的旧版主风格不再引入冲突，保留其他明确选择和�
   }
   const profile=api.scriptCreativeProfile('{"styles":["commercial"]}','minidv');
   assert.throws(()=>api.scriptPrompt({idea:'民勤',style_profile:'minidv',creative_profile:profile,totalSeconds:15}),/CREATIVE_PROFILE_CONFLICT/);
+});
+
+test('Windows 安装状态与程序可用性分开判断，识别无升级和缺少包管理器',()=>{
+ assert.equal(api.classifyFfmpegInstallFailure('No applicable upgrade found.',1),'already_installed_unresolved');
+ assert.equal(api.classifyFfmpegInstallFailure('找到了已安装的现有包。未找到可用的升级。',1),'already_installed_unresolved');
+ assert.equal(api.classifyFfmpegInstallFailure('',9009),'package_manager_missing');
+ assert.equal(api.classifyFfmpegInstallFailure('',0x800b0109|0),'network_or_source');
+ const paths=api.commonFfmpegPaths('win32',{SCOOP_GLOBAL:'D:\\Scoop',ProgramW6432:'C:\\Program Files'});
+ assert.ok(paths.includes('D:\\Scoop\\apps\\ffmpeg\\current\\bin\\ffmpeg.exe'));
+ assert.ok(paths.includes('C:\\Program Files\\WinGet\\Links\\ffmpeg.exe'));
 });

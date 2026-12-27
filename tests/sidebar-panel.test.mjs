@@ -564,6 +564,10 @@ test('独立密钥按创作入口判断，图片不依赖视频密钥，视频�
     ['image',{imageApiKey:'image'},'session'],
     ['image',{metaonticApiKey:'video'},'settings'],
     ['video',{metaonticApiKey:'video'},'settings'],
+    ['smart',{metaonticApiKey:'video'},'settings'],
+    ['smart',{metaonticApiKey:'video',textApiKey:'text'},'session'],
+    ['video',{metaonticApiKey:'Bearer',textApiKey:'text'},'settings'],
+    ['image',{imageApiKey:'***'},'settings'],
     ['video',{metaonticApiKey:'video',textApiKey:'text'},'session'],
     ['image',{metaonticApiKey:'shared',imageUseVideoKey:true},'session'],
   ]) {

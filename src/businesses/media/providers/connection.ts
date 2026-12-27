@@ -1,3 +1,5 @@
+import { normalizeCredential } from './credential.js';
+export { normalizeCredential };
 /** providers/connection：从宿主入口拆出的独立职责模块。 */
 import { RELAY_PRESET, ref, envValue } from '../config.js';
 import { IMAGE_MODEL, TEXT_MODEL, normalizeTextModel, resolveImageModel } from '../connection-defaults.js';
@@ -22,13 +24,6 @@ export function isManualKey(config) {
 
 export function connectionLabel(config) {
   return isMetaontic(config) ? 'MetaOntic AI' : '火山引擎';
-}
-
-// Accept a pasted Authorization header without sending a duplicate Bearer prefix.
-export function normalizeCredential(raw:unknown) {
-  const value=String(raw??'').trim();
-  const token=value.replace(/^(?:authorization:[ \t]*)?bearer(?:[ \t]+|$)/i,'');
-  return /\s|^authorization:|^bearer$/i.test(token) ? '' : token;
 }
 
 export function resolveApiKey(config) {
