@@ -535,13 +535,13 @@ test('工作台保留首次工作区选择，列表未就绪时不弹窗', () =>
 });
 
 
-test('智能、视频和图片只启动对话，显式画布模式才写入独立画布',async()=>{
+test('隐藏画布入口后，历史画布偏好回退到智能创作，不写入画布',async()=>{
   for (const mode of ['smart','video','image','canvas']) {
     const writes=[],sessions=[];
     const {tree}=harness({mode,writes,props:{startWorkbenchSession:(_workspace,_prompt,preset)=>sessions.push(preset)}});
     await find(tree,node=>node.type==='form').props.onSubmit({preventDefault(){}});
-    assert.deepEqual(sessions,mode==='canvas'?[]:[mode==='image'?'image-creator':'video-director'],mode);
-    assert.equal(writes.filter(key=>key.startsWith('metaontic-video.canvas.')).length,mode==='canvas'?1:0,mode);
+    assert.deepEqual(sessions,[mode==='image'?'image-creator':'video-director'],mode);
+    assert.equal(writes.filter(key=>key.startsWith('metaontic-video.canvas.')).length,0,mode);
   }
 });
 

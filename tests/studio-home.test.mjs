@@ -22,9 +22,13 @@ for (const [lang, dictionary] of Object.entries(createDictionaries())) {
       return renderToStaticMarkup(React.createElement(VideoPanel, {}));
     };
     const markup = render(() => null);
-    for (const key of ['panelHomeHeadline','studioStart','studioCanvas','studioRoles','panelContinueEmpty','studioAttach','studioRatio','studioDuration','studioQuality']) {
+    for (const key of ['panelHomeHeadline','studioStart','studioRoles','panelContinueEmpty','studioAttach','studioRatio','studioDuration','studioQuality']) {
       assert.ok(markup.includes(dictionary[key]),key);
     }
+    for (const key of ['studioCanvas','canvasOpen','canvasCreate','stMode_canvas','stBoardStart']) {
+      assert.ok(!markup.includes('>' + dictionary[key] + '<'),key);
+    }
+    assert.doesNotMatch(markup,/value="canvas"/);
     assert.match(markup,/data:image\/jpeg;base64,/);
     assert.doesNotMatch(markup,/<aside|<li[ >]/);
     assert.ok(!render(undefined).includes('>' + dictionary.studioCanvas + '<'));

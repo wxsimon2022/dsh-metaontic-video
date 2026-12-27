@@ -99,8 +99,12 @@ export async function connectWorkbenchSession(sessions: any, conversation: any, 
   }
 }
 
+// Temporarily hide editor entry points while keeping existing media and tasks readable.
+const SHOW_CANVAS_ENTRY = false;
+
 /** Sidebar workbench uses the Host session catalog. Projects still live in their original sessions. */
-export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG, ProjectWorkbench, CanvasPage, videoExecutionSource, templateCovers = {} }: any) {
+export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG, ProjectWorkbench, CanvasPage:CanvasEditor, videoExecutionSource, templateCovers = {} }: any) {
+  const CanvasPage = SHOW_CANVAS_ENTRY ? CanvasEditor : undefined;
   const StudioRoles = createStudioRoles({ React, h, t });
   const { Boards, Assets, Tasks } = studioPages({React,h,t});
   const { Mentions, References, Polish } = composerTools({React,h,t});
@@ -252,7 +256,8 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
     const area = JSON.stringify([workspaceId,currentCwd])+'.';
     const [meta,setMeta,metaFailed] = useStudioValue(React,'library',{});
     const [filter,setFilter] = React.useState('all');
-    const [mode,setMode] = useStudioValue(React,area+'mode','smart');
+    const [savedMode,setMode] = useStudioValue(React,area+'mode','smart');
+    const mode = !CanvasPage && savedMode==='canvas' ? 'smart' : savedMode;
     const [polish,setPolish] = React.useState(false);
     const [board,setBoard] = React.useState(null);
     const [assetRevision,setAssetRevision] = React.useState(0);
@@ -578,6 +583,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
           onError:event => { event.currentTarget.hidden = true; } }) : null);
     };
     const openBoard = (id:string, action='', seed='') => {
+      if (!CanvasPage) return;
       const row = rows.find(item=>item.id===id);
       if (row) { openCanvas(row); return; }
       try {
@@ -587,6 +593,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       } catch { setCanvasError(t('canvasStorageError')); }
     };
     const createBoard = (action:string,source?:any) => {
+      if (!CanvasPage) return;
       try {
         const seed = action==='idea' ? canvasBrief(subject,selectedTemplate,Number(spec.duration||5)) : '';
         const name = source ? source.name+' · '+t('stCopy') : seed.slice(0,32) || t('stBlank')+' '+new Date().toLocaleString();
@@ -704,7 +711,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       ]),
     ]);
     const openCanvas = (row:PanelProject) => {
-      if (!supportsProjectCanvas(row)) return;
+      if (!CanvasPage || !supportsProjectCanvas(row)) return;
       setCanvasError('');
       try {
         setBoard(null);
@@ -714,7 +721,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
         setView('canvas');
       } catch { setCanvasError(t('canvasStorageError')); }
     };
-    const picking = view === 'pickCanvas' || view === 'target';
+    const picking = !!CanvasPage && (view === 'pickCanvas' || view === 'target');
     const projects = h(ProjectLibrary, {
       heading:view === 'target' ? t('studioTarget') + ' · ' + chosenRole?.data.character.profile.name : picking ? t('stProjectBoards') : undefined,
       description:picking ? t('studioCanvasHint') : undefined,
@@ -741,13 +748,13 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
             previewError && (active.projectId || supported) ? h('button', { key:'retry', type:'button', className:'mov-wb-button', onClick:() => setAttempt(attempt + 1) }, t('panelPreviewRetry')) : null,
           ])
       : view === 'roles' ? h(StudioRoles, { upload:uploadAssets, revision:roleRevision, onChange:()=>refreshRoles(n=>n+1), query:roleQuery, setQuery:setRoleQuery,
-          choose:(entry:CharacterEntry) => { navigate('target'); chooseRole(entry); } })
+          choose:CanvasPage ? (entry:CharacterEntry) => { navigate('target'); chooseRole(entry); } : undefined })
       : (view==='assets'||view==='works') ? h(Assets,{key:area+view,works:view==='works',cwd:currentCwd,add:addAsset,outputs,canvases,busy:uploading,revision:assetRevision,
           upload:async files=>{setUploading(true);setUploadError('');try {await uploadAssets(files);setAssetRevision(n=>n+1);}
             catch {setUploadError(t('stAssetError'));}finally {setUploading(false);}}})
-      : view==='tasks' ? h(Tasks,{roles,showRoles:()=>navigate('roles'),rows:live,canvases,open:openBoard,select:selectProject,refresh:()=>setAttempt(n=>n+1)})
+      : view==='tasks' ? h(Tasks,{roles,showRoles:()=>navigate('roles'),rows:live,canvases,open:CanvasPage ? openBoard : undefined,select:selectProject,refresh:()=>setAttempt(n=>n+1)})
       : picking ? h(Boards,{boards:boards.filter(item=>!meta[item.id]?.archive),open:openBoard,create:createBoard,manage,target:view==='target',projects})
-      : view==='projects' ? h(React.Fragment,null,projects,filter==='archive' && archivedBoards.map(({id,project})=>h('button',{key:id,className:'mov-wb-button',onClick:()=>manage(id,'archive')},t('stRestore'),' · ',project.name)))
+      : view==='projects' ? h(React.Fragment,null,projects,CanvasPage && filter==='archive' && archivedBoards.map(({id,project})=>h('button',{key:id,className:'mov-wb-button',onClick:()=>manage(id,'archive')},t('stRestore'),' · ',project.name)))
       : view === 'commerce' ? commerceRoute === 'home' ? h(CommerceHome, { products:commerceProducts, projects:commerceRows.sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)), selectedProduct:commerceProductId,
         setSelectedProduct:setCommerceProductId, description:commerceIdea, setDescription:setCommerceIdea, assets:commerceAssets, busy:commerceBusy,
         error:commerceError || (!currentCwd ? t('commerceWorkspaceRequired') : ''), upload:attachCommerce,
@@ -799,7 +806,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
           })) : active ? h('span', { key:'current', className:'mov-wb-muted mov-panel-breadcrumb' }, active.title || t('panelUntitled')) : null,
         ]),
         !active ? h('nav', { key:'nav', className:'mov-studio-nav', 'aria-label':t('panelProjects') },
-          [['home','panelHome'],['projects','panelAllProjects'],...(CanvasPage ? [['pickCanvas','studioCanvas'],['roles','studioRoles']] : []),['assets','stAssets'],['works','stWorks'],['commerce','commerceNav'],['tasks','stTasks']]
+          [['home','panelHome'],['projects','panelAllProjects'],...(CanvasPage ? [['pickCanvas','studioCanvas']] : []),['roles','studioRoles'],['assets','stAssets'],['works','stWorks'],['commerce','commerceNav'],['tasks','stTasks']]
             .map(([id,label]) => h('button', { key:id, type:'button', 'aria-current':view === id || id === 'roles' && view === 'target' ? 'page' : undefined,
               onClick:() => navigate(id) }, t(label)))) : null,
         h('div', { key:'actions', className:'mov-panel-actions' }, [

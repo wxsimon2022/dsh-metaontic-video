@@ -62,8 +62,8 @@ export function createStudioRoles({ React, h, t }: any) {
               confirm(null);
             } }, t('roleConfirm'))) :
           h('footer', null,
-            h('button', { className:'mov-wb-button mov-ws-primary', onClick:() => choose({...entry,data:{...entry.data,pending:undefined}}) }, t('roleAdd')),
-            h('button', { className:'mov-wb-button', onClick:() => edit(entry.data) }, t('stDesign')),
+            choose && h('button', { className:'mov-wb-button mov-ws-primary', onClick:() => choose({...entry,data:{...entry.data,pending:undefined}}) }, t('roleAdd')),
+            h('button', { className:choose ? 'mov-wb-button' : 'mov-wb-button mov-ws-primary', onClick:() => edit(entry.data) }, t('stDesign')),
             h('button', { className:'mov-wb-button', onClick:() => confirm(entry) }, t('roleDelete'))));
       })),
       editing && h(Editor, { data:editing, upload, refresh, close:() => edit(null), commit:() => {
