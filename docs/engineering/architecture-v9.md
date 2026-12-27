@@ -24,12 +24,12 @@ flowchart TD
   Q --> FS[DSH 本地 state 存储]
   FB --> FS
   V --> UI[businesses/video-generation/client]
-  AR --> AD[video-director / creative-video-designer / image-creator]
+  AR --> AD[video-director / image-creator]
 ```
 
 宿主入口和生命周期：`src/index.ts` 调用 `createPluginRuntime`，装配 `src/agents/index.ts` 的 Agent 清单及 `src/businesses/film-production/index.ts`、`src/businesses/video-generation/index.ts` 两个业务。`src/app/bootstrap.ts` 创建 Agent/tool registry、按当前宿主预设注入业务提示词，并负责卸载清理。浏览器入口是 `src/client.ts`，目前只装配视频业务客户端。
 
-当前源码注册三个宿主 Agent：`video-director`、`creative-video-designer`、`image-creator`。`video-director` 关联 `video`、`film-director`、`image` 业务；`creative-video-designer` 提供独立创意提示词，不注册制作工具；`image-creator` 关联图片业务。宿主会话选择预设后，`app/bootstrap.ts` 只为当前 Agent 注入其业务提示词和 Agent 提示词，工具注册另由业务模块管理。
+当前源码注册两个宿主 Agent：`video-director` 和 `image-creator`。`video-director` 关联 `video`、`film-director`、`image` 业务；创意设计并入视频助手，旧设计师会话只保留原有文字设计能力；`image-creator` 关联图片业务。宿主会话选择预设后，`app/bootstrap.ts` 只为当前 Agent 注入其业务提示词和 Agent 提示词，工具注册另由业务模块管理。
 
 八个 `director/creative/screenwriter/character/scene/storyboard/prompt-engineer/reviewer` 是 `src/businesses/film-production/roles/index.ts` 使用的逻辑角色提示词，不是八个额外宿主 Agent，也不会逐角色额外发起模型请求。它们按 `routeIntent` 或 `nextTask` 的当前阶段提供角色指令，并由 `context.composer.ts` 组装阶段依赖、实体范围、修订和上下文预算。
 

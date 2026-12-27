@@ -36,7 +36,7 @@ function harness(config, directory) {
   return { tools, observe: (session, event) => Promise.all(observers.map(f => f(session, event))), prompt: (preset = 'video-director') => prompt.text({agent:{session:{header:{agentPreset:preset}}}}), gate: (...args) => gate(...args), dispose, disposed: () => disposed };
 }
 
-test('创意视频设计师独立注入全部导演规则，不混入制作审批且执行层隔离业务工具', async () => {
+test('旧设计师会话保留原有导演规则，不混入制作审批且执行层隔离业务工具', async () => {
   const host = harness({}, '/tmp');
   try {
     const prompt = host.prompt('creative-video-designer');
@@ -53,6 +53,10 @@ test('创意视频设计师独立注入全部导演规则，不混入制作审�
     assert.equal((await host.gate({name:'video_generate',agent}, () => ({kind:'allow'}))).kind,'deny');
     assert.equal((await host.gate({name:'ask_user_question',agent}, () => ({kind:'allow'}))).kind,'allow');
     assert.match(host.prompt(), /本对话支持视频创作、图片创作与改图/);
+    assert.match(host.prompt(),/视频标题、视频参数、完整视频生成提示词和摄影设计摘要/);
+    assert.match(host.prompt(),/不为文字交付新建项目/);
+    assert.match(host.prompt(),/不视为制作规格、脚本批准或费用授权/);
+    assert.doesNotMatch(host.prompt('image-creator'),/摄影设计摘要|video_project直接制作/);
     assert.doesNotMatch(host.prompt(), /Cinematic Video Director V1\.0/);
     assert.equal(host.prompt('standard'), '');
   } finally { host.dispose(); }

@@ -2,7 +2,7 @@
 
 ## 当前实现
 
-[agents/index.ts](../../src/agents/index.ts) 只有两项本插件会话预设。`video-director` 允许视频与专业业务，`creative-video-designer` 只注入导演提示。专业八个角色是 [roles/index.ts](../../src/businesses/film-production/roles/index.ts) 通过 `roleInstructions` 组合并下发的逻辑角色，任务提示不等于一次独立 API 请求。
+[agents/index.ts](../../src/agents/index.ts) 只有两项本插件会话预设。`video-director` 负责创意提示词、视频与专业制作，也可使用图片工具。`image-creator` 只提供图片业务。专业八个角色是 [roles/index.ts](../../src/businesses/film-production/roles/index.ts) 通过 `roleInstructions` 组合并下发的逻辑角色，任务提示不等于一次独立 API 请求。
 
 | 能力 / 现有 ID | 使用的输入 → 输出 | 执行及校验 |
 |---|---|---|
