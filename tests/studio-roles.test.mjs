@@ -24,7 +24,8 @@ for (const [lang, dictionary] of Object.entries(createDictionaries())) {
       for (const query of ['', '记者', '风衣']) {
         const html = render(query);
         assert.match(html,/林夕/);
-        assert.ok(html.includes(dictionary.roleAdd));
+        assert.ok(!html.includes(dictionary.roleAdd));
+        assert.ok(html.includes(dictionary.stDesign));
         assert.doesNotMatch(html,/mov-project-library/);
       }
       assert.ok(render('不匹配').includes(dictionary.roleNoMatch));

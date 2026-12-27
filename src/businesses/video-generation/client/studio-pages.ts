@@ -127,7 +127,7 @@ export function studioPages({React,h,t}:any) {
       for (const activity of activities(project)) {
         const node = project.nodes.find(n=>n.id===activity.id);
         items.push({name:project.name+' · '+activity.label, status:activity.state==='complete'?'completed':activity.state,
-          detail:activity.detail,media:activity.state==='complete' && preview(node.data),go:()=>open(id)});
+          detail:activity.detail,media:activity.state==='complete' && preview(node.data),go:open ? ()=>open(id) : undefined});
       }
     }
     const visible = items.filter(item=>!filter || item.status===filter);
@@ -142,7 +142,7 @@ export function studioPages({React,h,t}:any) {
       !visible.length && h('div',{className:'mov-st-empty'},t('stNoTasks')),
       visible.map((item,i)=>h('article',{key:i,className:'mov-st-task'},item.media,
         h('div',null,h('strong',null,item.name),h('p',null,t('projectLibraryStatus_'+item.status),' ',item.detail)),
-        button('stView',item.go))));
+        item.go && button('stView',item.go))));
   }
   return {Boards,Assets,Tasks};
 }
