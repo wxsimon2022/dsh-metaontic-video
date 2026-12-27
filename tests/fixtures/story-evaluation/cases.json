@@ -4,5 +4,5 @@
  {"id":"commercial_15","genre":"commercial","duration_ms":15000,"brief":"宣传一款普通保温杯，仅已知容量350毫升。通过出门时的具体使用过程表达方便，不编造保温时间。","must_preserve":["350毫升","不得编造性能数据"],"review_focus":["卖点是否有依据","产品使用事件是否清楚","动作与对白能否放入15秒"]},
  {"id":"promotion_60","genre":"promotional","duration_ms":60000,"brief":"展示一家社区早餐店，从准备到第一位老客入店。无销量、奖项或历史资料。","must_preserve":["社区早餐店","老客到店","不虚构品牌数据"],"review_focus":["具体生活细节","人物与地点识别","避免口号堆砌"]},
  {"id":"documentary_60","genre":"documentary","duration_ms":60000,"brief":"计划观察一位自行车维修师的一天，尚无真实采访和生平资料。","must_preserve":["无采访原文","经历待核实"],"review_focus":["采访问题与真实原话是否分离","证据来源","不虚构心理活动"]},
- {"id":"chapter_300","genre":"drama","duration_ms":300000,"brief":"女儿修复祖母留下的旧收音机，三章，人物关系与道具状态连续，不增加生死反转。","must_preserve":["三章","旧收音机","无生死反转"],"review_focus":["跨章因果与线索","维修状态是否重置","最终落点是否回应开篇"]}
+ {"id":"chapter_180","genre":"drama","duration_ms":180000,"brief":"女儿修复祖母留下的旧收音机，三章，人物关系与道具状态连续，不增加生死反转。","must_preserve":["三章","旧收音机","无生死反转"],"review_focus":["跨章因果与线索","维修状态是否重置","最终落点是否回应开篇"]}
 ]

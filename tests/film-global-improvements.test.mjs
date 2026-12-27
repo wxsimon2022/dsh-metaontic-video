@@ -326,20 +326,21 @@ function mockFilmReview(revisions){
   return report;
 }
 
-test('五分钟专业制作从分章、跨章恢复、审批到编译，不能跳过确认或重复调用',async()=>{
+test('三分钟专业制作从分章、跨章恢复、审批到编译，不能跳过确认或重复调用',async()=>{
  const prior=process.env.DSH_HOME,fetchBefore=globalThis.fetch;
- process.env.DSH_HOME=await mkdtemp(path.join(dir,'五分钟 '));
+ process.env.DSH_HOME=await mkdtemp(path.join(dir,'三分钟 '));
  let tool,observe,approvals=0,reviews=0;
  const runtime={config:{model,connectionMode:'metaontic',metaonticApiKey:'mock-only',baseUrl:'https://review.invalid'},
   tools:{register(_,t){tool=t;}},ctx:{on(_event,listener){observe=listener;},get(){return {ask:async()=>{
    approvals++;return {answers:[{id:'film_approval',selected:['批准本版']}]};
   }};}}};
- const exec={agent:{session:{id:'five-minute-project'}}};
+ const exec={agent:{session:{id:'three-minute-project'}}};
  const run=args=>tool.execute(args,exec);
  globalThis.fetch=async()=>assert.fail('审核前不应联网');
  try{
   api.filmDirectorBusiness.apply(runtime);
-  let state=await run({action:'create',title:'递杯',sourceBrief:'从桌面到窗边',durationSeconds:300,
+  await assert.rejects(()=>run({action:'create',title:'递杯',sourceBrief:'从桌面到窗边',durationSeconds:181}),/INVALID_REQUIREMENTS/);
+  let state=await run({action:'create',title:'递杯',sourceBrief:'从桌面到窗边',durationSeconds:180,
     projectSpec:JSON.stringify({genre:'drama',target_model:model,production_strategy:'continuous_segments',aspect_ratio:'16:9',resolution:'480p'})});
   const projectId=state.project_id;
   const next=async(extra={})=>{state=await run({...state.nextTask.tool_arguments,...extra});};
@@ -351,10 +352,10 @@ test('五分钟专业制作从分章、跨章恢复、审批到编译，不能�
    observe(exec.agent.session,{type:'assistant/message',data:{message:{content:[{type:'text',text:state.approval_material.markdown}]}}});
    await next();assert.equal(approvals,before+1);
   };
-  await next({artifact:{theme:'关照',logline:'递杯再接受',structure:[{section_id:'s',purpose:'递杯表达关照',visual_evidence:['杯子被接受'],duration_ms:300000}],must_preserve:[],assumptions:[]}});
+  await next({artifact:{theme:'关照',logline:'递杯再接受',structure:[{section_id:'s',purpose:'递杯表达关照',visual_evidence:['杯子被接受'],duration_ms:180000}],must_preserve:[],assumptions:[]}});
   await approve();
   assert.equal(state.nextTask.action,'chapter_plan');
-  const parts=[1,2].map(n=>({chapter_id:'c'+n,title:'递杯'+n,duration_ms:150000}));
+  const parts=[1,2].map(n=>({chapter_id:'c'+n,title:'递杯'+n,duration_ms:90000}));
   await next({commandItems:parts});
   const continuity=JSON.stringify({established_facts:[],unresolved_threads:[],character_state:{}});
   const chapter=async(stage,n,artifact)=>{
@@ -367,11 +368,11 @@ test('五分钟专业制作从分章、跨章恢复、审批到编译，不能�
     assert.deepEqual(state.nextTask.tool_arguments,saved);
    }
   };
-  for(const n of [1,2])await chapter('script',n,{characters:[],dialogue:[],scenes:[{scene_id:'s'+n,chapter_id:'c'+n,duration_ms:150000,scene_goal:'观察杯子',entry_state:'杯子在桌上',exit_state:'杯子被移动',key_actions:['杯子沿桌面移动']}]});
+  for(const n of [1,2])await chapter('script',n,{characters:[],dialogue:[],scenes:[{scene_id:'s'+n,chapter_id:'c'+n,duration_ms:90000,scene_goal:'观察杯子',entry_state:'杯子在桌上',exit_state:'杯子被移动',key_actions:['杯子沿桌面移动']}]});
   await approve();
   await next({artifact:legacyFilm().artifacts.assets.data});
-  const shots=Array.from({length:20},(_,i)=>{
-   const n=i<10?1:2;
+  const shots=Array.from({length:12},(_,i)=>{
+   const n=i<6?1:2;
    return {shot_id:'h'+i,scene_id:'s'+n,chapter_id:'c'+n,location_id:'l'+n,scene_state_id:'t'+n,character_ids:[],prop_ids:[],costume_ids:[],dialogue_refs:[],start_ms:i*15000,end_ms:(i+1)*15000,duration_ms:15000,narrative_purpose:'呈现杯子的移动',subject_action:'杯子沿桌面移动',shot_size:'MCU'};
   });
   for(const n of [1,2])await chapter('shots',n,{shots:shots.filter(s=>s.chapter_id==='c'+n)});
@@ -384,7 +385,7 @@ test('五分钟专业制作从分章、跨章恢复、审批到编译，不能�
   };
   await next();assert.equal(state.nextTask.action,'compile');
   await next();assert.equal(state.nextTask.action,'prepare_production');
-  assert.equal(state.production.specification.duration,300);
+  assert.equal(state.production.specification.duration,180);
   assert.equal(state.interaction.authorizes_paid_generation,false);
   const video=await workflowApi.readProject(state.production.videoProjectId,exec);
   const project=workflowApi.projectTool({model},{},{},{},{});
@@ -395,7 +396,7 @@ test('五分钟专业制作从分章、跨章恢复、审批到编译，不能�
    board=await project.execute(board.nextArguments,exec);
    assert.equal(board.presentation.part,part+1);
   }
-  assert.equal(board.shots,20);
+  assert.equal(board.shots,12);
   assert.deepEqual(board.reviewArguments,{action:'review',projectId:video.id,scriptPath:board.scriptPath,toolName:'video_generate',useCompiledPlan:true});
   assert.equal(approvals,2);assert.equal(reviews,1);
  }finally{globalThis.fetch=fetchBefore;if(prior===undefined)delete process.env.DSH_HOME;else process.env.DSH_HOME=prior;}

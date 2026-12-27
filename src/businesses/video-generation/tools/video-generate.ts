@@ -223,11 +223,14 @@ export function videoTool(liveConfig, deps, ctx) {
         if(args.productionStrategy!==resume.options.productionStrategy||JSON.stringify(args.shotDurations)!==JSON.stringify(resume.options.shotDurations))throw Error('INDEPENDENT_PLAN_CHANGE_REQUIRES_NEW_REVIEW');
         args.duration=args.duration??resume.plan.reduce((n,s)=>n+s.seconds,0);
       }
-      const target = resolveTargetPlan(config, args);
+      const recover = resume && (resume.pendingTask || resume.deliveryPending || args.cumulativePreview === true ||
+        (resume.done === resume.plan.length && args.duration == null));
+      const target = resolveTargetPlan(config, recover ? {} : args);
       const { singleMax, segmentSeconds, cap, asked } = target;
       const restarted = resume
         ? resumePlanFrom(resume, {
-          askedTotal: args?.duration == null ? null : asked,
+          askedTotal: recover || args?.duration == null ? null : asked,
+          previewOnly: args.cumulativePreview === true,
           segmentSeconds,
         })
         : null;

@@ -23,9 +23,9 @@ test('explicit user duration skips the dialog and an explicit change clears prio
  const h=fixture();await h.run(45);assert.equal(h.asks.length,0);h.project.approved={old:true};await h.run(60);
  assert.equal(h.project.duration,60);assert.equal(h.project.approved,null);
 });
-test('explicit duration above the 300 second limit is rejected with a stable error code',async()=>{
+test('explicit duration above the 180 second limit is rejected with a stable error code',async()=>{
  const h=fixture();
- await assert.rejects(()=>h.run(301),{code:'INVALID_DURATION'});
+ await assert.rejects(()=>h.run(181),{code:'INVALID_DURATION'});
  assert.equal(h.project.duration,undefined);assert.equal(h.saved.length,0);assert.equal(h.asks.length,0);
 });
 for(const answer of [null,{selected:[]},{selected:['15 秒','30 秒']},{custom:'2.5秒'},{custom:'3601秒'}])test(`unresolved or invalid answer never defaults: ${JSON.stringify(answer)}`,async()=>{
@@ -46,11 +46,11 @@ test('a previously approved project reuses its confirmed duration without invali
  const h=fixture();h.project.approved={name:'video_generate',specification:{duration:30}};
  const approved=h.project.approved;assert.equal((await h.run()).duration,30);assert.equal(h.asks.length,0);assert.equal(h.project.approved,approved);
 });
-test('普通项目自定义300秒后续做不重复询问',async()=>{
- const h=fixture([{selected:['自定义时长']},{custom:'300秒'}]);
- assert.equal((await h.run()).duration,300);
- assert.match(h.asks[0].questions[0].options.at(-1).description,/4–300秒/);
- assert.match(h.asks[1].questions[0].question,/4–300秒/);
- assert.equal((await h.run()).duration,300);
+test('普通项目自定义180秒后续做不重复询问',async()=>{
+ const h=fixture([{selected:['自定义时长']},{custom:'180秒'}]);
+ assert.equal((await h.run()).duration,180);
+ assert.match(h.asks[0].questions[0].options.at(-1).description,/4–180秒/);
+ assert.match(h.asks[1].questions[0].question,/4–180秒/);
+ assert.equal((await h.run()).duration,180);
  assert.equal(h.asks.length,2);
 });

@@ -62,7 +62,7 @@ test('真实制作计划按模型单段上限拆段', () => {
 
 test('制作计划对非法时长、画幅和清晰度给出稳定错误码', () => {
   assert.throws(() => api.buildProjectPlanning(baseConfig, { duration: 3, ratio: '16:9', resolution: '480p' }), { code: 'INVALID_DURATION', diagnosticField: 'duration' });
-  assert.throws(() => api.buildProjectPlanning(baseConfig, { duration: 301, ratio: '16:9', resolution: '480p' }), { code: 'INVALID_DURATION', diagnosticField: 'duration' });
+  assert.throws(() => api.buildProjectPlanning(baseConfig, { duration: 181, ratio: '16:9', resolution: '480p' }), { code: 'INVALID_DURATION', diagnosticField: 'duration' });
   assert.throws(() => api.buildProjectPlanning(baseConfig, { duration: 15, ratio: '1:1', resolution: '480p' }), { code: 'INVALID_RATIO', diagnosticField: 'ratio' });
   assert.throws(() => api.buildProjectPlanning(baseConfig, { duration: 15, ratio: '16:9', resolution: '1080p' }), { code: 'INVALID_RESOLUTION', diagnosticField: 'resolution' });
 });
@@ -146,16 +146,16 @@ test('重建普通项目 prepare 会清除旧作品类型标识，脚本工具�
   assert.equal(saved.storyboard,null);
 }));
 
-test('普通创作跨过60秒仍保留原项目，300秒按20段制作，301秒拒绝', () => withHome(async (dir) => {
+test('普通创作跨过60秒仍保留原项目，180秒按12段制作，181秒拒绝', () => withHome(async (dir) => {
   const { exec, tool } = projectFixture(dir);
   const prepare = (duration, projectId) => tool.execute({ action:'prepare', projectId, subjectType:'scenery', duration, ratio:'16:9', resolution:'480p' }, exec);
   const first = await prepare(61);
   assert.equal(first.planning.steps.reduce((sum, step) => sum + step.seconds, 0), 61);
-  const full = await prepare(300, first.projectId);
+  const full = await prepare(180, first.projectId);
   assert.equal(full.projectId, first.projectId);
-  assert.equal(full.planning.steps.length, 20);
+  assert.equal(full.planning.steps.length, 12);
   assert.ok(full.planning.steps.every(step => step.seconds === 15));
-  await assert.rejects(() => prepare(301, first.projectId), {code:'INVALID_DURATION', diagnosticField:'duration'});
+  await assert.rejects(() => prepare(181, first.projectId), {code:'INVALID_DURATION', diagnosticField:'duration'});
   const status = await tool.execute({action:'status', projectId:first.projectId}, exec);
   assert.deepEqual(status.planning.steps, full.planning.steps);
 }));
@@ -315,7 +315,7 @@ test('需求合并提问，部分答复跨轮保留，改创意后清除旧稿�
   project.storyboard={path:'old'};
   await api.writeProject(project);
   const changed=await tool.execute({...args,idea:'多场景故事',creationMode:'standard'},exec);
-  assert.equal(changed.direction.recommended,'professional');
+  assert.equal(changed.direction.recommended,'deep');
   assert.equal(changed.direction.mode,'standard');
   const stored=await api.readProject(next.projectId,exec);
   assert.ok(!stored.approved&&!stored.storyboard);
@@ -381,4 +381,41 @@ test('status 只读恢复同一审核版本的任务、交付、审片和本地�
   await api.writeProject(project);
   assert.equal((await status()).phase,'approved');
   await assert.rejects(()=>tool.execute({action:'status',projectId},{agent:{session:{id:'other'}}}),{code:'INVALID_PROJECT_ID'});
+}));
+
+test('智能入口按内容选择脚本深度，摄影要求、台词和片长不会单独触发专业项目',()=>withHome(async dir=>{
+  const {exec,tool}=projectFixture(dir);
+  for (const [idea,duration,mode] of [
+    ['民勤金红宝蜜瓜，专业摄影，拍一条广告大片',10,'quick'],
+    ['两人咖啡厅对白，女方说：“我要独立终审”',15,'standard'],
+    ['民勤宣传片，拍水库、瓜田和集市',60,'deep'],
+    ['多角色多场景短剧',12,'deep'],
+    ['不要专业模式，多场景群像剧情',60,'deep'],
+    ['固定机位，观察日落',180,'standard'],
+  ]) {
+    const result=await tool.execute({action:'prepare',idea,duration,ratio:'16:9',resolution:'720p',subjectType:'provided_images'},exec);
+    assert.equal(result.status,'prepared',idea);
+    assert.equal(result.direction.mode,mode,idea);
+    assert.equal(result.brief.idea,idea);
+    assert.equal(result.planning.steps.reduce((n,s)=>n+s.seconds,0),duration);
+  }
+  const prompt=api.scriptPrompt({idea:'民勤宣传片',creationMode:'deep',totalSeconds:60,segments:4});
+  assert.match(prompt,/深度创作.*主光.*空间关系.*不虚构地标/);
+}));
+
+test('对话选定的模式优先于题材，专业超过180秒先阻止建项',()=>withHome(async dir=>{
+  const {exec,tool}=projectFixture(dir);
+  const args={action:'prepare',idea:'多角色跨场景短剧',subjectType:'provided_images',duration:180,ratio:'9:16',resolution:'720p'};
+  const ordinary=await tool.execute({...args,creationMode:'auto'},exec);
+  assert.equal(ordinary.status,'prepared');
+  assert.equal(ordinary.direction.mode,'deep');
+  const route=await tool.execute({...args,creationMode:'professional'},exec);
+  assert.equal(route.nextTool,'film_project');
+  assert.equal(route.projectId,undefined);
+  assert.equal(route.durationSeconds,180);
+  assert.equal(route.sourceBrief,args.idea);
+  assert.equal(route.ratio,args.ratio);
+  assert.equal(route.resolution,args.resolution);
+  await assert.rejects(()=>tool.execute({...args,creationMode:'professional',duration:181},exec),{code:'INVALID_DURATION'});
+  assert.equal((await tool.execute({...args,creationMode:'professional',duration:10},exec)).status,'pending');
 }));

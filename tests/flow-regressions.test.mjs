@@ -31,11 +31,12 @@ test('failed replacement merge preserves previous movie, successful retry replac
 test('extension duration rejects silent shortening in the shared estimation plan',()=>{
  const c={connectionMode:'metaontic',model:'seedance-2.5'};
  assert.throws(()=>api.estimatePlan(c,'video_extend',{duration:45,segments:1}),/不会自动缩短/);
- assert.deepEqual(api.estimatePlan(c,'video_extend',{duration:15,segments:3}).map(s=>s.seconds),[15,15,15]);
+ assert.deepEqual(api.estimatePlan(c,'video_extend',{duration:15,segments:3,inputVideoSeconds:5}).map(s=>s.seconds),[15,15,15]);
  assert.throws(()=>api.estimatePlan(c,'video_extend',{duration:15,segments:1.5}),/segments/);
- assert.equal(api.estimatePlan(c,'video_extend',{duration:30,segments:10}).length,10);
- assert.throws(()=>api.estimatePlan(c,'video_extend',{duration:30,segments:11}),/300/);
- assert.throws(()=>api.estimatePlan(c,'video_extend',{duration:30,segments:10,inputVideoSeconds:1}),/300/);
+ assert.throws(()=>api.estimatePlan(c,'video_extend',{duration:15}),{code:'MISSING_VIDEO_INPUT_DURATION'});
+ assert.equal(api.estimatePlan(c,'video_extend',{duration:30,segments:5,inputVideoSeconds:30}).length,5);
+ assert.throws(()=>api.estimatePlan(c,'video_extend',{duration:30,segments:7,inputVideoSeconds:1}),/180/);
+ assert.throws(()=>api.estimatePlan(c,'video_extend',{duration:30,segments:6,inputVideoSeconds:1}),/180/);
 });
 test('failed confirmation hook blocks paid tools even when directly executed',async()=>{
  const registered=new Map();let warnings=0;

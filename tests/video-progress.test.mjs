@@ -275,3 +275,13 @@ test('分组任务隐藏时仍显示本段时长和序号，旧事件不得沿�
   assert.doesNotMatch(display({index:4,total:3,seconds:10}),/本段时长/);
   assert.doesNotMatch(display(undefined),/本段时长/);
 });
+
+test('深度创作的项目卡与脚本卡一致，不把普通审核显示为专业项目',()=>{
+  const direction=api.dialogueMode('民勤城市宣传片',60);
+  const value={script:'原稿',direction,totalSeconds:60,qualityCheck:{segments:4,shots:8,totalWarnings:0}};
+  const meta=api.scriptTool({}).output.presentationMeta({},value);
+  const script=api.toolSummary('video_script',{kind:'result',meta,content:[{type:'text',text:value.script}]});
+  const project=api.toolSummary('video_project',{kind:'result',content:[{type:'text',text:JSON.stringify({status:'prepared',direction})}]});
+  assert.equal(script.title,'深度创作');
+  assert.deepEqual(project.rows.find(row=>row[0]==='创作模式'),['创作模式','深度']);
+});

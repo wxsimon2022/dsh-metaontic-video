@@ -23,7 +23,7 @@ export function resolveSegmentSeconds(config, requested = undefined) {
 }
 
 /**
- * 本次配置能排出的最长时长：300 秒与「首段上限 + 每段上限 ×（最大段数-1）」取小。
+ * 本次配置能排出的最长时长：180 秒与「首段上限 + 每段上限 ×（最大段数-1）」取小。
  * 注意用的是**本次每段秒数**：每段上限调小时，能排出的总长也跟着变短。
  */
 function maxTargetSeconds(singleMax, segmentSeconds) {
@@ -40,6 +40,7 @@ function durationLimitError() {
  * 再按每段秒数延长，最多 MAX_SEGMENTS 段（那是同一条视频的续拍段，不是多镜拼接）。
  */
 export function planVideoSegments(totalSeconds, singleMax, segmentSeconds) {
+  if (totalSeconds > MAX_TOTAL_SECONDS) throw durationLimitError();
   // ≤ 单段上限：一次直出，绝不拆段（回归测试见 tests/：15 → '15'）
   if (totalSeconds <= singleMax) return [{ kind: 'generate', seconds: totalSeconds }];
 
@@ -93,6 +94,7 @@ export function resolveSegmentPrompts(prompts, planLength) {
  * 上限之外的请求不会被静默砍掉——调用方把 `asked - total` 写进备注里告诉用户。
  */
 export function resolveTargetPlan(config, args) {
+  if (Number(args?.duration) > MAX_TOTAL_SECONDS) throw durationLimitError();
   const singleMax = resolveSingleMax(config);
   if(args?.productionStrategy && !['continuous_segments','independent_shots'].includes(args.productionStrategy))throw Error('INVALID_PRODUCTION_STRATEGY');
   if(args?.productionStrategy==='independent_shots') {
@@ -145,6 +147,8 @@ export function validateExtensionDuration(config, args) {
   const count = args?.segments ?? 1;
   const seconds = value ?? modelMaxSeconds(config);
   const inputSeconds = Number(args?.inputVideoSeconds);
+  if (!args?.resume && (!Number.isFinite(inputSeconds) || inputSeconds <= 0))
+    throw Object.assign(new Error('请先核实原片时长并传入 inputVideoSeconds，再确认续拍总长度。'), {code:'MISSING_VIDEO_INPUT_DURATION',diagnosticField:'inputVideoSeconds'});
   const plannedTotal = (Number.isFinite(inputSeconds) && inputSeconds > 0 ? inputSeconds : 0) + count * seconds;
   if (plannedTotal > MAX_TOTAL_SECONDS) {
     throw Object.assign(new Error(`视频总时长最长${MAX_TOTAL_SECONDS}秒（含输入视频与本次续拍）；请减少续拍段数或缩短每段时长，不会自动截短。`), { code: 'INVALID_DURATION', diagnosticField: 'duration' });

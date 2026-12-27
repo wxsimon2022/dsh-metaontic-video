@@ -147,7 +147,7 @@ async function writePauseFile(dir, data) {
  * @returns fullPlan 整条视频从头到尾的计划（暂停时写回记录用）、plan 这次要跑的部分、
  *   cursor 已经生成好的秒数、total 整条的总秒数。
  */
-export function resumePlanFrom(data, { askedTotal, segmentSeconds }) {
+export function resumePlanFrom(data, { askedTotal, segmentSeconds, previewOnly = false }) {
   if(data.options?.productionStrategy==='independent_shots' && askedTotal!=null && askedTotal!==sumStepSeconds(data.plan || []))throw Error('INDEPENDENT_PLAN_CHANGE_REQUIRES_NEW_REVIEW');
   if(Number.isFinite(askedTotal) && askedTotal>MAX_TOTAL_SECONDS)throw Object.assign(new Error(`视频总时长最长${MAX_TOTAL_SECONDS}秒，请缩短时长后重新确认；不会自动截短。`),{code:'INVALID_DURATION', diagnosticField:'duration'});
   const done = Number(data.done) || 0;
@@ -162,6 +162,12 @@ export function resumePlanFrom(data, { askedTotal, segmentSeconds }) {
     fullPlan.push({ kind: 'extend', seconds });
     remaining.push({ kind: 'extend', seconds });
     total += seconds;
+  }
+  // Old checkpoints remain readable. Never expand the old limit into a new paid step.
+  if (remaining.length && !previewOnly && !data.pendingTask && !data.deliveryPending &&
+      Math.max(total, sumStepSeconds(fullPlan)) > MAX_TOTAL_SECONDS) {
+    throw Object.assign(new Error(`原计划超过${MAX_TOTAL_SECONDS}秒，请缩短方案后重新审核。已提交任务和已生成片段可继续查询或取回。`),
+      {code:'INVALID_DURATION', diagnosticField:'duration'});
   }
   return { fullPlan, plan: remaining, cursor, total };
 }

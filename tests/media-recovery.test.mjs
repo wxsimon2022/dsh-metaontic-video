@@ -31,7 +31,7 @@ const mocks = {
   'value.js': {ref:(config,key,fallback)=>config[key] ?? fallback},
   'config.js': {
     DEFAULT_OUTPUT_DIR:'test', GATED_TOOLS:['video_prepare_image','video_generate'],
-    MIN_SECONDS:4, MAX_SEGMENTS:10, resolveResolution:null,
+    MIN_SECONDS:4, MAX_TOTAL_SECONDS:180, MAX_SEGMENTS:10, resolveResolution:null,
     ref: (config, key, fallback) => config[key] ?? fallback,
     FAILED_STATES: new Set(['failed']), SUCCESS_STATES: new Set(['success']),
     VIDEO_URL_KEYS: ['video_url', 'download_url'], GENERIC_URL_KEYS: new Set(['url', 'output', 'video', 'file']),

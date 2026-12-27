@@ -228,7 +228,7 @@ test('extension review rejects oversize seconds and accepts an explicit equal-le
  await writeFile(h.script,h.storyboard('| 1 | 0–30秒 | 湖面远景 |\n| 2 | 0–15秒 | 湖面近景 |'));
  const p=await h.prepare();
  await assert.rejects(h.review(p.projectId,{toolName:'video_extend'}),/不会自动缩短/);
- h.spec.duration=15;h.spec.segments=3;
+ h.spec.duration=15;h.spec.segments=3;h.spec.inputVideoSeconds=15;
  assert.equal((await h.review(p.projectId,{toolName:'video_extend'})).status,'approved');
  assert.equal(h.posts,0);
 }));

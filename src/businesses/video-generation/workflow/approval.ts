@@ -14,7 +14,7 @@ import { characterChoiceGate } from './character-choice.js';
 import { isManualKey, connectionLabel, assertConfigured, resolveApiKey, resolveModel } from '../providers/connection.js';
 import { estimatePlan } from './costs.js';
 import { clampInteger } from '../../../shared/utils/validation.js';
-import { ref, MIN_SECONDS, MAX_SEGMENTS, resolveResolution } from '../config.js';
+import { ref, MIN_SECONDS, MAX_SEGMENTS, MAX_TOTAL_SECONDS, resolveResolution } from '../config.js';
 import { sumStepSeconds, resolveSegmentSeconds, modelMaxSeconds } from './planning.js';
 import { ffmpegInstallOptions } from '../media/ffmpeg.js';
 import { resumeDirOf, readPauseFile, resumePlanFrom, assertResumeConnection } from './resume.js';
@@ -81,8 +81,12 @@ export async function estimateArgsFor(config, toolName, args, checkpoint = undef
   const data = checkpoint ?? await readPauseFile(dir);
   assertResumeConnection(data, config, args);
   const merged = { ...(data.options || {}), ...args };
+  const recovering = recoveryOnly(data);
   let plan;
-  if (toolName === 'video_generate') {
+  if (recovering) {
+    // Retain measured inputs for the progress card without estimating a new charge.
+    plan = data.plan.slice(Number(data.done) || 0);
+  } else if (toolName === 'video_generate') {
     plan = resumePlanFrom(data, {
       askedTotal: args?.duration == null ? null : clampInteger(args.duration, MIN_SECONDS, Number.MAX_SAFE_INTEGER, 0),
       segmentSeconds: resolveSegmentSeconds(config, args?.segmentSeconds),
@@ -95,13 +99,18 @@ export async function estimateArgsFor(config, toolName, args, checkpoint = undef
       for (let n = 0; n < count && fullPlan.length < MAX_SEGMENTS; n++) fullPlan.push({ kind: 'extend', seconds });
     }
     plan = fullPlan.slice(Number(data.done) || 0);
+    const source = Math.max(0, Number(data.options?.inputVideoSeconds) || 0, Number(args.inputVideoSeconds) || 0);
+    if (plan.length && !(source > 0 && Number.isFinite(source)))
+      throw Object.assign(new Error('请先核实原片时长并传入 inputVideoSeconds，再继续续拍。'), {code:'MISSING_VIDEO_INPUT_DURATION',diagnosticField:'inputVideoSeconds'});
+    if (plan.length && source + sumStepSeconds(fullPlan) > MAX_TOTAL_SECONDS)
+      throw Object.assign(new Error(`原片与续拍合计不能超过${MAX_TOTAL_SECONDS}秒，请调整后重新审核。`), {code:'INVALID_DURATION',diagnosticField:'duration'});
   }
   const previous = (data.steps || []).at(-1);
   const measuredSeconds = previous?.durationSeconds;
   const hasMeasuredDuration = Number.isFinite(measuredSeconds) && measuredSeconds > 0;
   return { ...merged, inputVideoSeconds: hasMeasuredDuration ? measuredSeconds : previous?.seconds ?? merged.inputVideoSeconds,
     inputDurationEstimated: Boolean(previous && !hasMeasuredDuration && plan[0]?.kind === 'extend'),
-    remainingPlan: recoveryOnly(data) ? [] : plan,
+    remainingPlan: recovering ? [] : plan,
     duration: sumStepSeconds(plan) };
 }
 

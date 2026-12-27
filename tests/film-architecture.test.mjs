@@ -80,7 +80,7 @@ test('统一创作上下文按阶段依赖裁剪，并以确定性规则选择�
  assert.equal(api.resolveCreativeMode({direct:true}).mode,'DIRECT');
  assert.equal(api.resolveCreativeMode({intent:'revise_dialogue'}).mode,'REVISION');
  assert.equal(api.resolveCreativeMode({durationMs:15000,characters:1,scenes:1,locations:1}).mode,'QUICK');
- assert.equal(api.resolveCreativeMode({durationMs:300000,characters:2}).mode,'STANDARD');
+ assert.equal(api.resolveCreativeMode({durationMs:180000,characters:2}).mode,'STANDARD');
 });
 test('220 秒分镜任务保留结构化剧本和分段线索，避免重复正文挤占上下文',()=>{
  const project=ready();project.duration_ms=220000;
@@ -269,7 +269,7 @@ test('自动评测报告重复事实，但不会将艺术质量冒充自动通�
  const assessment=report(ready()).story_assessment;assert.equal(api.evaluateStory(piece('1'),assessment).artistic_status,'PASS');assessment.criteria[0].evidence[0].scene_id='absent';assert.throws(()=>api.evaluateStory(piece('1'),assessment),/EVALUATION_EVIDENCE/);
 });
 test('六类评测题覆盖事实边界、短片与长片，不通过流量词硬判艺术分',async()=>{
- const cases=JSON.parse(await readFile('tests/fixtures/story-evaluation/cases.json','utf8'));assert.equal(new Set(cases.map(c=>c.id)).size,6);assert.ok(cases.some(c=>c.genre==='documentary'));assert.ok(cases.some(c=>c.duration_ms>=300000));assert.ok(cases.every(c=>c.duration_ms<=300000));assert.ok(cases.every(c=>c.must_preserve.length&&c.review_focus.length));
+ const cases=JSON.parse(await readFile('tests/fixtures/story-evaluation/cases.json','utf8'));assert.equal(new Set(cases.map(c=>c.id)).size,6);assert.ok(cases.some(c=>c.genre==='documentary'));assert.ok(cases.some(c=>c.duration_ms>=180000));assert.ok(cases.every(c=>c.duration_ms<=180000));assert.ok(cases.every(c=>c.must_preserve.length&&c.review_focus.length));
 });
 test('角色按阶段组合上下文，记录明确标注的估算成本，局部镜头只带相关场次',()=>{
  const s=ready();const instructions=api.roleInstructions(s,'screenwriter');assert.match(instructions,/canonical_v1/);assert.doesNotMatch(instructions,/# COMMON_CONTRACT V4.0/);
@@ -698,14 +698,14 @@ test('后续场次无法拆分时预检全部批次，前面的场次也不触�
  assert.equal(calls,0);
 });
 
-test('专业项目达到五分钟先规划章节，短片和已有完整剧本不强制重新分章',()=>{
+test('专业项目达到三分钟先规划章节，短片和已有完整剧本不强制重新分章',()=>{
  const s=state();s.project_id='12345678-1234-1234-1234-123456789abc';
- s.duration_ms=299000;
+ s.duration_ms=179000;
  assert.equal(api.nextTask(s).action,'submit');
- s.duration_ms=300000;
+ s.duration_ms=180000;
  const task=api.nextTask(s);
  assert.deepEqual(task.tool_arguments,{action:'chapter_plan',projectId:s.project_id,expectedRevision:s.revision});
- const next=api.defineChapters(s,['1','2'].map(id=>({...chapter(id),duration_ms:150000})),s.revision);
+ const next=api.defineChapters(s,['1','2'].map(id=>({...chapter(id),duration_ms:90000})),s.revision);
  assert.equal(api.nextTask(next).action,'chapter_submit');
  s.artifacts.script={revision:2,data:piece('1')};
  assert.equal(api.nextTask(s).action,'approve');

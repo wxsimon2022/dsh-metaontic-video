@@ -1,3 +1,4 @@
+import { MAX_VIDEO_SECONDS } from '../../shared/constants/limits.js';
 import { fetchActualCost } from '../video-generation/workflow/actual-cost.js';
 import { createPlanner } from './ai-planner.js';
 import { randomUUID } from 'node:crypto';
@@ -147,6 +148,7 @@ export function createCanvasVideoService(ctx,liveConfig) {
         source=await sourceClip(input.previousId);
         if (source.identity!==submissionIdentity(config)) return reject('请切回生成原片时的渠道和密钥，再进行续拍。');
         inputSeconds=await measureClip(await localClip(source.id),config);
+        if (inputSeconds + input.duration > MAX_VIDEO_SECONDS) return reject(`原片与续拍合计不能超过${MAX_VIDEO_SECONDS}秒。`);
       } catch { return reject('无法核实原片时长，请检查视频版本、下载地址和 FFprobe。未提交续拍。'); }
     }
     let prepared:Awaited<ReturnType<typeof buildGenerationBody>> | ReturnType<typeof buildRequestBody>;

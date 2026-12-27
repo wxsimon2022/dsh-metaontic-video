@@ -67,7 +67,7 @@ export function scriptTool(config: any) {
       render(_args: any, value: any) {
         const plan = Array.isArray(value?.plan) ? value.plan.map((step: any) => `${step.seconds}秒`).join(' + ') : '';
         const header = [`文本模型：${String(value?.model || '未注明')}`, `目标时长：${Number(value?.totalSeconds) || 0} 秒`, `生成计划：${plan || '未注明'}`, `画幅/清晰度：${String(value?.ratio || '')} / ${String(value?.resolution || '')}`];
-        if(value?.qualityCheck)header.push('生成前检查 · '+(value.direction.mode==='quick'?'快速':'标准')+' · '+value.qualityCheck.segments+'段，识别到'+value.qualityCheck.shots+'镜',...value.qualityCheck.warnings);
+        if(value?.qualityCheck)header.push('生成前检查 · '+(value.direction.mode==='deep'?'深度':value.direction.mode==='quick'?'快速':'标准')+' · '+value.qualityCheck.segments+'段，识别到'+value.qualityCheck.shots+'镜',...value.qualityCheck.warnings);
         if (value?.directorReview) header.push(value.directorReview);
         if (value?.storyboardArguments) header.push(`先把下方完整脚本作为独立消息发到用户可见正文，发送完成后再调用 video_project 保存脚本并生成分镜；勿在同一条消息中并行调用。若返回 SCRIPT_CAPTURE_MISSING，先补发正文，不要原样重试。参数：${JSON.stringify(value.storyboardArguments)}`);
         const note=value?.commercialDisclosureStatus==='SAFE_DISCLOSURE_ADDED'?'\n注意：脚本未提供可追溯商品资料清单，已加入安全占位说明，商品主张需按原始资料核对。':'';

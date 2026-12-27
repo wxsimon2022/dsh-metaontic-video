@@ -144,7 +144,7 @@ export const MIN_SEGMENT_SECONDS = 4;
 export const MAX_SEGMENT_SECONDS = 15;
 
 /**
- * 单条成片的目标时长上限：普通生成、专业项目与续拍统一为 300 秒。
+ * 单条成片的目标时长上限：普通生成、专业项目与续拍统一为 180 秒。
  * 段数越少接缝越少，仍逐段审核与确认费用。
  */
 export const MAX_TOTAL_SECONDS = MAX_VIDEO_SECONDS;
