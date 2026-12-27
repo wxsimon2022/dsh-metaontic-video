@@ -13,7 +13,7 @@ const TOOL_TITLES: Record<string, string> = {
 };
 
 const FILM_ACTION_TITLES: Record<string, string> = {
-  create: '创建专业创作项目',
+  create: '准备分阶段审核',
   read: '读取创作项目',
   validate: '检查创作资料',
   submit: '提交创作阶段成果',
@@ -90,7 +90,7 @@ export function presentChineseToolCall(name: string, rawArgs: unknown) {
     title = action === 'independent_review' ? '质量审核 · 独立审核'
       : action === 'route' && intentRole ? `${intentRole} · 创作意图匹配`
       : ['submit', 'approve'].includes(action) && stageRole ? `${stageRole} · ${FILM_ACTION_TITLES[action]}`
-        : FILM_ACTION_TITLES[action] || '专业创作项目';
+        : FILM_ACTION_TITLES[action] || '分阶段审核';
   }
   if (name === 'video_project') title = VIDEO_PROJECT_ACTION_TITLES[String(args.action)] || '视频制作项目';
   return title ? { card: 'generic' as const, title } : undefined;

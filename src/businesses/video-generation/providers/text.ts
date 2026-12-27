@@ -76,7 +76,7 @@ export function scriptPrompt(brief: any) {
         ? '深度创作：在一份脚本内设计开场、发展和回扣。每场明确视觉主体、前后景、主光和视线轴，镜头写明从哪里看、为何移动、在何处停稳。沿用上一场的动作、形状或环境声转场；切换地点时先交代空间关系。复核主体外观、道具归属、光向和时间变化，不虚构地标或商品细节。固定机位和一镜到底要求优先。'
         : '标准创作：以动作或视线串起空间、细节与反应。明确主光方向、焦点转移、机位起止和停稳时机，跨段沿用上一镜人物站位与运动方向。用户指定长镜头优先。',
     directorPlan(idea,effectiveWorkType||'',seconds,brief.subjectType==='scenery'||brief.choice==='no_characters',ratio),
-    direction(idea, [brief.creative_profile?.genres,brief.style_profile,effectiveWorkType].filter(Boolean).join(' '),'quick',brief.subjectType==='scenery'||brief.choice==='no_characters'),
+    direction(idea, [brief.creative_profile?.genres,brief.style_profile,effectiveWorkType].filter(Boolean).join(' '),'quick',brief.subjectType==='scenery'||brief.choice==='no_characters',brief.creationMode==='deep'),
     '只在本次写作内进行最多两轮自检。首轮排查重复推进、无动机切镜、事件无因果或时长超载，次轮只修问题段并复核接缝和原话。每段内按事件写出开始、变化和落点，短句也留反应时间。保持表头、每段一行、原时长及台词不变。不要输出自检、分数或分析过程。',
     composePromptRules('quick', writingProfileInstructions(effectiveWorkType), creative.selected.styles ? '' : visualStyleInstructions(brief?.style_profile, 'quick'), creative, {
       queryText: idea, duration: seconds, aspectRatio: ratio, mode: scriptInputMode(brief),

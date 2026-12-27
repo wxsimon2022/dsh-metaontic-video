@@ -53,8 +53,8 @@ test('会话阶段只由成功的工具结果更新，兼容header.id和匿名�
 });
 
  test('普通创作走完整方案一次审核，专业旧项目与独立终审保持明确边界',()=>{
- assert.match(api.FILM_WORKFLOW_GUIDANCE,/由用户选择普通或专业创作.*普通创作用video_project直接制作/);
- assert.match(api.FILM_WORKFLOW_GUIDANCE,/用户选择专业创作.*专业分阶段或独立终审.*已有film_project/);
+ assert.match(api.FILM_WORKFLOW_GUIDANCE,/不询问创作模式.*默认用video_project直接制作/);
+ assert.match(api.FILM_WORKFLOW_GUIDANCE,/明确要求分阶段批准或独立终审.*已有film_project/);
  assert.match(api.FILM_WORKFLOW_GUIDANCE,/不将旧项目静默切换或自动批准/);
  assert.doesNotMatch(api.FILM_WORKFLOW_GUIDANCE,/目标15–3600秒时优先使用film_project/);
  });

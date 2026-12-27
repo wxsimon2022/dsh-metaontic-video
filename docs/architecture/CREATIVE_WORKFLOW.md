@@ -1,6 +1,6 @@
 # V7.0｜创作工作流
 
-现行快速/专业/设计师链路见 [当前架构](CURRENT_ARCHITECTURE.md)。快速路线由 `video_project.prepare`、`video_script` 和脚本呈现合作；专业路线由 [nextTask 与 compileProduction](../../src/businesses/film-production/workflows/workflow.engine.ts) 及 [routeIntent](../../src/businesses/film-production/roles/index.ts) 处理。V7.0 候选设计复用两个入口，在程序内统一判定「下一许可动作」，用户仍通过既有宿主对话与审批交互。
+现行视频创作与设计师链路见 [当前架构](CURRENT_ARCHITECTURE.md)。视频创作统一由 `video_project.prepare`、`video_script` 和脚本呈现合作；按需分阶段审核由 [nextTask 与 compileProduction](../../src/businesses/film-production/workflows/workflow.engine.ts) 及 [routeIntent](../../src/businesses/film-production/roles/index.ts) 处理。V7.0 候选设计复用两个入口，在程序内统一判定「下一许可动作」，用户仍通过既有宿主对话与审批交互。
 
 ```mermaid
 flowchart TD
@@ -10,7 +10,7 @@ flowchart TD
   R -->|只改对白或局部内容| Patch["按实体修订，标出受影响下游"]
   R -->|已有完整稿| Import["校验、保存并定位所缺审批"]
   R -->|需求不足| Ask["只补影响下一步的必需项"]
-  R -->|新创意且需求足够| Draft["按类型选快速剧本或专业创作"]
+  R -->|新创意且需求足够| Draft["统一准备方案，按需分阶段审核"]
   Ask --> Draft
   Draft --> Script["保存并展示当前脚本"]
   Import --> Script

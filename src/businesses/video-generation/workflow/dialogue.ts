@@ -5,12 +5,12 @@ import { writeProject } from './project.repository.js';
 import { dictionReview } from '../director/diction.js';
 import { cameraSequence, repeatedMoves } from '../director/direction.js';
 
-// Infer writing depth within the regular workflow. Only the conversation selects the project type.
+// Writing depth changes the script guidance, never the approval path.
 function signals(idea: string) {
   const brief = idea.replace(/“[^”]*”|「[^」]*」|"[^"]*"|\{[^}]*\}/g, ' ');
-  const text = brief.replace(/(?:不要|不用|无需|不需要|不做|避免|禁止)(?:使用|采用|切换到|走|做)?(?:多角色|群像|多场景|多幕|分章|分阶段审[批核]|独立终审|专业(?:创作|模式)|对白|对话|剧情)/g, ' ');
-  const cast = /多角色|群像|多人(?:物|剧情)|多主角|[三四五六七八九十3-9](?:个|位)?(?:角色|主角)/.test(text);
-  const scenes = /多场景|多个场景|跨场景|多地点|多幕|多条故事线|多线叙事/.test(text);
+  const text = brief.replace(/(?:不要|不用|无需|不需要|不做|避免|禁止)(?:使用|采用|切换到|走|做)?(?:多角色|群像|双主角|双人对话|两人对话|多场景|多幕|分章|分阶段审[批核]|独立终审|专业(?:创作|模式)|对白|对话|剧情)/g, ' ');
+  const cast = /多角色|群像|双主角|双人对话|两人对话|多人(?:物|剧情)|多主角|[三四五六七八九十3-9](?:个|位)?(?:角色|主角)/.test(text);
+  const scenes = /多场景|多个场景|跨场景|转场到|切换到另一(?:地点|场景|城市)|多地点|多幕|多条故事线|多线叙事/.test(text);
   const drama = /短剧|连续剧|剧情|故事|微电影/.test(text);
   return {cast, scenes, drama,
     complex: (cast && (scenes || drama)) || (scenes && drama) || /分章|多幕剧|多线叙事/.test(text),
@@ -21,7 +21,7 @@ function signals(idea: string) {
 // Once prepared, a regular project always stays on its original approval path.
 export function dialogueMode(idea:string, seconds:number, choice?:string) {
   const request = signals(idea);
-  const detailed = request.scenes || request.cast || (seconds > 15 && request.visual);
+  const detailed = request.complex || request.scenes || request.cast || (seconds > 15 && request.visual);
   const simple = seconds <= 15 && !request.drama && !request.dialogue && !request.complex;
   const automatic = detailed ? 'deep' : simple ? 'quick' : 'standard';
   const mode = choice === 'quick' || choice === 'standard' ? choice : automatic;
