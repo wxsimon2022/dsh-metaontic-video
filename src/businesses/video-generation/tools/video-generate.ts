@@ -1,14 +1,12 @@
-import { shotMaterials } from '../workflow/shot-materials.js';
+import { segmentInputs } from '../workflow/execution-plan.js';
 import { executeSegmentPlan } from '../workflow/segment-executor.js';
 import { initialCharacterReferences } from '../workflow/character-references.js';
 /** tools/video-generate：从宿主入口拆出的独立职责模块。 */
 import { MAX_TOTAL_SECONDS, MAX_SEGMENTS, resolveResolution } from '../config.js';
 import { modelMaxSeconds, resolveTargetPlan, resolveSegmentPrompts } from '../workflow/planning.js';
 import { SEGMENT_OUTPUT_SCHEMA, renderVideoResult } from './results.js';
-import { snapshotConfig, resolveApiKey, assertConfigured, isOmniExtendModel, resolveModel } from '../providers/connection.js';
+import { snapshotConfig, resolveApiKey, assertConfigured } from '../providers/connection.js';
 import { assertResumeConnection, saveProgress, resumeDirOf, readPauseFile, resumePlanFrom, pickResumeOptions } from '../workflow/resume.js';
-import { buildSegmentExecutionPrompt } from '../prompts/generation.js';
-import { reviewedSegmentAudio } from '../providers/seedance-prompt.js';
 import { buildGenerationBody, buildRequestBody } from '../providers/seedance.js';
 import { resolveOutputDir, allocateStamp, fileStamp } from '../utils/files.js';
 import { describeIncompleteRun, runSegmentDelivery, skipMergeDelivery } from '../workflow/segment-run.js';
@@ -296,33 +294,12 @@ export function videoTool(liveConfig, deps, ctx) {
           characterReferences: state.characterReferences,
         }),
         buildStep: async ({ step, position, state }) => {
-          const focusedPrompt = suppliedPrompts
-            ? args.productionStrategy==='independent_shots'
-              ? `【独立镜头 ${position+1}/${fullPlan.length}】只执行本镜动作与对白，不引用或重演其他镜头，不假设存在视频1。镜头之间以剪辑衔接。\n${suppliedPrompts[position]}`
-              : buildSegmentExecutionPrompt({ prompt: suppliedPrompts[position], kind: step.kind, index: position, count: fullPlan.length })
-            : prompt;
-          const stepArgs = {
-            ...resumeOptions,
-            ...args,
-            characterReferences: state.characterReferences,
-            prompt: focusedPrompt,
-            generateAudio: reviewedSegmentAudio(suppliedPrompts?.[position], args.generateAudio),
-            duration: step.seconds,
-            // 这条流程是「先直出再向后续拍」，分段的拼接顺序固定为向后延长。
-            direction: 'backward',
-            startAt: step.kind === 'extend' && isOmniExtendModel(resolveModel(config)) ? state.cursor : undefined,
-          };
+          const stepArgs = segmentInputs(config, { ...resumeOptions, ...args, prompt, segmentPrompts: suppliedPrompts },
+            step, position, fullPlan.length, state.cursor, state.characterReferences);
           let body;
           let seconds;
           if (step.kind === 'generate') {
-            const initialArgs = shotMaterials(stepArgs,position,fullPlan.length);
-            if (state.characterReferences.length) {
-              if (!initialArgs.firstFrameUrl && !initialArgs.lastFrameUrl && (!initialArgs.referenceImages || args.characterReferenceImages === undefined))
-                initialArgs.referenceImages = state.characterReferences.map(item => item.image_url.url);
-              else if (args.productionStrategy!=='independent_shots' && stepArgs.firstFrameUrl && args.characterReferenceImages === undefined)
-                initialArgs.firstFrameUrl = state.characterReferences[0].image_url.url;
-            }
-            const generated = await buildGenerationBody(config, initialArgs, step.seconds, {
+            const generated = await buildGenerationBody(config, stepArgs, step.seconds, {
               signal: exec?.signal,
             });
             body = generated.body;

@@ -1,3 +1,4 @@
+import { mediaWarnings } from '../workflow/delivery-check.js';
 import { reportOutcome, outcomeError } from '../../../platform/telemetry/outcomes.js';
 import { diagnosticError, timedStage } from '../../../shared/utils/timing.js';
 /** media/merge：从宿主入口拆出的独立职责模块。 */
@@ -334,6 +335,9 @@ export async function downloadSegmentsAndMerge(config, {
       bytes: (await stat(dest)).size });
 
     const media = probed[index];
+    for (const warning of mediaWarnings(media, segment.kind === 'generate' ? segment.seconds : undefined)) {
+      if (notes.length < 12) notes.push(`第${segment.index}段：${warning}`);
+    }
     if (media?.durationSeconds) {
       segment.durationSeconds = Number(media.durationSeconds.toFixed(2));
       const tolerance = Math.max(
@@ -413,7 +417,9 @@ export async function downloadSegmentsAndMerge(config, {
     if (prepared.cuts.length) {
       notes.push(`已按${String(ref(config, 'seamTrimSeconds', '')).trim() ? '手动设置' : '模型默认策略'}裁剪接缝：${prepared.cuts.map((cut) => `第 ${cut.index} 段：头部 ${cut.seconds.toFixed(3)} 秒、尾部 ${cut.tailSeconds.toFixed(3)} 秒`).join('；')}。原始分段未改动；实际成片会缩短，不补帧凑时长。`);
     }
-    const actual = await probeMedia(finalPath, config, signal);
+    const actual = await timedStage('final_probe', () => probeMedia(finalPath, config, signal));
+    const trim = prepared.cuts.reduce((sum, cut) => sum + cut.seconds + (cut.tailSeconds || 0), 0);
+    notes.push(...mediaWarnings(actual, deliveredSeconds - trim));
     await appendRequestLog({ event: 'merge_completed', videoPath: finalPath, mode: merged.mode,
       actualSeconds: actual?.durationSeconds, sourceCount: segments.length });
     if (merged.trimmed?.length) {

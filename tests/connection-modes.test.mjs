@@ -7,6 +7,8 @@ import {api} from './module-test-api.mjs';
 const source = sourceOf('businesses/media/providers/credential', 'businesses/video-generation/providers/connection', 'businesses/image-generation/character-view', 'businesses/image-generation/approval', 'businesses/video-generation/workflow/approval');
 function harness({ serviceAvailable = true } = {}) {
   const context = vm.createContext({ ratios, characterChoiceGate: async () => null,
+    rebuildFailedStep: api.rebuildFailedStep, characterSources: api.characterSources, segmentInputs: api.segmentInputs, compileGeneration: api.compileGeneration, compileExtension: api.compileExtension,
+    resolveOutputDir: async () => ".", timedStage: (_, run) => run(), deliveryCheck: async () => "",
     METAONTIC_BASE_URL: 'https://ai.bileego.com',
     SERVICE_MODE_AVAILABLE: serviceAvailable,
     SERVICE_UNAVAILABLE_MESSAGE: 'MetaOnticVideo 服务端方式暂时不可用：请在插件设置页把「接入方式」改为 MetaOntic AI 或火山引擎直连，填好 API密钥保存后重试。',

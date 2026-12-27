@@ -1,3 +1,5 @@
+import { verifyConfirmation } from './confirmation.js';
+import { recoveryOnly } from './recovery.js';
 import { inspectFootage, footageSummary, reviewSheet } from '../director/footage.js';
 import { resolveBinary, runProcess } from '../media/ffmpeg.js';
 import path from 'node:path';
@@ -110,7 +112,7 @@ export async function assertProjectApproved(config, exec, args) {
       return;
     }
     // 原任务查询与交付恢复不产生新费用，兼容旧断点。
-    if (saved.pendingTask || saved.deliveryPending) return;
+    if (recoveryOnly(saved)) return;
     if (!saved.options?.projectId) {
       const changed = Object.keys(args).some(k => !['resume', 'cumulativePreview', 'merge', 'outputDir', 'referenceImagesReviewed'].includes(k));
       if (changed) throw Object.assign(new Error('旧进度只可沿原参数续做；变更方案请新建项目并审核。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'resume' });
@@ -158,6 +160,7 @@ export async function projectCharacterGate(_config, exec, args) {
 /** 宿主审批后执行前再核验，避免等待审批期间脚本/配置变化，亦覆盖直接工具执行。 */
 export function withProjectApproval(tool, config) {
   return { ...tool, async execute(args, exec) {
+    await verifyConfirmation(config, exec, tool.name, args, productionFingerprint(config, tool.name, args));
     await assertSegmentReviewed(exec, args || {});
     const checked = await assertProjectApproved(config, { ...exec, name: tool.name }, args || {});
     // Query/delivery-only resumes bypass billing approval. Update only their original outcome.

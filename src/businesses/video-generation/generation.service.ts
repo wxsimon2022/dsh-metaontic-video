@@ -1,10 +1,11 @@
+import { captureConfirmation } from './workflow/confirmation.js';
 import { registerCanvasVideos } from '../canvas/video-generation.js';
 import { mediaRuntime } from '../media/runtime.js';
 import type { BusinessModule, BusinessRuntime } from '../../app/bootstrap.js';
 import { createSegmentReview, assertSegmentReviewed, rememberSegmentProgress } from './workflow/segment-review.js';
 import { isVideoDirector } from './prompts/scope.js';
 import { projectTool } from './tools/video-project.js';
-import { assertProjectApproved, resolveApprovedVideoArgs, withProjectApproval } from './workflow/project.js';
+import { productionFingerprint, assertProjectApproved, resolveApprovedVideoArgs, withProjectApproval } from './workflow/project.js';
 import { createStoryboardReviewGuard } from './workflow/storyboard-review.js';
 import { createDeliveryOrderGuard } from './workflow/delivery-order.js';
 import { createScriptTracker } from './workflow/script-tracking.js';
@@ -103,7 +104,8 @@ function applyVideoBusiness(runtime: BusinessRuntime) {
       catch (error) { return { kind: 'deny', reason: error?.message || String(error) }; }
     }
     try {
-      return await preflightGate(ctx, config, exec);
+      return await preflightGate(ctx, config, exec, deps, saved =>
+        captureConfirmation(config, exec, exec.arguments, productionFingerprint(config, exec.name, exec.arguments), saved));
     } catch (error) {
       const message = error?.message || String(error);
       if (exec.name === 'video_setup') {

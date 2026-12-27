@@ -107,11 +107,39 @@ export function scriptStoryboardShots(script: string) {
   }));
 }
 
+/** Keep shot rows in the source storyboard. Project them onto the approved
+ * generation boundaries only if every cut fits without splitting an action. */
+function groupShots(rows: any[], plan: Array<{seconds:number}>) {
+  const grouped = [];
+  let index = 0;
+  for (const step of plan) {
+    let elapsed = 0;
+    const shots = [];
+    while (elapsed < step.seconds - 1e-6) {
+      const shot = rows[index++];
+      if (!shot || !(shot.duration > 0)) return rows;
+      elapsed += shot.duration;
+      shots.push(shot);
+    }
+    if (!shots.length || Math.abs(elapsed - step.seconds) > 1e-6) return rows;
+    grouped.push(shots.length === 1 ? shots[0] : {
+      ...shots[0], duration: elapsed, camera: shots[0].camera,
+      visual: shots.map((shot,i) => `镜头${i+1}：${shot.duration}秒 ${shot.camera} ${shot.visual}`).join('；'),
+      dialogue: shots.flatMap(shot => shot.dialogue), sfx: shots.map(shot => shot.sfx).filter(Boolean).join('；'),
+    });
+  }
+  return index === rows.length ? grouped : rows;
+}
+
 /** 审核前必须闭合的结构契约；错误一次列清楚，避免用户批准一个执行不了的脚本。 */
 export function validateStoryboardPlan(script: string, plan: Array<{ kind?: string; seconds: number }>, totalSeconds?: number) {
   const table = inspectStoryboardTable(script);
   const errors = [...table.errors];
   const expectedRows = Array.isArray(plan) ? plan : [];
+  if (!errors.length && expectedRows.length && table.rows.length > expectedRows.length
+      && table.header.some(value => /^(镜号|镜头号?|分镜编号|shot)$/i.test(value))) {
+    table.rows = groupShots(table.rows, expectedRows);
+  }
   if (table.rows.length !== expectedRows.length) {
     errors.push(`分镜表有${table.rows.length}行，生成计划需要${expectedRows.length}行，逐行时长为 ${expectedRows.map(step=>step.seconds).join("、")} 秒。按生成段组织，一段内多个镜头写在同一行，保留原动作与对白，不新增生成段`);
   }

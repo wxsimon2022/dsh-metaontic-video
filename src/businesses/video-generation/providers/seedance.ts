@@ -27,7 +27,7 @@ export function normalizeReferenceUrl(value) {
   return url;
 }
 
-export function buildRequestBody(config, args, referenceVideoUrl) {
+export function compileExtension(config, args) {
   const model = resolveModel(config);
   const seconds = clampInteger(
     args.duration,
@@ -51,6 +51,11 @@ export function buildRequestBody(config, args, referenceVideoUrl) {
     referenceAssets: ['reference_video', ...characters.map(() => 'reference_image' as const)],
     startAt, transitionMode: mode, direction, wording, transitionDescription: args.transitionDescription,
   });
+  return { model, seconds, resolution, generateAudio, characters, compiled };
+}
+
+export function buildRequestBody(config, args, referenceVideoUrl) {
+  const { model, seconds, resolution, generateAudio, characters, compiled } = compileExtension(config, args);
   assertSeedancePrompt(compiled);
   const body = { ...parseExtraParams(config) };
   body.model = model;
@@ -77,13 +82,10 @@ export function buildRequestBody(config, args, referenceVideoUrl) {
   return { body, seconds, notes: compiled.issues.filter(issue => issue.level === 'WARNING').map(issue => issue.message) };
 }
 
-export async function buildGenerationBody(config, args, seconds, options: { signal?: AbortSignal } = {}) {
+export function compileGeneration(config, args, seconds) {
   const { refs } = validateImageRoles(args, resolveModel(config));
   const prompt = String(args.prompt ?? '').trim();
   const ratio = args.ratio || ref(config, 'ratio', 'adaptive');
-  const frameSize = imageTargetSize(ratio);
-  const fit = frameSize ? { size: frameSize, config, signal: options.signal } : null;
-
   const model = resolveModel(config);
   const resolution = resolveResolution(config, args);
   const generateAudio = args.generateAudio ?? ref(config, 'generateAudio', true);
@@ -94,6 +96,14 @@ export async function buildGenerationBody(config, args, seconds, options: { sign
   const compiled = compileSeedancePrompt({
     model, mode: 'generate', creativeIntent: prompt, seconds, ratio, resolution, generateAudio, referenceAssets: assets,
   });
+  return { model, resolution, generateAudio, refs, compiled, ratio };
+}
+
+export async function buildGenerationBody(config, args, seconds, options: { signal?: AbortSignal } = {}) {
+  const { model, resolution, generateAudio, refs, compiled, ratio } = compileGeneration(config, args, seconds);
+  const frameSize = imageTargetSize(ratio);
+  const fit = frameSize ? { size: frameSize, config, signal: options.signal } : null;
+
   assertSeedancePrompt(compiled);
   // Asset resolution starts only after local prompt and parameter validation.
   const content: Array<Record<string, unknown>> = [{ type: 'text', text: compiled.prompt }];
@@ -145,7 +155,7 @@ export async function buildGenerationBody(config, args, seconds, options: { sign
 /** 创建任务并等到结束；超时、取消、失败都归一化成同一形状。 */
 async function runTaskOnce(config, body, signal, progress: { taskId?: string; onCreated?: (taskId: string) => Promise<void>; scope?: string; exec?: any } = {}): Promise<TaskResult> {
   return withGenerationProgress(progress.exec, async () => {
-    const created = progress.taskId ? null : await guardedSubmit(config, resolveSubmitPath(config), body, signal, progress.scope);
+    const created = progress.taskId ? null : await timedStage('video_submit', () => guardedSubmit(config, resolveSubmitPath(config), body, signal, progress.scope));
     const taskId = progress.taskId || extractTaskId(created);
     await appendRequestLog({ event: 'task_created', taskId, model: body?.model, duration: body?.duration });
     if (!taskId) throw Object.assign(new Error('创建任务失败：响应中缺少任务 ID。'), { code: 'provider_bad_response', requestPhase: 'submit' });
