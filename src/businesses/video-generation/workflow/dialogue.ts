@@ -5,14 +5,30 @@ import { writeProject } from './project.repository.js';
 import { dictionReview } from '../director/diction.js';
 import { cameraSequence, repeatedMoves } from '../director/direction.js';
 
+// Infer writing depth within the regular workflow. Only the conversation selects the project type.
+function signals(idea: string) {
+  const brief = idea.replace(/“[^”]*”|「[^」]*」|"[^"]*"|\{[^}]*\}/g, ' ');
+  const text = brief.replace(/(?:不要|不用|无需|不需要|不做|避免|禁止)(?:使用|采用|切换到|走|做)?(?:多角色|群像|多场景|多幕|分章|分阶段审[批核]|独立终审|专业(?:创作|模式)|对白|对话|剧情)/g, ' ');
+  const cast = /多角色|群像|多人(?:物|剧情)|多主角|[三四五六七八九十3-9](?:个|位)?(?:角色|主角)/.test(text);
+  const scenes = /多场景|多个场景|跨场景|多地点|多幕|多条故事线|多线叙事/.test(text);
+  const drama = /短剧|连续剧|剧情|故事|微电影/.test(text);
+  return {cast, scenes, drama,
+    complex: (cast && (scenes || drama)) || (scenes && drama) || /分章|多幕剧|多线叙事/.test(text),
+    visual: /宣传片|纪录片|城市宣传|地域宣传|文旅|多机位/.test(text),
+    dialogue: /对白|对话|反转|对谈|互怼|两人交谈/.test(text) || /[：:]\s*[“「{]/.test(idea)};
+}
+
+// Once prepared, a regular project always stays on its original approval path.
 export function dialogueMode(idea:string, seconds:number, choice?:string) {
-  const complex=/多角色|群像|多场景|多幕|分章|独立终审|分阶段批准/.test(idea);
-  const recommended=complex && seconds>=15 ? 'professional'
-    : !complex && seconds<=15 && !/对白|对话|反转|剧情|短剧/.test(idea) ? 'quick' : 'standard';
-  // A recommendation never moves an ordinary project into the separate approval workflow.
-  const mode=choice==='quick'||choice==='standard'?choice:recommended==='quick'?'quick':'standard';
-  return {mode,recommended,reason:recommended==='professional'?'多线内容建议分阶段审核，切换前需用户确认。'
-    :recommended==='quick'?'单一短场景，集中一个动作和一个记忆点。':'分镜组织情绪节奏，逐段核对连续性。'};
+  const request = signals(idea);
+  const detailed = request.scenes || request.cast || (seconds > 15 && request.visual);
+  const simple = seconds <= 15 && !request.drama && !request.dialogue && !request.complex;
+  const automatic = detailed ? 'deep' : simple ? 'quick' : 'standard';
+  const mode = choice === 'quick' || choice === 'standard' ? choice : automatic;
+  const reason = mode === 'quick' ? '集中一个动作和一个记忆点。'
+    : mode === 'deep' ? '在同一份方案中核对场景转换、镜头节奏与连续性。'
+    : '按动作和对白组织镜头，保留反应时间。';
+  return {mode,recommended:automatic,reason};
 }
 
 export async function collectBrief(ctx,exec,data,args) {

@@ -279,7 +279,7 @@ for (const toolName of ['video_generate', 'video_extend']) test(`${toolName}: 30
  h.flags.videoReject=false;
  const tool=h.tools.get(toolName);
  const initial={prompt:'story',segmentPrompts:['first scene','second scene'],merge:false,resolution:'480p'};
- const first=await tool.execute(toolName==='video_generate'?{...initial,duration:30}:{...initial,videoUrl:'https://example.com/source.mp4',duration:15,segments:2},h.exec);
+ const first=await tool.execute(toolName==='video_generate'?{...initial,duration:30}:{...initial,inputVideoSeconds:10,videoUrl:'https://example.com/source.mp4',duration:15,segments:2},h.exec);
  assert.equal(first.paused,true);
  assert.equal(h.videos,1);
  const args={resume:first.resumeDir};
@@ -330,7 +330,7 @@ for(const toolName of ['video_generate','video_extend']) test(`${toolName}: appr
  h.flags.videoReject=false;
  const transition='承接视频1末尾的点头动作，切到女子中景，原配乐连续。';
  const initial={prompt:'镜头1：人物缓慢抬头回应。',segmentPrompts:['镜头1：男子放下茶杯。','镜头1：女子抬头回应。'],transitionDescription:transition,merge:false,resolution:'480p'};
- const first=await h.tools.get(toolName).execute(toolName==='video_generate'?{...initial,duration:30}:{...initial,videoUrl:'https://example.com/source.mp4',duration:15,segments:2},h.exec);
+ const first=await h.tools.get(toolName).execute(toolName==='video_generate'?{...initial,duration:30}:{...initial,inputVideoSeconds:10,videoUrl:'https://example.com/source.mp4',duration:15,segments:2},h.exec);
  assert.equal(first.paused,true);
  const record=JSON.parse(await readFile(path.join(first.resumeDir,'paused-plan.json'),'utf8'));
  assert.equal(record.options.transitionDescription,transition);
@@ -365,7 +365,7 @@ test('video_config is read-only: no global continuation mode, no conversation-si
 for(const toolName of ['video_generate','video_extend']) test(`${toolName}: resume retains script continuation mode after global config changes`,()=>fixture(async h=>{
  h.flags.videoReject=false;h.config.mode='continuous';
  const initial={prompt:'人物继续说话',segmentPrompts:['第一段新动作','第二段新对白'],mode:'closeup',merge:false};
- const first=await h.tools.get(toolName).execute(toolName==='video_generate'?{...initial,duration:30}:{...initial,videoUrl:'https://example.com/source.mp4',duration:15,segments:2},h.exec);
+ const first=await h.tools.get(toolName).execute(toolName==='video_generate'?{...initial,duration:30}:{...initial,inputVideoSeconds:10,videoUrl:'https://example.com/source.mp4',duration:15,segments:2},h.exec);
  const record=JSON.parse(await readFile(path.join(first.resumeDir,'paused-plan.json'),'utf8'));assert.equal(record.options.mode,'closeup');
  h.config.mode='continuous';
  await h.tools.get(toolName).execute({resume:first.resumeDir},h.exec);
@@ -410,7 +410,7 @@ test('video_extend carries explicitly selected character images through resume',
  h.flags.videoReject=false;
  const tool=h.tools.get('video_extend');
  const images=['https://example.com/face.png'];
- let result=await tool.execute({prompt:'角色继续说话',videoUrl:'https://example.com/input.mp4',duration:5,segments:2,characterReferenceImages:images,merge:false},h.exec);
+ let result=await tool.execute({prompt:'角色继续说话',inputVideoSeconds:10,videoUrl:'https://example.com/input.mp4',duration:5,segments:2,characterReferenceImages:images,merge:false},h.exec);
  assert.equal(result.paused,true);result=await tool.execute({resume:result.resumeDir},h.exec);
  assert.equal(result.status,'succeeded');
  for(const call of h.calls.filter(c=>c.body?.content))assert.deepEqual(call.body.content.filter(x=>x.type==='image_url').map(x=>x.image_url.url),images);

@@ -48,7 +48,7 @@ export function extendTool(liveConfig, deps, ctx) {
           type: 'string',
           description: '本段要续拍的剧情内容与人物设定；不要在提示词里重复已发生的情节。',
         },
-        inputVideoSeconds: { type: 'number', minimum: 0.001, description: '已有输入视频的真实时长（秒），用于费用预估；须核实素材，不猜测。续做自动读取上一段时长。' },
+        inputVideoSeconds: { type: 'number', minimum: 0.001, description: '首次续拍必填，传已核实的原片秒数，用于校验总时长和估价。恢复时沿用原片秒数。' },
         videoUrl: {
           type: 'string',
           description: '参考视频的公网 URL（https:// 或 http://）。与 taskId 二选一。',
@@ -198,7 +198,9 @@ export function extendTool(liveConfig, deps, ctx) {
       const lastOptions = resume ? (resume.options || {}) : {};
       const direction = (args?.direction ?? lastOptions.direction) === 'forward' ? 'forward' : 'backward';
       const wording = (args?.wording ?? lastOptions.wording) === 'after' ? 'after' : 'extend';
-      validateExtensionDuration(config, args);
+      const recover = resume && (resume.pendingTask || resume.deliveryPending || args.cumulativePreview === true ||
+        (resume.done === resume.plan.length && args.segments == null));
+      if (!recover) validateExtensionDuration(config, args);
       const requestedSegments = clampInteger(args?.segments, 1, MAX_SEGMENTS, 1);
       const secondsPerSegment = clampInteger(args?.duration ?? modelMaxSeconds(config), MIN_SECONDS, modelMaxSeconds(config), modelMaxSeconds(config));
       let referenceUrl = String(args?.videoUrl ?? '').trim();
@@ -236,15 +238,18 @@ export function extendTool(liveConfig, deps, ctx) {
           fullPlan.push({ kind: 'extend', seconds: secondsPerSegment });
         }
       }
-      else if (args?.segments != null) {
+      else if (!recover && args?.segments != null) {
         for (let index = 0; index < requestedSegments && fullPlan.length < MAX_SEGMENTS; index += 1) {
           fullPlan.push({ kind: 'extend', seconds: secondsPerSegment });
         }
       }
       const plannedExtensionSeconds = fullPlan.reduce((sum, step) => sum + step.seconds, 0);
-      const inputVideoSeconds = Number(args?.inputVideoSeconds);
-      const cumulativeSeconds = (Number.isFinite(inputVideoSeconds) && inputVideoSeconds > 0 ? inputVideoSeconds : 0) + plannedExtensionSeconds;
-      if (cumulativeSeconds > MAX_TOTAL_SECONDS) {
+      const inputVideoSeconds = Math.max(Number(lastOptions.inputVideoSeconds) || 0, Number(args?.inputVideoSeconds) || 0);
+      if (!recover && (!Number.isFinite(inputVideoSeconds) || inputVideoSeconds <= 0))
+        throw Object.assign(new Error('请先核实原片时长并传入 inputVideoSeconds，再继续续拍。'), {code:'MISSING_VIDEO_INPUT_DURATION',diagnosticField:'inputVideoSeconds'});
+      const cumulativeSeconds = inputVideoSeconds + plannedExtensionSeconds;
+      if (!recover) args.inputVideoSeconds = inputVideoSeconds;
+      if (!recover && cumulativeSeconds > MAX_TOTAL_SECONDS) {
         throw Object.assign(new Error(`视频总时长最长${MAX_TOTAL_SECONDS}秒（含输入视频与本次续拍）；请减少续拍段数或缩短每段时长，不会自动截短。`), { code: 'INVALID_DURATION' });
       }
       const plan = (resume?.deliveryPending || (resume && args.cumulativePreview === true)) ? [] : fullPlan.slice(doneBefore);

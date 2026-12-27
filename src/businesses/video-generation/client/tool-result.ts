@@ -68,7 +68,7 @@ export function toolSummary(toolName: string, block: any) {
   if(toolName==='video_script' && script?.version===1 && script.segments>0) {
     const rows=[['拍摄方案',[script.seconds+' 秒',script.segments+' 段','识别到 '+script.shots+' 镜'].join(' · ')],
       ['审前检查',script.warnings>0?script.warnings+' 条建议，请展开查看并核对原稿。':'请核对脚本与分镜。']];
-    return {title:script.mode==='quick'?'快速创作':'标准创作',state:script.warnings?'warn':'ok',stateLabel:'脚本已生成',rows,raw};
+    return {title:script.mode==='deep'?'深度创作':script.mode==='quick'?'快速创作':'标准创作',state:script.warnings?'warn':'ok',stateLabel:'脚本已生成',rows,raw};
   }
   const data = parseJson(raw);
   if (!data) return { title, state: 'done', stateLabel: '已完成', rows: [] as string[][], raw };
@@ -110,7 +110,7 @@ export function toolSummary(toolName: string, block: any) {
   }
   if(data.production?.phase)return phaseCard(data.production.phase,data.production,raw,data.planning);
   if(data.status==='route'&&data.nextTool==='film_project'){
-    push('下一步','确认片名后分阶段审核创意和剧本。');
+    push('下一步','沿用已填需求，分阶段审核创意和剧本。');
     return {title:'专业创作',state:'done',stateLabel:'待准备',rows,raw};
   }
   if(action==='review_segment'||(data.resumeDir && !data.projectId)) {
@@ -124,7 +124,7 @@ export function toolSummary(toolName: string, block: any) {
     const labels:Record<string,string>={subjectType:'画面主体',duration:'时长',ratio:'画幅',resolution:'清晰度'};
     if(Array.isArray(data.missingFields))push('待补充',data.missingFields.map(k=>labels[k]).filter(Boolean).join('、'));
     if(plan)push('制作规格',[plan.duration+' 秒',plan.ratio,plan.resolution?.toUpperCase?.(),plan.steps?.length+' 段'].join(' · '));
-    if(data.direction)push('创作模式',data.direction.mode==='quick'?'快速':'标准');
+    if(data.direction)push('创作模式',data.direction.mode==='deep'?'深度':data.direction.mode==='quick'?'快速':'标准');
     if(data.qualityCheck) {
       const check=data.qualityCheck;
       push('分镜',check.segments+' 段 · 识别到 '+check.shots+' 镜');

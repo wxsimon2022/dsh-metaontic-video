@@ -101,7 +101,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
     description: 'inspect_film 本地抽检已交付成片。compose_retake 传独立补拍项目 projectId，审片确认后只在本地导出新版。plan_retake 只读提取已审生成段和修改意见，不提交任务。先在完善创意的同一轮合并询问时长、画幅和清晰度，用户回答后prepare创建独立projectId并传已确认duration；主体类型必须区分人物、商品、空镜和已有参考图。人物选person；fixed_subject仅兼容旧项目。商品已有图片选provided_images；无图但用户明确希望补图时选product，商品图只能用create_image，不能进入人物角色图或真人风格流程。普通项目脚本只在正文生成一次：从video_script结果复制完整Markdown脚本路径scriptPath，贴出完整脚本后调storyboard并传captureScript:true，插件据此落script.md并就地渲染本版分镜示意图；若脚本已保存且路径确实存在才用captureScript:false。把示意图正文发出，再调review（复用scriptPath，不再传captureScript、不再重贴同版脚本）；普通项目review必须带上当前video_script返回的完整生成参数，尤其prompt、duration、ratio、resolution，不得省略。专业项目编译后直接用已绑定projectId调storyboard，省略scriptPath与captureScript；必须将工具返回的reviewArguments原样作为下一次调用参数，不重建、不翻译、不附加完整specification。使用presentation和reviewArguments。不要自己写绘图代码/SVG，也不要用写文件工具再把脚本写一遍。原始需求未写时长但已在完善创意中回答，也必须传确认的duration，禁止省略造成重复询问；只有从未确认时长才由工具兜底询问，未答不继续，禁止自行默认15秒。无出镜人物或角色的纯风景、空镜、物件展示、仅旁白视频选scenery，不询问角色图。主体素材路线绑定项目不随提示词改变。脚本、分镜、逐段生成提示词及完整制作参数准备后，正文完整展示，再review弹本版脚本审核（同版已通过不重复，改稿需重审）；通过后直接调用对应生成工具，工具付费审批即开始制作确认，不另弹开始制作问题。改稿或参数改变须review，status只读取真实状态。每段完成后先展示视频，再调用review_segment并传resume弹结果确认窗；这不属于重复制作确认，禁止跳过。不会生成或扣费。',
     parameters: { type: 'object', properties: {
       idea:{type:'string',minLength:1,maxLength:4000,description:'prepare 保存用户确认的创意原文，续做只传变化。'},
-      creationMode:{type:'string',enum:['auto','quick','standard','professional'],description:'普通创作可选快速或标准，auto 仅在普通路线内推荐。专业创作转 film_project。'},
+      creationMode:{type:'string',enum:['auto','quick','standard','professional'],description:'模式由用户在对话中选定。普通创作传 auto 在普通流程内确定写作深度，专业创作传 professional 转 film_project。已有项目沿用原模式。'},
       sourceProjectId:{type:'string',description:'仅新建补拍项目时沿用 prepareDraft 中的原项目编号。'},
       sourcePlan:{type:'string',description:'原方案版本，来自 plan_retake 的 prepareDraft。'},
       segmentIndex: {type:'integer',minimum:1,description:'plan_retake 要独立补拍的生成段号，从1开始，不是镜头号'},
@@ -238,10 +238,12 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         });
       }
       if (!['prepare', 'review'].includes(args.action)) throw Object.assign(new Error('未知项目操作。video_project 仅支持 prepare、status、storyboard、review、review_segment。新建普通项目用 prepare；专业项目的 create、read、submit 使用 film_project。'), { code: 'INVALID_PROJECT_ACTION', diagnosticField: 'action' });
+      if(args.action==='prepare' && args.duration != null && Number(args.duration)>MAX_TOTAL_SECONDS)
+        throw Object.assign(new Error(`视频最长${MAX_TOTAL_SECONDS}秒，请调整时长后再制作。`), {code:'INVALID_DURATION',diagnosticField:'duration'});
       let data = args.projectId ? await readProject(args.projectId, exec) : null;
       if(args.action==='prepare' && args.creationMode==='professional' && !data?.filmSource) {
         const duration=args.duration??data?.duration;
-        if(!duration||duration<15||duration>MAX_TOTAL_SECONDS)return {status:'pending',missingFields:['duration'],nextAction:'请确认专业创作时长（15–300 秒）或选择普通创作。'};
+        if(!Number.isInteger(duration)||duration<15||duration>MAX_TOTAL_SECONDS)return {status:'pending',missingFields:['duration'],nextAction:'请确认专业创作时长（15–180 秒）或选择普通创作。'};
         return {status:'route',nextTool:'film_project',durationSeconds:duration,sourceBrief:args.idea||data?.brief?.idea,
           ratio:args.ratio||data?.planning?.ratio,resolution:args.resolution||data?.planning?.resolution,
           nextAction:'沿用已答需求，确认片名后用 film_project create 分阶段制作，原项目保持不变。'};

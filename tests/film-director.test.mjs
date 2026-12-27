@@ -173,13 +173,13 @@ test('版本清单反映真实对象校验值，可读导出保留完整剧本',
  assert.notEqual(before.at(-1).sha256,after.at(-1).sha256);
  assert.equal(before[0].sha256,after[0].sha256);
 });
-test('300秒分章预算闭合，局部服装修改保留剧本并标记下游',()=>{
- const state=v31Project(300000);
+test('180秒分章预算闭合，局部服装修改保留剧本并标记下游',()=>{
+ const state=v31Project(180000);
  const original=JSON.stringify(state.artifacts.script);
  const next=api.reviseEntities(state,'assets',[{collection:'characters',entity:{...state.artifacts.assets.data.characters[0],costumes:[{costume_id:'co',character_id:'ch',description:'蓝色外套'}]}}],state.revision);
  assert.equal(JSON.stringify(next.artifacts.script),original);
  assert.deepEqual(next.artifacts.shots.stale_entity_ids,['sh']);assert.equal(next.artifacts.prompts.stale,true);
- const script=structuredClone(state.artifacts.script.data);script.chapters=[{chapter_id:'c1',duration_ms:150000,scene_ids:['sc1']},{chapter_id:'c2',duration_ms:150000,scene_ids:['sc2']}];script.scenes=[{scene_id:'sc1',chapter_id:'c1',duration_ms:150000},{scene_id:'sc2',chapter_id:'c2',duration_ms:150000}];script.dialogue=[];
+ const script=structuredClone(state.artifacts.script.data);script.chapters=[{chapter_id:'c1',duration_ms:90000,scene_ids:['sc1']},{chapter_id:'c2',duration_ms:90000,scene_ids:['sc2']}];script.scenes=[{scene_id:'sc1',chapter_id:'c1',duration_ms:90000},{scene_id:'sc2',chapter_id:'c2',duration_ms:90000}];script.dialogue=[];
  api.validateArtifact('script',script,state);
  script.scenes[1].duration_ms--;
  assert.throws(()=>api.validateArtifact('script',script,state),/SCENE_DURATION_MISMATCH/);

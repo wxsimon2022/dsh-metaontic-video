@@ -17,7 +17,7 @@ function harness({ serviceAvailable = true } = {}) {
     relayPreset: () => ({ baseUrl: 'https://ai.bileego.com', submitPath: '/doubao/api/v3/contents/generations/tasks', queryPath: '/doubao/api/v3/contents/generations/tasks/{task_id}' }),
     resumeDirOf: value => value || '',
     readPauseFile: async () => ({ operationState: {} }),
-    FIXED_RESOLUTION: '720p',
+    MAX_TOTAL_SECONDS:180, FIXED_RESOLUTION: '720p',
     estimateArgsFor: async (_config, _tool, args) => ({ ...args, remainingPlan: [{ kind: 'extend', seconds: 5 }] }),
     // 续做入口的确认要报「整条还差多少秒」，算的是剩下的分段时长。
     sumStepSeconds: steps => steps.reduce((total, step) => total + (step.seconds || 0), 0),

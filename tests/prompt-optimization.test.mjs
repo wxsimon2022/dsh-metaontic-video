@@ -2,7 +2,7 @@ import {sourceOf} from './source.mjs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-const api=vm.createContext({structuredClone,MAX_VIDEO_SECONDS:300,FORWARD_TRANSITION:'FORWARD_DEFAULT',CLOSEUP_TRANSITION:'CLOSEUP_DEFAULT',CONTINUOUS_TRANSITION:'CONTINUOUS_DEFAULT',isOmniExtendModel:()=>false});
+const api=vm.createContext({structuredClone,MAX_VIDEO_SECONDS:180,FORWARD_TRANSITION:'FORWARD_DEFAULT',CLOSEUP_TRANSITION:'CLOSEUP_DEFAULT',CONTINUOUS_TRANSITION:'CONTINUOUS_DEFAULT',isOmniExtendModel:()=>false});
 vm.runInContext(sourceOf('agents/prompts/dialogue-director','agents/prompts/sound-director','agents/skills/storytelling','agents/skills/cinematography','agents/skills/lighting','agents/skills/composition','agents/skills/performance','agents/skills/sound-design','agents/skills/editing','agents/skills/continuity','agents/quality/prompt-review','agents/adapters/model-execution','agents/contracts/cinematic-rules','app/prompt-scope','businesses/film-production/contracts/fields','businesses/film-production/roles/runtime-contract','businesses/film-production/prompts/guidance','businesses/video-generation/director/diction', 'businesses/video-generation/prompts/generation')+'\nObject.assign(globalThis,{createPromptScope,submissionContract,runtimeContract,FILM_WORKFLOW_GUIDANCE,buildExtensionPrompt,buildGenerationPrompt});',api);
 test('角色和提交契约不向创意、编剧注入资产字段或审核评分规则',()=>{
  for(const role of ['creative','screenwriter','storyboard','prompt-engineer'])assert.doesNotMatch(api.runtimeContract(role),/终审scores每个|score_evidence|assets 顶层必须/);
@@ -15,7 +15,7 @@ test('角色和提交契约不向创意、编剧注入资产字段或审核评�
 });
 test('章节和正文来源按项目策略决定，不要求章节项目重提整片',()=>{
  assert.match(api.FILM_WORKFLOW_GUIDANCE,/canonical_v1.*screenplay由工具渲染、可以省略/);
- assert.match(api.FILM_WORKFLOW_GUIDANCE,/达到300秒.*chapter_submit.*不重新submit整片聚合对象/);
+ assert.match(api.FILM_WORKFLOW_GUIDANCE,/达到180秒.*chapter_submit.*不重新submit整片聚合对象/);
  assert.match(api.FILM_WORKFLOW_GUIDANCE,/历史非章节项目沿其submit契约/);
  assert.doesNotMatch(api.FILM_WORKFLOW_GUIDANCE,/分批创作但按当前工具提交完整阶段聚合对象/);
 });

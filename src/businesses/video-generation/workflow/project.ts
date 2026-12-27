@@ -114,7 +114,7 @@ export async function assertProjectApproved(config, exec, args) {
     // 原任务查询与交付恢复不产生新费用，兼容旧断点。
     if (recoveryOnly(saved)) return;
     if (!saved.options?.projectId) {
-      const changed = Object.keys(args).some(k => !['resume', 'cumulativePreview', 'merge', 'outputDir', 'referenceImagesReviewed'].includes(k));
+      const changed = Object.keys(args).some(k => !(k === 'inputVideoSeconds' && exec.name === 'video_extend' && !saved.options?.inputVideoSeconds) && !['resume', 'cumulativePreview', 'merge', 'outputDir', 'referenceImagesReviewed'].includes(k));
       if (changed) throw Object.assign(new Error('旧进度只可沿原参数续做；变更方案请新建项目并审核。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'resume' });
       return;
     }

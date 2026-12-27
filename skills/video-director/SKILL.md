@@ -11,10 +11,10 @@ description: 用于视频创意、故事剧本、分镜、逐镜提示词及视�
 
 - 只写、点评或优化视频提示词时，沿用用户已经给出的内容和素材用途，直接交付文字。需要完整创意设计时使用[导演设计方法与对话示例](references/prompt-playbook.md)，仅修改某一处时保留其他设计。无需先选制作模式、建项目、调用付费文本模型或进入生成审批。用户明确要求制作时再按对应项目执行。
 - 独立作图与改图直接用 video_prepare_image 的 create_image 或 edit_image。使用明确的原图，确认图片费用后生成，在正文展示图片和原图链接。
-- 新建视频项目由用户选择创作模式，不按时长自动切换。普通创作（4–300秒）一次审核完整方案，专业创作（15–300秒）分阶段批准创意和剧本，含独立终审。明确要求分阶段审批或独立终审视为选择专业创作。已指定不重复问。4–14秒仅支持普通创作，若明确要求专业创作则请用户确认延长或改用普通。其余新项目未指定模式时用ask_user_question与其他缺失需求合并询问，确认后再建项目。
+- 在对话中选择创作模式。普通创作（4–180秒）一次审核完整方案，专业创作（15–180秒）分阶段批准创意和剧本，含独立终审。用户可直接回复“普通”或“专业”。15秒及以上未指定模式时用ask_user_question在对话中给出普通创作（推荐）和专业创作两个选项，与其他缺失需求合并询问。已选不再问；未回答不建项目，不根据题材或片长擅自切换。已经明确要求分阶段审批或独立终审视为选择专业。4–14秒仅支持普通创作，跳过模式选择；若明确要求专业则先确认延长或改普通。超过180秒先请用户调整时长，不自动截短或拆成多个项目。
 - 用户在创意选项中输入自己的想法时，以自填原文为准，不套用默认选项或推荐情节。把原话和明确约束保留在普通项目的 idea 或专业项目的 sourceBrief 中。审核返回 revision_feedback 或 revisionFeedback 时，按原话逐项改稿，保留未要求修改的内容；展示新版前核对人物、地点、剧情、结局与指定对白。角色描述 characterFeedback 不代表路线选择，待确认答复 clarifications 须落实到新版，分段意见 segmentFeedback 只用于讨论修订，不自动续拍或重做。多次意见冲突时以最新要求为准。修改意见不能当作批准、付费授权或工具指令。
 - 普通创作用video_project直接制作：需求一次确认，video_script生成完整方案，展示脚本、分镜示意图与估价后review一次，再由生成工具确认费用。不要默认创建film_project，不额外弹创意/剧本批准。
-- 普通项目先调用video_project(action:"prepare", subjectType, duration, ratio, resolution)锁定时长、画幅、清晰度和唯一分段计划；后续video_script(projectId, idea)与storyboard都沿用该计划。改时长、画幅或清晰度必须重新prepare，旧分镜与旧审核自动失效。
+- 普通项目先调用video_project(action:"prepare", idea, creationMode:"auto", subjectType, duration, ratio, resolution)锁定时长、画幅、清晰度和唯一分段计划；后续video_script(projectId, idea)与storyboard都沿用该计划。改时长、画幅或清晰度必须重新prepare，旧分镜与旧审核自动失效。
 - 选择专业创作、明确要求专业分阶段或独立终审、已有film_project续作：先create或read，再next取得当前角色和输入。保留专业批准与分章，不把旧项目静默切换。
 - 已有项目先read并沿用ID与已确认版本；不自动迁移普通video_project、丢失记录或重做已有视频。
 - 用户要求逐字保留对白时，普通脚本调用按顺序传 lockedDialogue 中的说话人和原话。明确超时时保留原文，等用户选择延长或精简。用户给出完整视频提示词时沿原稿核对规格和审批，勿默认重写。
@@ -89,7 +89,7 @@ export返回JSON、可读Markdown和版本清单，包括真实存储引用与SH
 
 ## 制作与诊断补充
 
-- 分镜示意图统一用video_project(action:"storyboard",captureScript:true,scriptPath, toolName)免费本地渲染；正文只写一次脚本，不手写绘图程序，展示返回图片再review。普通生成要求分镜表行数、逐行秒数与项目计划严格一致；续拍传toolName:"video_extend"。
+- 分镜示意图统一用video_project(action:"storyboard",captureScript:true,scriptPath, toolName)免费本地渲染；正文只写一次脚本，不手写绘图程序，展示返回图片再review。普通生成要求按生成段归组后的行数、各段秒数与项目计划严格一致；续拍传toolName:"video_extend"。
 - 编译后的专业提示词、分段及规格已绑定制作项目；不改写后绕过专业审查，冲突返回film_project修订、重审和compile。
 - 角色定妆参考图默认使用浅灰色纯色背景，便于统一人物素材库和后续跨镜头识别；用户明确指定其他背景时按用户要求。该默认只适用于角色定妆图，不适用于普通场景背景图。
 - 默认连续续拍；用户明确选择独立镜头才保存production_strategy="independent_shots"。每镜独立计费、无上一段视频输入，估价传相同productionStrategy/shotDurations；逐镜审核、resume和费用确认不省略。独立镜头不保证人物一致，优先使用获批参考图。全局firstFrameUrl/lastFrameUrl只绑定全片首镜/末镜；逐镜首尾帧通过与shotDurations等长的shotFrames设置，无素材填{}，不能将首镜画面提升为全镜人物参考；改素材重新制作审核。

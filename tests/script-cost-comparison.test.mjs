@@ -75,14 +75,14 @@ test('plans match minimum-duration tails, custom segments, and previous segment 
 });
 test('unknown models, unsupported ratios and unresolved resolution fail rather than invent prices',async()=>{
  const tool=setup(base).tool;
- for(const bad of [{...args,resolution:undefined},{...args,ratio:'1:1'},{...args,duration:301},{...args,duration:5.5},{...args,groupRatio:NaN}])await assert.rejects(()=>tool.execute(bad));
+ for(const bad of [{...args,resolution:undefined},{...args,ratio:'1:1'},{...args,duration:181},{...args,duration:5.5},{...args,groupRatio:NaN}])await assert.rejects(()=>tool.execute(bad));
  await assert.rejects(()=>setup({...base,model:'unknown'}).tool.execute(args),/可靠价目/);
 });
 test('estimate validation reports stable machine codes instead of INTERNAL_ERROR',async()=>{
  const tool=setup(base).tool;
  await assert.rejects(()=>tool.execute({...args,duration:3}),{code:'INVALID_DURATION'});
- await assert.rejects(()=>tool.execute({...args,duration:301}),{code:'INVALID_DURATION'});
- assert.equal((await tool.execute({...args,duration:300})).duration,300);
+ await assert.rejects(()=>tool.execute({...args,duration:181}),{code:'INVALID_DURATION'});
+ assert.equal((await tool.execute({...args,duration:180})).duration,180);
  await assert.rejects(()=>tool.execute({...args,resolution:undefined}),{code:'INVALID_RESOLUTION'});
  await assert.rejects(()=>tool.execute({...args,ratio:'1:1'}),{code:'INVALID_RATIO'});
  await assert.rejects(()=>setup({...base,model:'unknown'}).tool.execute(args),{code:'MODEL_PRICE_UNKNOWN'});

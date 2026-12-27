@@ -254,7 +254,7 @@ for (const mode of ['metaontic', 'volcengine']) test(`${mode}: bundled tools sub
     await assert.rejects(stat(path.join(first.resumeDir, 'resume.lock')), { code: 'ENOENT' });
 
     const extended = await reviewed('video_extend', {
-      videoUrl: 'https://media.invalid/task-1.mp4', prompt: 'Continue walking', duration: 5, merge: false,
+      videoUrl: 'https://media.invalid/task-1.mp4', inputVideoSeconds:15, prompt: 'Continue walking', duration: 5, merge: false,
     });
     assert.equal(extended.status, 'succeeded');
     assert.equal(submissions.length, 4);
