@@ -94,9 +94,7 @@
           "version": "4.6.93",
           "publishTimestamp": 1798351943,
           "source": {
-            "type": "git",
-            "url": "https://gitee.com/hackloop/dsh-metaontic-video.git",
-            "commit": "ef7cebf8a423733967cbc32a99436629e09d51aa"
+            "type": "npm"
           },
           "engines": {
             "dsh": ">=0.2.0"
