@@ -1,4 +1,4 @@
-import { publishFile } from '../src/shared/utils/atomic-rename.ts';
+import { publishFile, withFileLockRetry } from '../src/shared/utils/atomic-rename.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -116,4 +116,16 @@ test('短暂 Windows 文件占用只重试原子改名，持续失败保留原�
     await assert.rejects(publishFile('temp','target',async()=>{tries++;throw error;},platform),err=>err===error);
     assert.equal(tries,expected);
   }
+});
+
+test('Windows 短暂占用仅重试打开句柄，写入失败不重放',async()=>{
+ let opened=0,written=0;
+ const busy=Object.assign(Error('locked'),{code:'EPERM'});
+ const handle=await withFileLockRetry(async()=>{
+   if(++opened===1)throw busy;
+   return {async writeFile(){written++;throw busy;}};
+ },'win32');
+ await assert.rejects(handle.writeFile(),error=>error===busy);
+ assert.equal(opened,2);
+ assert.equal(written,1);
 });

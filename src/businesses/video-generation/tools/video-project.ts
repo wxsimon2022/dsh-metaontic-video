@@ -10,7 +10,8 @@ import { resolveModel } from '../providers/connection.js';
 import { assertCompiledProduction, readCompiledSource } from '../../film-production/production.binding.js';
 import { validateExtensionDuration } from '../workflow/planning.js';
 import { ensureProjectDuration } from '../workflow/duration-choice.js';
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { withFileLockRetry } from '../../../shared/utils/atomic-rename.js';
+import { mkdir, open, readFile, readdir, writeFile } from 'node:fs/promises';
 import { resolveSegmentPrompts } from '../workflow/planning.js';
 import path from 'node:path';
 import { createProject, normalizeProjectId, readProject, writeProject, lockProject, productionFingerprint, matchesProductionApproval, approvedPlanReference, normalizeProductionSpec, currentProductionApproval, scriptDigest, hasProjectImages } from '../workflow/project.js';
@@ -50,6 +51,21 @@ function planningSummary(planning: any) {
   } : null;
 }
 
+async function readOptionalScript(file: string) {
+  try {
+    return await withFileLockRetry(() => readFile(file, 'utf8'));
+  } catch (error) {
+    if (error?.code === 'ENOENT') return '';
+    throw error;
+  }
+}
+
+async function writeStoryboardFile(file: string, body: string, flags: 'w' | 'wx') {
+  const handle = await withFileLockRetry(() => open(file, flags, 0o600));
+  try { await handle.writeFile(body, 'utf8'); }
+  finally { await handle.close(); }
+}
+
 function captureFailure(reason = 'NO_SCRIPT_TEXT') {
   const hints = {
     NO_SCRIPT_TEXT: '本轮未收到可见脚本，工具结果、链接和隐藏推理不能替代正文。',
@@ -72,7 +88,7 @@ async function captureScriptFile(scriptPath: string, text: string, validate?: (b
   if (!body) return null;
   validate?.(body);
   await mkdir(path.dirname(scriptPath), { recursive: true, mode: 0o700 });
-  await writeFile(scriptPath, `${body}\n`, { mode: 0o600 });
+  await writeStoryboardFile(scriptPath, `${body}\n`, 'w');
   const closed = await closePendingStage('script_design', 'script_saved');
   await appendRequestLog({ event: 'script_saved', path: scriptPath, tool: 'capture', mode: 'create',
     bytes: Buffer.byteLength(body, 'utf8'), characters: body.length, version: scriptVersion(body),
@@ -200,7 +216,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         if (!compiled && args.captureScript === true && !captured) {
           throw captureFailure(reviewGuard.captureReason?.(session) || captureScriptResult(visibleScript).reason);
         }
-        const script = compiled?.body ?? captured?.body ?? await readFile(scriptPath, 'utf8').catch(() => '');
+        const script = compiled?.body ?? captured?.body ?? await readOptionalScript(scriptPath);
         if (!script.trim()) throw Object.assign(new Error('还没读到脚本文件：先在正文贴出完整脚本并传captureScript，或先把脚本写到scriptPath。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'script' });
         if (!captured) validate(script);
         if (!project.planning) project.planning = planning;
@@ -213,10 +229,10 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
           &&board.imageHash&&await scriptDigest(board.path).catch(()=>'')===board.imageHash;
         let bytes;
         if(!reuse) {
-          const version=nextStoryboardVersion(await readdir(path.dirname(scriptPath)).catch(()=>[]));
+          const version=nextStoryboardVersion(await withFileLockRetry(() => readdir(path.dirname(scriptPath))));
           const svg=renderStoryboardSvg(script,{version,ratio:planning.ratio});
           const target=path.join(path.dirname(scriptPath),storyboardFileName(version));
-          await writeFile(target,svg,{mode:0o600,flag:'wx'});
+          await writeStoryboardFile(target,svg,'wx');
           board={projectId:project.id,path:target,scriptPath,scriptHash,imageHash:await scriptDigest(target),version};
           bytes=Buffer.byteLength(svg,'utf8');
           project.storyboard=board;
@@ -360,13 +376,13 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         const session = exec.agent?.session;
         const scriptPath = path.resolve(session?.header?.cwd || process.cwd(), String(args.scriptPath || ''));
         if (!/\.md$/i.test(scriptPath)) throw Object.assign(new Error('scriptPath需为Markdown脚本文件。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'scriptPath' });
-        if (args.captureScript === true && !await readFile(scriptPath, 'utf8').catch(() => '')) {
+        if (args.captureScript === true && !await readOptionalScript(scriptPath)) {
           const visibleScript = reviewGuard.visibleText?.(session) || '';
           if (!await captureScriptFile(scriptPath, visibleScript)) {
             throw captureFailure(reviewGuard.captureReason?.(session) || captureScriptResult(visibleScript).reason);
           }
         }
-        const scriptFile = await readFile(scriptPath).catch(error => {
+        const scriptFile = await withFileLockRetry(() => readFile(scriptPath)).catch(error => {
           if (error?.code !== 'ENOENT') throw error;
           throw Object.assign(new Error('找不到本版脚本文件。请用原 projectId 重新打开或恢复脚本；专业项目可调用 storyboard 并使用返回的 reviewArguments。'), { code:'REVIEW_SCRIPT_NOT_FOUND' });
         });

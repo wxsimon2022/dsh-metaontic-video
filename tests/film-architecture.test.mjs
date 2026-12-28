@@ -736,3 +736,20 @@ test('专项汇总保留后续章节才出现的检查项，缺章时不标为�
   for(const section of [r.type_review,r.dimension_review])assert.equal(section.checks[0].status,'NOT_EVALUATED');
  }
 });
+
+test('独立审核可读取明确的问题描述别名，仍拒绝缺失和冲突的描述',async()=>{
+ const s=ready();s.schema_version='3.1.0';
+ const r=report(s);
+ const issue={issue_id:'i1',issue_description:'动作重复',evidence:'两次抬手',location:'s1',
+  responsible_agent:'screenwriter',recheck_criteria:'核对抬手次数',severity:'MINOR',status:'OPEN'};
+ r.issues=[issue];
+ const complete=async()=>({script:JSON.stringify(r),model:'mock'});
+ const result=await api.runIndependentReview({},s,{complete});
+ assert.equal(result.issues[0].description,'动作重复');
+ assert.equal(Object.hasOwn(result.issues[0],'issue_description'),false);
+ issue.description='不同描述';
+ await assert.rejects(api.runIndependentReview({},s,{complete}),/ISSUE_DESCRIPTION_CONFLICT/);
+ delete issue.description;
+ delete issue.issue_description;
+ await assert.rejects(api.runIndependentReview({},s,{complete}),/SCHEMA_REQUIRED_TEXT:description/);
+});

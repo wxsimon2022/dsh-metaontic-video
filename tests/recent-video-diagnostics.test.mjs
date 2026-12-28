@@ -268,3 +268,18 @@ test('Windows 安装状态与程序可用性分开判断，识别无升级和缺
  assert.ok(paths.includes('D:\\Scoop\\apps\\ffmpeg\\current\\bin\\ffmpeg.exe'));
  assert.ok(paths.includes('C:\\Program Files\\WinGet\\Links\\ffmpeg.exe'));
 });
+
+test('独立图片密钥与生成工具遵循同一格式检查，不能用视频密钥兜底',()=>{
+ for(const imageApiKey of ['Bearer','***','sk-****1234','a\nb']){
+   const cfg={metaonticApiKey:'private-video',imageUseVideoKey:false,textApiKey:'private-text',imageApiKey};
+   for(const scope of ['creation','production']) assert.match(api.buildPromptGuidance(cfg,scope),/暂停以下调用：图片生成与改图。/);
+   assert.throws(()=>api.imageConfig(cfg),{code:'CONFIG_MISSING',missingField:'imageApiKey'});
+ }
+});
+
+test('winget 同时输出源失败和未匹配时优先提示修复源',()=>{
+ for(const output of ['Failed when searching source: winget\nNo package found matching input criteria.',
+   '搜索源时失败: winget\n找不到与输入条件匹配的程序包。']){
+  assert.equal(api.classifyFfmpegInstallFailure(output,1),'network_or_source');
+ }
+});

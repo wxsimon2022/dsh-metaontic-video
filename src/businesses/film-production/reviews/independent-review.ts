@@ -312,6 +312,14 @@ function normalizeReviewFields(report:any, input:any, issueRegistry:any={}) {
  // The request always supplies all five current artifact categories; this is request metadata, not a model claim.
  if(report.review_scope===undefined)report.review_scope=STAGES;
  for (const issue of report.issues) {
+  // 仅接收审核员明确给出的描述，不从证据或历史问题推断。
+  if (typeof issue?.issue_description === 'string' && issue.issue_description.trim()) {
+   if (issue.description !== undefined && issue.description !== issue.issue_description) {
+    throw Error('ISSUE_DESCRIPTION_CONFLICT:同一问题的 description 与 issue_description 不一致，请核对后只保留 description。');
+   }
+   issue.description = issue.issue_description;
+   delete issue.issue_description;
+  }
   for(const key of ['description','evidence','location','recheck_criteria']) {
    const parts=issue?.[key];
    if(Array.isArray(parts)&&parts.length>0&&parts.every(part=>typeof part==='string'&&part.trim()))issue[key]=parts.join('\n');

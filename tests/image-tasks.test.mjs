@@ -709,3 +709,28 @@ test('图片查询鉴权失败保留阶段和状态，区分独立与共用密�
  }
  assert.deepEqual(methods,['GET','GET']);
 }));
+
+test('配置诊断区分不可用、独立和共用密钥，不泄露配置值',async()=>{
+ const config={connectionMode:'metaontic',metaonticApiKey:'sk-****1234',imageUseVideoKey:false,imageApiKey:'Bearer',textApiKey:'private-text'};
+ const tool=api.configTool(config,{});
+ const read=()=>tool.execute({action:'get'});
+ const view=await read();
+ assert.equal(view.effective.apiKeySource,'missing');
+ assert.equal(view.effective.imageApiKeySource,'missing');
+ assert.equal(view.effective.textApiKeySource,'text');
+ const output=tool.output.render({},view)[0].text;
+ assert.match(output,/图片.*未配置或格式无效/);
+ assert.match(output,/文本.*独立/);
+ assert.doesNotMatch(JSON.stringify(view)+output,/private-text|1234|Bearer/);
+ config.metaonticApiKey='private-video';
+ config.imageUseVideoKey=true;
+ const shared=await read();
+ assert.equal(shared.effective.imageApiKeySource,'shared');
+ assert.equal(shared.effective.textApiKeySource,'shared');
+ config.connectionMode='volcengine';
+ config.volcengineApiKey='private-direct';
+ config.imageUseVideoKey=false;
+ const direct=await read();
+ assert.equal(direct.effective.textApiKeySource,'shared');
+ assert.equal(direct.effective.imageApiKeySource,'unsupported');
+});
