@@ -244,7 +244,7 @@ export async function main(argv) {
     const verification=releaseVerification(includeGithub,promoLine,pipeline)+(opts.all?'- 核对 GitHub 正式版成品，确认 npm 接收；Gitee 镜像由 GitHub Actions 异步完成。\n':'');
     const notes=path.join(out,'release-notes.txt');writeFileSync(notes,body);
     writeFileSync(`docs/engineering/release-${version}.md`,`# ${tag} 发布核对\n\n实际基线：${base}。\n\n${body}\n${verification}\n指南核对：${plan.guideReview}\n`);
-    run('git',['add','-A']);run('git',['commit','-m',`release: ${tag}`]);run('git',['tag','-a',tag,'-F',notes]);
+    run('git',['add','-A']);run('git',['commit','-m',`release: ${tag}`,'-m','Release-Source: local']);run('git',['tag','-a',tag,'-F',notes]);
     // 插件市场索引里的每个版本都要固定到发布提交，标签刚建好才拿得到这个提交，所以索引在这里单独刷新并提交。
     if(!githubOnly)run(process.execPath,['scripts/market-index.mjs']);
     if(git('status','--short','--','market/index.json')) {
