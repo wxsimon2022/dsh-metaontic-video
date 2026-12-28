@@ -642,3 +642,34 @@ test('分镜读取目录时保留文件系统错误，不能误报未写脚本',
    error=>['EISDIR','EPERM','EACCES'].includes(error.code));
  assert.equal(h.posts,0);
 }));
+
+test('director proposal and compiled preview do not approve or submit a video',()=>fixture(async h=>{
+  const call=args=>h.project.execute(args,h.exec);
+  const p=await call({action:'prepare',subjectType:'scenery',idea:'湖面空镜',duration:5,ratio:'16:9',resolution:'480p'});
+  assert.equal(p.directorPlan.version,2);
+  const {projectId}=p;
+  await writeFile(h.script,h.storyboard('| 1 | 0–5秒 | 水静→落雨→涟漪散开→倒影破碎 |'));
+  const board=await call({action:'storyboard',projectId,scriptPath:h.script});
+  assert.equal(board.directorBoard.preview.status,'not_requested');
+  assert.equal(board.directorBoard.preview.frames.length,3);
+  const specification={...h.spec,...board.directorBoard.draft};
+  const preview=await call({action:'preview_prompt',projectId,specification});
+  assert.equal(preview.status,'preview_only');
+  assert.match(preview.segments[0].prompt,/可见反馈：涟漪散开/);
+  assert.equal((await h.gate({...h.exec,name:'video_generate',arguments:{projectId,...specification}})).kind,'deny');
+  assert.equal(h.posts,0);
+  assert.equal(h.asks,0);
+}));
+
+test('read-only preview respects generation boundaries and the continuation prompt',()=>fixture(async h=>{
+  h.spec.duration=30;
+  const {projectId}=await h.prepare();
+  const preview=specification=>h.project.execute({action:'preview_prompt',projectId,specification},h.exec);
+  const spec={...h.spec,segmentPrompts:['云从山口升起','山谷亮了']};
+  const result=await preview(spec);
+  assert.deepEqual(result.segments.map(s=>[s.kind,s.start,s.end]),[['generate',0,15],['extend',15,30]]);
+  assert.match(result.segments[1].prompt,/山谷亮了/);
+  assert.doesNotMatch(result.segments[1].prompt,/云从山口升起/);
+  await assert.rejects(()=>preview({...spec,segmentSeconds:10}),/分段/);
+  assert.equal(h.posts,0);
+}));

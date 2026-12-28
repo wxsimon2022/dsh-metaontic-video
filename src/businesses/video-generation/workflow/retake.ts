@@ -105,8 +105,23 @@ async function check(file:string,spans:Span[],config,signal) {
 
 export async function inspectFilm(config,exec,id) {
   const original=await film(config,exec,id);
+  const quality=await check(original.file,original.spans,config,exec.signal);
+  const spec=original.project.approved.specification;
+  // fps=6/T selects approximately the middle of each interval, in row-major order.
+  const cells=quality.reviewSheet?Array.from({length:6},(_,i)=>{
+    const at=(i+.5)*quality.sampledSeconds/6;
+    const span=original.spans.find(s=>s.start<=at&&at<s.end);
+    const target=span&&(spec.segmentPrompts?.[span.index-1]??(original.spans.length===1?spec.prompt:null));
+    return {cell:i+1,approxSeconds:round(at),segment:span?.index??null,
+      expectedExcerpt:target?target.slice(0,240):null};
+  }):[];
+  const visualReview={
+    status:cells.length?'pending_visual_check':'unavailable',cells,
+    unsampledSegments:original.spans.filter(s=>!cells.some(cell=>cell.segment===s.index)).map(s=>s.index),
+    instructions:cells.length?'按从左到右、从上到下对照抽帧与预期。报告格号、观察证据、主体一致性、光向与构图偏差、建议改法。镜头运动和声音须回看原片，未覆盖处不可推断。':'没有可核对的抽帧，不作视觉判断。',
+  };
   return {projectId:id,status:'film_review',duration:original.duration,spans:original.spans,
-    quality:await check(original.file,original.spans,config,exec.signal),
+    quality,visualReview,
     nextAction:original.spans.length?'展示抽检结果，按标注时间回看。用户指定问题段后再 plan_retake。':'未能确认分段边界，只能按时间回看，不自动剪辑。'};
 }
 

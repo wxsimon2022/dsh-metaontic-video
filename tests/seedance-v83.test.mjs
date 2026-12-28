@@ -18,7 +18,7 @@ for (const item of seedanceCases) {
     const specs = materializeSeedanceCase(item);
     const results = specs.map(api.compileSeedancePrompt);
     for (const [index, result] of results.entries()) {
-      assert.equal(result.revision, '8.3.0');
+      assert.equal(result.revision, '8.4.0');
       if (item.error) {
         assert.throws(() => api.assertSeedancePrompt(result), error => error.code === item.error);
         continue;

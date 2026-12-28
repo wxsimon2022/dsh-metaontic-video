@@ -1,3 +1,4 @@
+import { renderActionTrack, continuityNotes } from '../director/execution.js';
 import { cameraSequence, repeatedMoves } from '../director/direction.js';
 import { dictionReview } from '../director/diction.js';
 import { AUDIO_MARKER } from '../../../agents/audio/audio-timeline.js';
@@ -7,7 +8,7 @@ import { isOmniExtendModel } from './connection.js';
 import { videoCapabilities } from './capabilities.js';
 import { buildExtensionPrompt, buildGenerationPrompt } from '../prompts/generation.js';
 
-export const SEEDANCE_PROMPT_REVISION = '8.3.0';
+export const SEEDANCE_PROMPT_REVISION = '8.4.0';
 
 type AssetRole = 'first_frame' | 'last_frame' | 'reference_image' | 'reference_video';
 type Issue = { level: 'ERROR' | 'WARNING' | 'INFO'; code: string; message: string };
@@ -51,10 +52,10 @@ function timelineOf(source: string) {
 }
 
 function markedCameraConflict(text: string) {
-  const groups = [...text.matchAll(/^\s*【(?:镜头运动|运镜)】([^\r\n]*)/gm)];
+  const groups = [...text.matchAll(/^\s*【(?:镜头运动|运镜|摄影)】([^\r\n]*)/gm)];
   return groups.some(([, rule]) => {
     if (/随后|然后|先固定|再切|转为|[“”「」"]/.test(rule)) return false;
-    const instructions = rule.split(/[、，,；;]/).map(value => value.trim());
+    const instructions = rule.split(/[、，,；;·]/).map(value => value.trim());
     return instructions.some(value => /^(固定机位|固定镜头|锁定机位|固定|不运镜)$/.test(value)) &&
       instructions.some(value => /^(?:缓慢|快速)?(?:推进|推近|拉远|横移|环绕|升降|跟拍)(?:至.+|到.+)?$/.test(value));
   });
@@ -111,6 +112,15 @@ export function compileSeedancePrompt(spec: VideoPromptSpecification) {
     const valid = timeline.every(({ start, end }, index) => start === (index ? timeline[index - 1].end : 0) && end > start);
     if (!valid || timeline.at(-1).end !== seconds * 1000)
       report('ERROR', 'SEEDANCE_TIMELINE', '镜头区间有重叠、空档或与已审核段时长不一致，请修正当前段。');
+    // Compare only explicitly marked movement. Shared dialogue, camera and
+    // reference constraints are expected to recur across the approved shots.
+    const movement=timeline.map(({body})=>({
+      visual:[...body.matchAll(/^[ \t]*【(?:起幅|主体动作|动作|反馈|收幅)】([^\r\n]+)/gm)].map(match=>match[1]).join('→'),
+    }));
+    for(const note of continuityNotes(movement))
+      report('WARNING','SEEDANCE_CONTINUITY',note.replace('段','镜'));
+    if(timeline.some(shot=>shot.end-shot.start<1000 && /【动作】/.test(shot.body) && /【反馈】/.test(shot.body)))
+      report('WARNING','SEEDANCE_REACTION_TIME','不足一秒的镜头同时要求动作和反馈，请确认是否有足够时间看清结果。');
     if (timeline.length > (seconds <= 5 ? 2 : Math.ceil(seconds / 2)))
       report('WARNING', 'SEEDANCE_ACTION_DENSITY', '短段内镜头密度偏高，请优先确认核心动作、交接和反应时间。');
   }
@@ -137,9 +147,10 @@ export function compileSeedancePrompt(spec: VideoPromptSpecification) {
   // Review motion per shot, never strip or rewrite the approved material or dialogue.
   const motionNote=repeatedMoves(cameraSequence(authored));
   if (motionNote) report('WARNING','REPEATED_CAMERA_MOVE',motionNote);
+  const track = capability.seedance_family ? renderActionTrack(authored) : authored;
   const plot = capability.seedance_family === '2.0' && timeline.length && !issues.some(issue => issue.code === 'SEEDANCE_TIMELINE')
-    ? authored.replace(/^(【执行内容】)?\[\d+[–-]\d+ms\](?=\s|$)/gm, (_match, prefix) => `${prefix || ''}镜头${++shotNumber}：`)
-    : authored;
+    ? track.replace(/^(【执行内容】)?\[\d+[–-]\d+ms\](?=\s|$)/gm, (_match, prefix) => `${prefix || ''}镜头${++shotNumber}：`)
+    : track;
   const text = spec.mode === 'extend'
     ? buildExtensionPrompt({
       prompt: plot, seconds, generateAudio, direction: spec.direction || 'backward', startAt: spec.startAt,
