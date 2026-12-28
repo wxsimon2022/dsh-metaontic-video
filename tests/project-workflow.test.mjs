@@ -566,3 +566,17 @@ test('选择无人物角色后不再询问角色图，仍需脚本审核和费�
   assert.equal((await h.review(p.projectId)).status,'approved');
   assert.equal(h.posts,0);
 }));
+
+test('项目编号容忍复制时的空白与大小写，审核仅提示公开错放字段',()=>fixture(async h=>{
+  const {projectId}=await h.prepare();
+  const copied=' '+projectId.toUpperCase()+' ';
+  assert.equal((await h.project.execute({action:'status',projectId:copied},h.exec)).status,'draft');
+  await assert.rejects(h.review(copied,{specification:{...h.spec,projectId,scriptPath:h.script,privateKey:'privateValue'}}),error=>{
+    assert.equal(error.code,'REVIEW_SPEC_FIELDS_INVALID');
+    assert.match(error.message,/scriptPath/);
+    assert.doesNotMatch(error.message,/privateKey|privateValue/);
+    return true;
+  });
+  assert.equal(h.asks,0);
+  assert.equal(h.posts,0);
+}));

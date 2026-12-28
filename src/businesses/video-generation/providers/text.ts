@@ -113,6 +113,7 @@ export function scriptPrompt(brief: any) {
 
 export function textEndpoint(config: any) {
   const base = resolveBaseUrl(config).replace(/\/+$/, '');
+  if (/\/chat\/completions$/.test(base)) return base;
   return /\/v\d+$/.test(base) ? `${base}/chat/completions` : `${base}/v1/chat/completions`;
 }
 
@@ -290,6 +291,7 @@ export async function writeScript(config: any, brief: any, options: any = {}) {
       content = read.content; usage = read.usage; spoken = read.model; truncated = read.truncated; reasoningOnly = read.reasoningOnly; finishReason = read.finishReason; firstTokenMs = read.firstTokenMs; usageHasTokenCounts = read.usageHasTokenCounts;
     } else {
       const body = await response.json().catch(() => null);
+      if (response.status === 404 && body?.error?.code === 'model_not_found') throw new Error('model_not_found');
       if (!response.ok || body?.error) throw new Error(`文本模型调用失败：${String(body?.error?.message || body?.error || response.status).slice(0, 200)}`);
       content = contentOf(body?.choices?.[0]?.message); usage = body?.usage ? tokenUsage(body.usage) : null;
       usageHasTokenCounts = hasProviderTokenCounts(body?.usage);
@@ -303,6 +305,14 @@ export async function writeScript(config: any, brief: any, options: any = {}) {
     const status = response.status;
     if ([401, 403, 402, 404, 429].includes(status)) {
       const classified = classifyError(status, { message });
+      if (status === 404) {
+        const missingModel = /model[_ ]not[_ ]found|unknown model|模型不存在/i.test(message);
+        throw Object.assign(new Error(missingModel
+          ? '文本模型调用失败：渠道未找到所选文本模型，请在设置中核对可用模型。'
+          : '文本模型调用失败：渠道返回 404，请核对接口地址、模型名称和渠道路由，确认支持 chat/completions。'), {
+          code: missingModel ? 'MODEL_NOT_FOUND' : 'provider_failed', status, requestPhase: 'submit',
+        });
+      }
       if (classified.code === 'provider_auth') {
         const field = cfg.connectionMode==='volcengine' ? '火山引擎直连密钥'
           : cfg.imageUseVideoKey===false ? '文本模型独立 API密钥' : '与视频共用的 API密钥';

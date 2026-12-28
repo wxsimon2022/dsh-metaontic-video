@@ -327,3 +327,20 @@ test('文本鉴权失败定位本次密钥来源，不回显凭据或响应正�
    });
  }
 });
+
+test('完整对话地址只请求一次，模型不存在时不回显渠道原文', async () => {
+  const baseUrl = 'https://relay.invalid/api/v3/chat/completions/';
+  const calls = [];
+  await assert.rejects(api.writeScript({ ...config, baseUrl }, { idea: 'x' }, {
+    fetcher: async url => {
+      calls.push(url);
+      return response({ error: { code: 'model_not_found', message: 'secret-never-persist' } }, false, 404);
+    },
+  }), error => {
+    assert.equal(error.code, 'MODEL_NOT_FOUND');
+    assert.equal(error.status, 404);
+    assert.doesNotMatch(error.message, /secret-never-persist/);
+    return true;
+  });
+  assert.deepEqual(calls, [baseUrl.slice(0, -1)]);
+});

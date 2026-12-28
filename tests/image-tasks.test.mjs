@@ -176,6 +176,15 @@ test('uncertain video POST is persisted and blocks a second charged submission',
  let posts=0;globalThis.fetch=async()=>{posts++;throw new Error('response lost');};
  const tool=h.tools.get('video_generate');
  const first=await tool.execute({prompt:'story',duration:5,merge:false},h.exec);assert.equal(first.status,'submission_unknown');assert.ok(first.submissionId);assert.ok(first.resumeDir);
+ for (const name of ['video_generate','video_extend']) {
+   const text=h.tools.get(name).output.render({},first).map(item=>item.text).join(' ');
+   assert.ok(text.includes(first.submissionId));
+   assert.match(text,/media_submission.*不要调用 video_status/);
+   assert.doesNotMatch(text,/任务 undefined|可用 video_status/);
+ }
+ const record=await h.tools.get('media_submission').execute({action:'get',submissionId:first.submissionId});
+ assert.equal(record.status,'uncertain');
+ assert.equal(record.taskId,undefined);
  const second=await tool.execute({resume:first.resumeDir},h.exec);assert.equal(second.status,'submission_unknown');assert.equal(posts,1);
 }));
 test('successful submit response without task ID stays uncertain and blocks duplicate POST',()=>fixture(async h=>{
