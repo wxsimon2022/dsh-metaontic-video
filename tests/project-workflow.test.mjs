@@ -48,7 +48,10 @@ async function fixture(run) {
     const text=(body?await readFile(script,'utf8'):'摘要')+`\n![分镜](<${image}>)`;
     for(const observer of observers)await observer(exec.agent.session,{type:'assistant/message',data:{turn:1,message:{content:[{type:'text',text}]}}});
   }
-  const say=async text=>{for(const observer of observers)await observer(exec.agent.session,{type:'assistant/message',data:{turn:1,message:{content:[{type:'text',text}]}}});};
+  const say=async text=>{
+    const content=Array.isArray(text)?text:[{type:'text',text}];
+    for(const observer of observers)await observer(exec.agent.session,{type:'assistant/message',data:{turn:1,message:{content}}});
+  };
   const project=tools.get('video_project');
   async function prepare(subjectType='scenery'){const result=await project.execute({action:'prepare',subjectType,duration:spec.duration,ratio:spec.ratio,resolution:spec.resolution},exec);currentProject=result.projectId;return result;}
   async function review(id,extra={}){await show();return project.execute({action:'review',projectId:id,scriptPath:script,toolName:'video_generate',specification:spec,...extra},exec);}
@@ -575,6 +578,56 @@ test('项目编号容忍复制时的空白与大小写，审核仅提示公开�
     assert.equal(error.code,'REVIEW_SPEC_FIELDS_INVALID');
     assert.match(error.message,/scriptPath/);
     assert.doesNotMatch(error.message,/privateKey|privateValue/);
+    return true;
+  });
+  assert.equal(h.asks,0);
+  assert.equal(h.posts,0);
+}));
+
+test('同一条正文的相邻文本块在表格中断开时仍能原样落盘',()=>fixture(async h=>{
+  const {projectId}=await h.prepare();
+  const body=h.storyboard()+'\n## 待确认事项\n无';
+  const split=body.indexOf('5秒');
+  await h.say([body.slice(0,split),body.slice(split)].map(text=>({type:'text',text})));
+  const board=await h.project.execute({action:'storyboard',projectId,scriptPath:h.script,captureScript:true},h.exec);
+  assert.equal(board.shots,1);
+  assert.equal((await readFile(h.script,'utf8')).trim(),body);
+  assert.equal(h.posts,0);
+}));
+
+test('捕获错误区分空正文、摘要、缺待确认章节及无效表格，保留原文件',()=>fixture(async h=>{
+  const {projectId}=await h.prepare();
+  const previous=await readFile(h.script,'utf8');
+  const capture=()=>h.project.execute({action:'storyboard',projectId,scriptPath:h.script,captureScript:true},h.exec);
+  for(const [text,diagnosticReason,hint] of [
+    [[{type:'reasoning',text:h.storyboard()}],'NO_SCRIPT_TEXT',/独立消息/],
+    ['仅有摘要','NO_SCRIPT_TITLE',/片名/],
+    [h.storyboard(),'MISSING_PENDING_SECTION',/待确认事项/],
+    ['# 晨光\n## 待确认事项\n无','STORYBOARD_TABLE_MISSING',/分镜表/],
+    [h.storyboard().replace('0–5秒','')+'\n## 待确认事项\n无','STORYBOARD_TABLE_INVALID',/时长/],
+  ]){
+    await h.say(text);
+    await assert.rejects(capture(),{code:'SCRIPT_CAPTURE_MISSING',diagnosticReason,message:hint});
+  }
+  assert.equal(await readFile(h.script,'utf8'),previous);
+  assert.equal(h.asks,0);
+  assert.equal(h.posts,0);
+}));
+
+test('新稿缺待确认事项时不回退到同一轮旧稿',()=>fixture(async h=>{
+  const {projectId}=await h.prepare();
+  await h.say(h.storyboard()+'\n## 待确认事项\n无');
+  await h.say(h.storyboard().replace('湖面','河边'));
+  await h.say('准备分镜。');
+  await assert.rejects(h.project.execute({action:'storyboard',projectId,scriptPath:h.script,captureScript:true},h.exec),
+    {code:'SCRIPT_CAPTURE_MISSING',diagnosticReason:'MISSING_PENDING_SECTION'});
+}));
+
+test('未知项目操作提示与公开操作列表一致，不代替用户确认',()=>fixture(async h=>{
+  await assert.rejects(h.project.execute({action:'approve'},h.exec),error=>{
+    assert.equal(error.code,'INVALID_PROJECT_ACTION');
+    for(const action of h.project.parameters.properties.action.enum) assert.ok(error.message.includes(action));
+    assert.match(error.message,/不能用 approve/);
     return true;
   });
   assert.equal(h.asks,0);

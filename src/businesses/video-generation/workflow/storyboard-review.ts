@@ -1,4 +1,4 @@
-import { captureScriptBody } from './script-capture.js';
+import { captureScriptResult, visibleScriptMessage } from './script-capture.js';
 /** 监听当前会话的真实展示事件；审核提问不能仅凭 present 登记放行。 */
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -35,7 +35,7 @@ export function scriptCoverage(script, visible) {
 }
 
 export function createStoryboardReviewGuard({ log = appendRequestLog } = {}) {
-  const sessions = new WeakMap<object, { sessionId?: string; turn: number; active: boolean; files: string[]; shown: Set<string>; awaitingReview: boolean; text: string; scriptText: string; messages:string[]; images:Map<string,Promise<string>> }>();
+  const sessions = new WeakMap<object, { sessionId?: string; turn: number; active: boolean; files: string[]; shown: Set<string>; awaitingReview: boolean; text: string; scriptText: string; captureReason?: string; messages:string[]; images:Map<string,Promise<string>> }>();
   /** 上一轮展示过本版脚本却没弹审核窗时留痕：正文单独成一条消息时助手常直接结束回合。 */
   async function reportMissing(state) {
     state.awaitingReview = false;
@@ -69,12 +69,21 @@ export function createStoryboardReviewGuard({ log = appendRequestLog } = {}) {
     if (event.type === 'assistant/message') {
       // reasoning、工具参数、工具看图结果都不是用户可见正文。
       const content = data.message?.content;
-      const text = typeof content === 'string' ? content : Array.isArray(content) ? content.filter(block => block.type === 'text').map(block => block.text || '').join('\n') : '';
+      const text = visibleScriptMessage(content);
       state.text = (state.text + '\n' + text).slice(-250000);
       state.messages.push(text);
       while(state.messages.length>1 && state.messages.join('').length>250000)state.messages.shift();
       // 捕获只使用最近一条完整脚本消息，不能将多版正文拼接落盘。
-      if (captureScriptBody(text)) state.scriptText = text;
+      const capture = captureScriptResult(text);
+      if (capture.body) {
+        state.scriptText = text;
+        state.captureReason = undefined;
+      } else if (text.trim()) {
+        // 新稿有计时表或明确的脚本章节却不完整时，禁止回退写入上一版。
+        const revision = /(?:^|\n)\s*\|[^\n]*(?:画面|时长|镜号|时间|visual|duration)[^\n]*\||^#{1,3}\s+[^\n]*(?:分镜表|待确认事项)/im.test(text);
+        if (revision) state.scriptText = '';
+        if (!state.scriptText && (revision || !state.captureReason)) state.captureReason = capture.reason;
+      }
       let storyboard = false;
       for (const match of text.matchAll(/!\[[^\]]*\]\(\s*(?:<([^>]+)>|([^\s)]+))\s*\)/g)) {
         const target = match[1] || match[2];
@@ -198,5 +207,5 @@ export function createStoryboardReviewGuard({ log = appendRequestLog } = {}) {
   function visibleText(session) {
     return sessions.get(session)?.scriptText || '';
   }
-  return { observe, gate, visibleText };
+  return { observe, gate, visibleText, captureReason: session => sessions.get(session)?.captureReason };
 }

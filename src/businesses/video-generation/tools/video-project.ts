@@ -50,6 +50,21 @@ function planningSummary(planning: any) {
   } : null;
 }
 
+function captureFailure(reason = 'NO_SCRIPT_TEXT') {
+  const hints = {
+    NO_SCRIPT_TEXT: '本轮未收到可见脚本，工具结果、链接和隐藏推理不能替代正文。',
+    NO_SCRIPT_TITLE: '请从一级标题「# 片名」开始，保留完整分镜表。',
+    MISSING_PENDING_SECTION: '短稿需包含「## 待确认事项」，下一行列出待确认问题，没有时写「无」。',
+    STORYBOARD_TABLE_MISSING: '请补齐 Markdown 分镜表，含镜号、画面、时长列及表头分隔行。',
+    STORYBOARD_TABLE_INVALID: '请逐行核对分镜表的列数、画面和时长，时长应明确标秒。',
+  };
+  return Object.assign(new Error('正文里没有找到完整脚本。' + (hints[reason] || hints.NO_SCRIPT_TEXT)
+    + '不要原样重试。把本版完整脚本作为独立消息发到用户可见正文，发出后再调用 storyboard 并传 captureScript:true。'
+    + '若已确认 scriptPath 文件存在且就是本版稿件，可用 captureScript:false 读取。'), {
+    code: 'SCRIPT_CAPTURE_MISSING', diagnosticField: 'captureScript', diagnosticReason: reason,
+  });
+}
+
 /** 脚本落盘：正文是唯一来源，插件代写 script.md，并把脚本设计阶段计时就地收口。
  *  助手不再用写文件工具把同一段脚本写第二遍（实测省 10–25 秒和等量 token）；老路子（助手自己写文件）仍照常工作。 */
 async function captureScriptFile(scriptPath: string, text: string, validate?: (body: string) => void) {
@@ -92,6 +107,7 @@ async function compiledStoryboardScript(project:any, model:string) {
 
 /** 真实用户答复只由宿主 userQuestions 获取，不接受助手提交 approved:true。 */
 export function projectTool(config, ctx, reviewGuard, generationProperties, extensionProperties, segmentReview = null) {
+  const projectActions = ['prepare', 'review', 'storyboard', 'status', 'review_segment', 'plan_retake', 'inspect_film', 'compose_retake'];
   const specificationProperties = Object.fromEntries(
     Object.entries({ ...extensionProperties, ...generationProperties })
       .filter(([key]) => !['projectId', 'approvedPlan', 'resetCharacterChoice'].includes(key)),
@@ -107,7 +123,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
       segmentIndex: {type:'integer',minimum:1,description:'plan_retake 要独立补拍的生成段号，从1开始，不是镜头号'},
       feedback: {type:'string',minLength:1,maxLength:1000,description:'plan_retake 用户的具体修改意见和回看时间点'},
       resume: { type: 'string', description: 'review_segment审核已完成分段，传原resumeDir；先正文展示视频，再调用本动作弹结果确认窗。' },
-      action: { type: 'string', enum: ['prepare', 'review', 'storyboard', 'status', 'review_segment', 'plan_retake', 'inspect_film', 'compose_retake'] }, projectId: { type: 'string', description: '项目ID始终放在顶层参数，不能塞进specification。' },
+      action: { type: 'string', enum: projectActions }, projectId: { type: 'string', description: '项目ID始终放在顶层参数，不能塞进specification。' },
       useCompiledPlan: { type: 'boolean', description: '专业项目 review 可读取已绑定的编译参数。specification 仅需补充已确认的参考图或其他执行选项，不能覆盖编译内容。' },
       materialPart: { type: 'integer', minimum: 1, description: '专业项目制作脚本页码；按返回的 nextArguments 逐页展示。' },
       captureScript: { type: 'boolean', description: '普通项目首次storyboard且完整脚本已作为独立消息发到用户可见正文后传true；必须同时传从video_script结果复制的scriptPath。若返回SCRIPT_CAPTURE_MISSING，不要原样重试，先补发正文再调用一次。仅在确认该路径文件已存在时传false；专业编译项目省略此参数。' },
@@ -182,10 +198,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
           ? await captureScriptFile(scriptPath, visibleScript, validate)
           : null;
         if (!compiled && args.captureScript === true && !captured) {
-          const reason = captureScriptResult(visibleScript).reason;
-          throw Object.assign(new Error('正文里没有找到完整脚本，本次未写入稿件，也未生成分镜。不要原样重试：先把含片名和完整分镜表的脚本作为独立消息发到用户可见正文，正文发出后再调用一次storyboard并传captureScript:true。工具结果、摘要、链接或隐藏推理不算正文。若确认scriptPath文件已存在且就是本版稿件，可改用captureScript:false读取。'), {
-            code: 'SCRIPT_CAPTURE_MISSING', diagnosticField: 'captureScript', ...(reason ? { diagnosticReason: reason } : {}),
-          });
+          throw captureFailure(reviewGuard.captureReason?.(session) || captureScriptResult(visibleScript).reason);
         }
         const script = compiled?.body ?? captured?.body ?? await readFile(scriptPath, 'utf8').catch(() => '');
         if (!script.trim()) throw Object.assign(new Error('还没读到脚本文件：先在正文贴出完整脚本并传captureScript，或先把脚本写到scriptPath。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'script' });
@@ -238,7 +251,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
             + '不传captureScript，也不重复展示同版脚本。普通项目把 markdown 与 link 原样放进用户可见正文一次，专业项目逐页展示 presentation.markdown；不要预判SVG无法显示，不自行转PNG、截图或运行浏览器/系统转换命令，自行转换图不能替代审核绑定原图。补展示只贴presentation.markdown，不追加已经展示的图片或其他格式副本。示意图为本地符号草图，只辅助理解主体类别，不代表精确构图、真实文物外观或生成效果；未知主体会标注待细化。不要自己写绘图代码或 SVG，也不要调用付费出图模型。' };
         });
       }
-      if (!['prepare', 'review'].includes(args.action)) throw Object.assign(new Error('未知项目操作。video_project 仅支持 prepare、status、storyboard、review、review_segment。新建普通项目用 prepare；专业项目的 create、read、submit 使用 film_project。'), { code: 'INVALID_PROJECT_ACTION', diagnosticField: 'action' });
+      if (!['prepare', 'review'].includes(args.action)) throw Object.assign(new Error(`未知项目操作。video_project 支持 ${projectActions.join('、')}。新建用 prepare，查看已有项目用 status，发起审核用 review，不能用 approve 代替用户确认。专业项目的 create、read、submit 使用 film_project。`), { code: 'INVALID_PROJECT_ACTION', diagnosticField: 'action' });
       if(args.action==='prepare' && args.duration != null && Number(args.duration)>MAX_TOTAL_SECONDS)
         throw Object.assign(new Error(`视频最长${MAX_TOTAL_SECONDS}秒，请调整时长后再制作。`), {code:'INVALID_DURATION',diagnosticField:'duration'});
       let data = args.projectId ? await readProject(args.projectId, exec) : null;
@@ -350,10 +363,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         if (args.captureScript === true && !await readFile(scriptPath, 'utf8').catch(() => '')) {
           const visibleScript = reviewGuard.visibleText?.(session) || '';
           if (!await captureScriptFile(scriptPath, visibleScript)) {
-            const reason = captureScriptResult(visibleScript).reason;
-            throw Object.assign(new Error('正文里没有找到完整脚本：请先把本版脚本正文完整贴进用户可见正文（摘要、链接、示意图都不算），再调用review；脚本只需在正文写这一次，插件会据此落成script.md。'), {
-              code: 'SCRIPT_CAPTURE_MISSING', diagnosticField: 'captureScript', ...(reason ? { diagnosticReason: reason } : {}),
-            });
+            throw captureFailure(reviewGuard.captureReason?.(session) || captureScriptResult(visibleScript).reason);
           }
         }
         const scriptFile = await readFile(scriptPath).catch(error => {
