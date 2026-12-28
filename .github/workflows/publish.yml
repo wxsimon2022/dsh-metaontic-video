@@ -1,216 +1,12 @@
-name: publish
-
+name: Recover v4.6.96 from verified Release
 on:
   push:
-    tags: ['v[0-9].[0-9].[0-9]', 'v[0-9].[0-9].[1-9][0-9]']
-  workflow_dispatch:
-    inputs:
-      staged_version:
-        description: "Validate an existing draft artifact without moving its version tag"
-        required: false
-        type: string
-      validate_only:
-        description: "Check the staged package on Windows and macOS without publishing"
-        type: boolean
-        default: false
-      existing_version:
-        description: "Mirror an existing Gitee stable version using its exact artifacts"
-        required: false
-        type: string
-      existing_sha256:
-        description: "SHA256 of the original tgz, required when mirroring"
-        required: false
-        type: string
-
+    branches: [recovery/npm-4.6.96]
+env:
+  RECOVERY_TAG: v4.6.96
 jobs:
-  prepare:
-    if: github.event_name == 'workflow_dispatch' || (github.repository == 'wxsimon2022/dsh-metaontic-video' && github.event.created && !github.event.deleted && !github.event.forced)
-    outputs:
-      auto: ${{ steps.source.outputs.auto }}
-      digest: ${{ steps.digest.outputs.sha256 }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      STAGED_VERSION: ${{ inputs.staged_version }}
-      SYNC_VERSION: ${{ inputs.existing_version }}
-      SYNC_SHA256: ${{ inputs.existing_sha256 }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 22
-          cache: npm
-      - name: Validate release tag and pick the artifact source
-        id: source
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          node scripts/validate-release.mjs
-          VERSION=$(node -p "require('./package.json').version")
-          if [ -n "$STAGED_VERSION" ]; then
-            test "$STAGED_VERSION" = "$VERSION" || exit 1
-            echo "mirror=staged" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          if [ -n "$SYNC_VERSION" ]; then
-            test "$SYNC_VERSION" = "$VERSION" || { echo 'Mirroring needs the checked out version to match.'; exit 1; }
-            echo "mirror=1" >> "$GITHUB_OUTPUT"; echo "version=$VERSION" >> "$GITHUB_OUTPUT"; echo "sha=$SYNC_SHA256" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          test "$GITHUB_REF_NAME" = "v$VERSION" || { echo 'Run this workflow on the matching version tag.'; exit 1; }
-          # The local CLI owns its draft and npm submission. A plain tag builds in CI.
-          if [[ "$GITHUB_EVENT_NAME" == push && "$(git log -1 --format='%(trailers:key=Release-Source,valueonly)')" != local ]]; then
-            git merge-base --is-ancestor HEAD refs/remotes/origin/master
-            node scripts/tag-npm.mjs preflight "$GITHUB_REF_NAME"
-            echo "auto=true" >> "$GITHUB_OUTPUT"
-            # Re-runs after publication must use the original release bytes.
-            if gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | grep -Fx "metaontic-video-$VERSION.tgz"; then
-              echo "mirror=staged" >> "$GITHUB_OUTPUT"
-            else
-              echo "mirror=0" >> "$GITHUB_OUTPUT"
-            fi
-            exit 0
-          fi
-          # Gitee 流水线先发 Release：Gitee 上已经有这一版时，GitHub 直接镜像同一份成品，两边不会各打一份包。
-          if curl -fsSL --max-time 30 -o /tmp/gitee-release.json "https://gitee.com/api/v5/repos/hackloop/dsh-metaontic-video/releases/tags/v$VERSION" \
-            && node -e 'const r=JSON.parse(require("node:fs").readFileSync("/tmp/gitee-release.json","utf8")); if(!r||!r.tag_name) process.exit(1)'; then
-            echo "Gitee 已有 v$VERSION 正式版：按原成品镜像到 GitHub"
-            echo "mirror=1" >> "$GITHUB_OUTPUT"; echo "version=$VERSION" >> "$GITHUB_OUTPUT"; echo "sha=-" >> "$GITHUB_OUTPUT"
-          else
-            echo "等待本机上传的草稿成品，双平台检查复用该包"
-            echo "mirror=staged" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Install build tooling
-        if: ${{ steps.source.outputs.mirror == '0' }}
-        run: npm ci
-      - name: Build and test
-        if: ${{ steps.source.outputs.mirror == '0' }}
-        run: npm run build && node --test tests/*.test.mjs
-      - name: Pack plugin
-        if: ${{ steps.source.outputs.mirror == '0' }}
-        run: |
-          mkdir -p dist
-          npm pack --pack-destination dist
-          node scripts/normalize-package-name.mjs dist
-          VERSION=$(node -p "require('./package.json').version")
-          python3 scripts/strip-package-readme.py "dist/metaontic-video-$VERSION.tgz"
-      - name: Reuse the published Gitee artifact
-        if: ${{ steps.source.outputs.mirror == '1' }}
-        run: python3 scripts/download-published-release.py "${{ steps.source.outputs.version }}" dist "${{ steps.source.outputs.sha }}"
-      - name: Download the staged local package
-        if: ${{ steps.source.outputs.mirror == 'staged' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          mkdir -p dist
-          for attempt in $(seq 1 24); do
-            if gh release download "v$VERSION" --pattern "metaontic-video-$VERSION.tgz" --dir dist --clobber; then break; fi
-            sleep 5
-          done
-          python3 - "$VERSION" <<'PYTHON'
-          import runpy, sys
-          from pathlib import Path
-          runpy.run_path('scripts/download-published-release.py')['verify_artifacts'](sys.argv[1], Path('dist'), '')
-          PYTHON
-      - name: Bind the release package to this run
-        id: digest
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          HASH=$(sha256sum "dist/metaontic-video-$VERSION.tgz")
-          echo "sha256=${HASH%% *}" >> "$GITHUB_OUTPUT"
-      - name: Prepare public release notes
-        run: |
-          node --input-type=module -e 'import {readFileSync,writeFileSync} from "node:fs"; import {publicReleaseNotes} from "./scripts/release.mjs"; const p=JSON.parse(readFileSync("package.json","utf8")); writeFileSync("dist/release-notes.txt", publicReleaseNotes(p.version,p.releaseNotes.items));'
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: release-packages
-          if-no-files-found: error
-          path: |
-            dist/*.tgz
-            dist/release-notes.txt
-
-  platform-install:
-    needs: prepare
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: release-packages
-          path: dist
-      - name: Install fixed pnpm tooling
-        run: npm install --global pnpm@11.28.5
-      - name: Restore install-contract dependencies
-        id: contract-deps
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: node_modules
-          key: install-contract-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
-      - name: Install client contract test dependencies
-        if: steps.contract-deps.outputs.cache-hit != 'true'
-        run: npm ci --ignore-scripts
-      - name: Download the previous real release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/download-previous-release.mjs
-      - name: Validate managed package installation and previous release migration
-        shell: bash
-        run: node scripts/check-package-install.mjs dist/*.tgz previous/*.tgz
-
-  release:
-    if: ${{ !inputs.validate_only }}
-    needs: [prepare, platform-install]
-    concurrency:
-      group: stable-release-publication
-      cancel-in-progress: false
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 22
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: release-packages
-          path: dist
-      - name: Upload release package
-        env:
-          RELEASE_TAG: ${{ inputs.staged_version && format('v{0}', inputs.staged_version) || inputs.existing_version && format('v{0}', inputs.existing_version) || github.ref_name }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release edit "$RELEASE_TAG" --notes-file dist/release-notes.txt
-            # The GitHub web UI can create a release alongside the tag, before CI has built the package.
-            ARCHIVE="metaontic-video-${RELEASE_TAG#v}.tgz"
-            ASSETS=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')
-            if ! grep -Fxq "$ARCHIVE" <<< "$ASSETS"; then
-              gh release upload "$RELEASE_TAG" "dist/$ARCHIVE"
-            fi
-          else
-            gh release create "$RELEASE_TAG" dist/*.tgz --verify-tag --title "MetaOnticVideo $RELEASE_TAG" --notes-file dist/release-notes.txt --draft
-          fi
-          VERSION="${RELEASE_TAG#v}"
-          node scripts/publish-stable-alias.mjs "$RELEASE_TAG" "dist/metaontic-video-$VERSION.tgz" "$GITHUB_REPOSITORY"
-
   npm-publish:
-    if: github.repository == 'wxsimon2022/dsh-metaontic-video' && github.ref_type == 'tag' && github.event_name == 'push' && needs.prepare.outputs.auto == 'true'
-    needs: [prepare, release]
+    if: github.repository == 'wxsimon2022/dsh-metaontic-video' && github.ref == 'refs/heads/recovery/npm-4.6.96'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: npm-publish
@@ -234,15 +30,16 @@ jobs:
       - name: Verify the public GitHub package against the tested bytes
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED: ${{ needs.prepare.outputs.digest }}
+          EXPECTED: 4f0a5a95a8d6e67a824d68208f8bf7c0af1e9916f155c196d0372c1f2d0e23a0
         run: |
-          ARCHIVE="metaontic-video-${GITHUB_REF_NAME#v}.tgz"
+          test "$(gh api repos/$GITHUB_REPOSITORY/commits/v4.6.96 --jq .sha)" = "96f34b7eadb7cc334419d77e1f2153333742dbb9"
+          ARCHIVE="metaontic-video-${RECOVERY_TAG#v}.tgz"
           mkdir -p dist
-          gh release download "$GITHUB_REF_NAME" --pattern "$ARCHIVE" --dir dist
+          gh release download "$RECOVERY_TAG" --pattern "$ARCHIVE" --dir dist
           echo "$EXPECTED  dist/$ARCHIVE" | sha256sum --check -
           tar -xOf "dist/$ARCHIVE" package/package.json | node -e '
             const p = JSON.parse(require("fs").readFileSync(0, "utf8"));
-            if (p.name !== "dsh-metaontic-video" || "v"+p.version !== process.env.GITHUB_REF_NAME) process.exit(1)'
+            if (p.name !== "dsh-metaontic-video" || "v"+p.version !== process.env.RECOVERY_TAG) process.exit(1)'
       - name: Install npm for Trusted Publishing
         run: |
           node -e 'const [major, minor] = process.versions.node.split(".").map(Number); if (major !== 22 || minor < 14) throw Error("Expected Node.js >=22.14.0 <23")'
@@ -250,15 +47,15 @@ jobs:
       - name: Publish once via npm Trusted Publishing
         run: |
           node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); if (a<11 || a===11 && (b<5 || b===5 && c<1)) process.exit(1)' "$(npm --version)"
-          STATE=$(node scripts/tag-npm.mjs state "$GITHUB_REF_NAME")
+          STATE=$(node scripts/tag-npm.mjs state "$RECOVERY_TAG")
           if [[ "$STATE" == publish ]]; then
             test -n "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" && test -n "$ACTIONS_ID_TOKEN_REQUEST_URL" || exit 1
-            npm publish "$GITHUB_WORKSPACE/dist/metaontic-video-${GITHUB_REF_NAME#v}.tgz" --access public --ignore-scripts --tag latest --registry https://registry.npmjs.org/
+            npm publish "$GITHUB_WORKSPACE/dist/metaontic-video-${RECOVERY_TAG#v}.tgz" --access public --ignore-scripts --tag latest --registry https://registry.npmjs.org/
           fi
 
   finalize:
-    if: github.repository == 'wxsimon2022/dsh-metaontic-video' && github.ref_type == 'tag' && github.event_name == 'push' && needs.prepare.outputs.auto == 'true'
-    needs: [prepare, npm-publish]
+    if: github.repository == 'wxsimon2022/dsh-metaontic-video' && github.ref == 'refs/heads/recovery/npm-4.6.96'
+    needs: npm-publish
     runs-on: ubuntu-latest
     timeout-minutes: 25
     environment: npm-publish
@@ -282,32 +79,33 @@ jobs:
       - name: Verify the public GitHub package against the tested bytes
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED: ${{ needs.prepare.outputs.digest }}
+          EXPECTED: 4f0a5a95a8d6e67a824d68208f8bf7c0af1e9916f155c196d0372c1f2d0e23a0
         run: |
-          ARCHIVE="metaontic-video-${GITHUB_REF_NAME#v}.tgz"
+          test "$(gh api repos/$GITHUB_REPOSITORY/commits/v4.6.96 --jq .sha)" = "96f34b7eadb7cc334419d77e1f2153333742dbb9"
+          ARCHIVE="metaontic-video-${RECOVERY_TAG#v}.tgz"
           mkdir -p dist
-          gh release download "$GITHUB_REF_NAME" --pattern "$ARCHIVE" --dir dist
+          gh release download "$RECOVERY_TAG" --pattern "$ARCHIVE" --dir dist
           echo "$EXPECTED  dist/$ARCHIVE" | sha256sum --check -
           tar -xOf "dist/$ARCHIVE" package/package.json | node -e '
             const p = JSON.parse(require("fs").readFileSync(0, "utf8"));
-            if (p.name !== "dsh-metaontic-video" || "v"+p.version !== process.env.GITHUB_REF_NAME) process.exit(1)'
+            if (p.name !== "dsh-metaontic-video" || "v"+p.version !== process.env.RECOVERY_TAG) process.exit(1)'
       - name: Install npm for Trusted Publishing
         run: |
           node -e 'const [major, minor] = process.versions.node.split(".").map(Number); if (major !== 22 || minor < 14) throw Error("Expected Node.js >=22.14.0 <23")'
           npm install --global npm@11.21.3 --ignore-scripts --no-audit --no-fund --registry https://registry.npmjs.org/
       - name: Verify public integrity and promote latest only when needed
         run: |
-          plan=$(node scripts/tag-npm.mjs plan "$GITHUB_REF_NAME")
+          plan=$(node scripts/tag-npm.mjs plan "$RECOVERY_TAG")
           if [[ "$plan" == promote ]]; then
             test -n "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" && test -n "$ACTIONS_ID_TOKEN_REQUEST_URL" || exit 1
-            plan=$(node scripts/tag-npm.mjs state "$GITHUB_REF_NAME")
+            plan=$(node scripts/tag-npm.mjs state "$RECOVERY_TAG")
             if [[ "$plan" == promote ]]; then
-              npm dist-tag add "dsh-metaontic-video@${GITHUB_REF_NAME#v}" latest --registry https://registry.npmjs.org/
+              npm dist-tag add "dsh-metaontic-video@${RECOVERY_TAG#v}" latest --registry https://registry.npmjs.org/
             elif [[ "$plan" != published ]]; then
               exit 1
             fi
           fi
-          node scripts/tag-npm.mjs verify "$GITHUB_REF_NAME"
+          node scripts/tag-npm.mjs verify "$RECOVERY_TAG"
       - name: Explain how to retry finalization
         if: failure()
         run: echo 'Check npm review and Allow npm dist-tag. Re-run only finalize, never re-upload the package.' >> "$GITHUB_STEP_SUMMARY"
@@ -329,12 +127,12 @@ jobs:
         run: |
           node scripts/market-index.mjs
           node -e 'const p=require("./market/index.json").plugins[0], v=p.versions[0];
-            if (p.name!=="dsh-metaontic-video" || "v"+v.version!==process.env.GITHUB_REF_NAME ||
+            if (p.name!=="dsh-metaontic-video" || "v"+v.version!==process.env.RECOVERY_TAG ||
                 v.source.type!=="npm" || p["dist-tags"].latest!==v.version) process.exit(1)'
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add market/index.json
           if ! git diff --cached --quiet; then
-            git commit -m "chore(market): $GITHUB_REF_NAME npm"
+            git commit -m "chore(market): $RECOVERY_TAG npm"
             git push origin HEAD:master
           fi
