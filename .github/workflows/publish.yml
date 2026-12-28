@@ -196,7 +196,12 @@ jobs:
         run: |
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release edit "$RELEASE_TAG" --notes-file dist/release-notes.txt
-            # The draft already contains the exact package checked by both runners; do not replace it.
+            # The GitHub web UI can create a release alongside the tag, before CI has built the package.
+            ARCHIVE="metaontic-video-${RELEASE_TAG#v}.tgz"
+            ASSETS=$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')
+            if ! grep -Fxq "$ARCHIVE" <<< "$ASSETS"; then
+              gh release upload "$RELEASE_TAG" "dist/$ARCHIVE"
+            fi
           else
             gh release create "$RELEASE_TAG" dist/*.tgz --verify-tag --title "MetaOnticVideo $RELEASE_TAG" --notes-file dist/release-notes.txt --draft
           fi
