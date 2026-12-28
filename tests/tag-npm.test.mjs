@@ -57,3 +57,13 @@ test('仅新建标签自动发布，隔离本机草稿、手动镜像和 OIDC �
   assert.doesNotMatch(publish,/NPM_TOKEN|npm ci|npm pack/);
   assert.match(market,/needs: npm-publish/);
 });
+
+test('回归、发布与镜像脚本均用 Node 22，发布前安装支持 OIDC 的固定 npm', () => {
+  for (const file of ['video-regression', 'publish', 'sync-gitee']) {
+    const workflow = read('.github/workflows/' + file + '.yml');
+    const versions = [...workflow.matchAll(/node-version:\s*['"]?(\d+)/g)];
+    assert.ok(versions.length > 0 && versions.every(m => m[1] === '22'), file);
+    assert.doesNotMatch(workflow, /uses: actions\/[\w-]+@v4\b/);
+  }
+  assert.match(read('.github/workflows/publish.yml'), /npm install --global npm@11\.21\.3 --ignore-scripts[\s\S]+npm publish /);
+});

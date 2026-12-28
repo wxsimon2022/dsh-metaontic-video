@@ -15,7 +15,7 @@
 | Workflow filename | `publish.yml` |
 | Environment name | `npm-publish` |
 
-仅 npm 任务申请 OIDC，使用 GitHub 托管的 Linux runner、Node 24 和 npm ≥11.5.1。构建与安装检查使用 Node 22。详见 [npm 官方说明](https://docs.npmjs.com/trusted-publishers/)。
+仅 npm 任务申请 OIDC，使用 GitHub 托管的 Linux runner、Node 22（至少 22.14.0）和固定的 npm 11.21.3。回归测试、构建、安装检查、发布和镜像同步均使用 Node 22。GitHub 官方 Action 自身使用独立的 Node 24 运行时。详见 [npm 官方说明](https://docs.npmjs.com/trusted-publishers/)。
 
 ## 有明确发版授权时
 
