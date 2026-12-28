@@ -136,3 +136,22 @@ export function captureScriptResult(text: any) {
 export function captureScriptBody(text: any) {
   return captureScriptResult(text).body;
 }
+
+/** 只修复同一条可见消息内部的分块。优先保留原有换行，不能跨消息拼稿。 */
+export function visibleScriptMessage(content: any) {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  const blocks = content.filter(block => block?.type === 'text' && typeof block.text === 'string');
+  const parts = blocks.map(block => block.text);
+  const separated = parts.join('\n');
+  if (parts.length < 2 || blocks.length !== content.length || !separated.includes('|')) return separated;
+  const complete = (source: string) => {
+    const body = captureScriptBody(source);
+    if (!body) return false;
+    const table = inspectStoryboardTable(body);
+    return table.rows.length > 0 && !table.errors.length && table.rows.every(row => row.valid && row.duration > 0);
+  };
+  if (complete(separated)) return separated;
+  const continuous = parts.join('');
+  return complete(continuous) ? continuous : separated;
+}

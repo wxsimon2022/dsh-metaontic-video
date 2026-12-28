@@ -10,7 +10,7 @@ import os from 'node:os';
 const dir=await mkdtemp(path.join(os.tmpdir(),'storyboard-review-'));
 const image=path.join(dir,'storyboard v1.png');await writeFile(image,'fixture');after(()=>rm(dir,{recursive:true,force:true}));
 function setup(logged=[]){
- const ctx=vm.createContext({path,readdir,stat,process,readFile,createHash,captureScriptBody:api.captureScriptBody,appendRequestLog:async entry=>{logged.push(entry);}});vm.runInContext(sourceOf('businesses/video-generation/workflow/storyboard-review'),ctx);
+ const ctx=vm.createContext({path,readdir,stat,process,readFile,createHash,captureScriptResult:api.captureScriptResult,visibleScriptMessage:api.visibleScriptMessage,appendRequestLog:async entry=>{logged.push(entry);}});vm.runInContext(sourceOf('businesses/video-generation/workflow/storyboard-review'),ctx);
  const guard=ctx.createStoryboardReviewGuard({log:async entry=>{logged.push(entry);}}),session={header:{cwd:dir}};
  const observe=(type,data)=>guard.observe(session,{type,data:{turn:1,...data}});
  const exec={name:'ask_user_question',agent:{session},arguments:{questions:[{id:'script_review_v1',question:'这版脚本可以吗？'}]}};
@@ -107,7 +107,7 @@ test('改稿后只展示旧版分镜图会被拦下（同目录已有更新的�
  const newer=path.join(sub,'storyboard v2.png');await writeFile(newer,'fixture');
  const later=new Date(Date.now()+5000);await utimes(newer,later,later);
  const logged=[];
- const ctx=vm.createContext({path,readdir,stat,process,readFile,createHash,captureScriptBody:api.captureScriptBody,appendRequestLog:async entry=>{logged.push(entry);}});
+ const ctx=vm.createContext({path,readdir,stat,process,readFile,createHash,captureScriptResult:api.captureScriptResult,visibleScriptMessage:api.visibleScriptMessage,appendRequestLog:async entry=>{logged.push(entry);}});
  vm.runInContext(sourceOf('businesses/video-generation/workflow/storyboard-review'),ctx);
  const guard=ctx.createStoryboardReviewGuard({log:async entry=>{logged.push(entry);}}),session={header:{cwd:sub}};
  const observe=(type,data)=>guard.observe(session,{type,data:{turn:1,...data}});
@@ -175,4 +175,20 @@ test('短片完整计时分镜允许字符串正文，摘要、无时长、无�
  }
  observe('assistant/message',{message:{content:text}});
  assert.equal(guard.visibleText(session),text);
+});
+
+test('不跨消息、隐藏块或轮次修复被拆开的分镜行',()=>{
+  const {guard,session,observe}=setup();
+  const first='# 晨光\n| 镜号 | 画面 | 时长 |\n| --- | --- | --- |\n| 1 | 天台 | ';
+  const last='5秒 |\n## 待确认事项\n无';
+  const send=(content,turn=1)=>observe('assistant/message',{turn,message:{content}});
+  send(first);
+  send(last);
+  assert.equal(guard.visibleText(session),'');
+  send([{type:'text',text:first},{type:'reasoning',text:'不可见'},{type:'text',text:last}]);
+  assert.equal(guard.visibleText(session),'');
+  send(first+last);
+  assert.equal(guard.visibleText(session),first+last);
+  send('下一轮',2);
+  assert.equal(guard.visibleText(session),'');
 });
