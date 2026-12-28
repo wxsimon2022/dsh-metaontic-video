@@ -77,7 +77,7 @@ test('published host preserves schema, tool registration, live configuration and
   const film=host.tools.get('film_project');
   for(const action of film.parameters.properties.action.enum) {
     const title=film.presentCall({action}).title;
-    assert.notEqual(title,'专业创作项目',`Missing action title: ${action}`);
+    assert.notEqual(title,'分阶段审核',`Missing action title: ${action}`);
   }
   assert.match(host.tools.get('film_project').description, /不另弹文本费用审批/);
   assert.doesNotMatch(host.tools.get('film_project').description, /弹窗确认文本费用/);

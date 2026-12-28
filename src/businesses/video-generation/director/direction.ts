@@ -15,7 +15,7 @@ const genres = [
   ['观察记录',/纪录|DOCUMENTARY/i,'跟随真实事件推进，从环境找到细节再回到结果。只记录可见事实，避免为戏剧性编造冲突。'],
 ] as const;
 
-export function direction(idea:string, kind='', role='quick', scenery=false) {
+export function direction(idea:string, kind='', role='quick', scenery=false, detailed=false) {
   const explicit=genres.find(([,re])=>re.test(kind));
   const detail=genres.find(([,re])=>re.test(idea));
   const moreSpecific=(explicit?.[0]==='剧情短剧' && ['喜剧','情感故事'].includes(detail?.[0] || ''))
@@ -26,7 +26,9 @@ export function direction(idea:string, kind='', role='quick', scenery=false) {
   const shot='每镜一个主要变化。写明入镜状态、动作触发、结束位置。景别服务信息，机位只选一个主运动并给出停点。交代主光方向、明暗层次和材质，不堆设备参数。';
   const acting=scenery?'空镜只写环境中的运动，不补人物或表演。':'有人物才写视线落点、重心和动作反馈；交接先托稳再松手，听者反应不抢词。';
   const sound='有声时让声源与动作同步，保留换气和反应时间；无声不补声音。跨镜承接方向、道具归属、光源和声场。';
-  const audit='按创意、因果、镜头、表演、摄影、连续性、声音、可执行性核对。只标问题镜号与证据，区分缺少描述和实际错误。';
+  const scene='明确空间方向、光源和道具初始位置，分别记录可变状态。';
+  const checklist='按创意、因果、镜头、'+(scenery?'':'表演、')+'摄影、连续性、声音、可执行性核对。';
+  const audit=checklist+'只标问题镜号与证据，区分缺少描述和实际错误。';
   const constrained=/固定机位|固定镜头|锁定机位|不运镜|一镜到底|不切镜|单镜头|static camera|one take|single shot/i.test(idea);
   const camera=constrained
     ?'镜头约束优先：固定机位只安排画内运动，一镜到底时只用连续走位、景深与焦点变化承接情绪，忽略冲突的切镜建议。'
@@ -34,11 +36,15 @@ export function direction(idea:string, kind='', role='quick', scenery=false) {
     /对话|短剧|对白/.test(idea+kind)?'建立双人位置后在180度轴线同侧拍正反打，50mm中近景保留视线空间。先说话再切听者反应，标明持物手、道具归属和下镜起始姿态。':
     /商品|产品|美食/.test(idea+kind)?'先交代产品比例，再用85mm近摄和侧逆光展示材质，操作动作中切细节，保持包装方向。':
     '根据空间用广角交代前后景、标准焦段跟随动作或长焦收取细节。主光、轮廓光和色温服从现场，逆光时保留主体层次。';
+  const continuity=detailed
+    ? scene+(scenery?'':'核对各角色外观、服装、站位和说话人，跨镜只改变剧情要求变化的部分。')
+      +'交稿前内部自检，不输出检查过程。'+checklist
+    : '';
   const rules:Record<string,string>={
-    creative:premise,screenwriter:premise+acting,character:acting,scene:'明确空间方向、光源和道具初始位置，分别记录可变状态。',
+    creative:premise,screenwriter:premise+acting,character:acting,scene,
     storyboard:shot+acting+sound,reviewer:audit,
     'prompt-engineer':'用主体与起始构图、动作变化、机位与落点、光线、声音的顺序写当前镜头。逐字保留台词、说话人和约束，删除策划解释及重复修饰，禁止把审核意见写进画面。'+sound,
-    director:premise+audit,quick:premise+shot+acting+sound,
+    director:premise+audit,quick:premise+shot+acting+sound+continuity,
   };
   return '【导演建议 · '+label+'】仅在符合原需求时采用，已确认的事实、风格、声音和对白优先。'+(rules[role] || premise)+(constrained?'':cinematography(label,role))+(['quick','storyboard','director'].includes(role)?camera:'');
 }

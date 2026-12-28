@@ -390,6 +390,8 @@ test('智能入口按内容选择脚本深度，摄影要求、台词和片长�
     ['两人咖啡厅对白，女方说：“我要独立终审”',15,'standard'],
     ['民勤宣传片，拍水库、瓜田和集市',60,'deep'],
     ['多角色多场景短剧',12,'deep'],
+    ['专业模式，双人对话，一镜到底',15,'deep'],
+    ['短剧，从街口转场到瓜田',12,'deep'],
     ['不要专业模式，多场景群像剧情',60,'deep'],
     ['固定机位，观察日落',180,'standard'],
   ]) {
@@ -400,22 +402,29 @@ test('智能入口按内容选择脚本深度，摄影要求、台词和片长�
     assert.equal(result.planning.steps.reduce((n,s)=>n+s.seconds,0),duration);
   }
   const prompt=api.scriptPrompt({idea:'民勤宣传片',creationMode:'deep',totalSeconds:60,segments:4});
+  assert.match(prompt,/核对各角色外观.*交稿前内部自检/);
+  const scenery=api.scriptPrompt({idea:'纯风景',subjectType:'scenery',creationMode:'deep',totalSeconds:60,segments:4});
+  assert.match(scenery,/明确空间方向.*交稿前内部自检/);
+  assert.doesNotMatch(scenery,/核对各角色外观|镜头、表演、摄影/);
   assert.match(prompt,/深度创作.*主光.*空间关系.*不虚构地标/);
 }));
 
-test('对话选定的模式优先于题材，专业超过180秒先阻止建项',()=>withHome(async dir=>{
+test('复杂短剧统一制作，仅明确分阶段审核的新项目转交',()=>withHome(async dir=>{
   const {exec,tool}=projectFixture(dir);
   const args={action:'prepare',idea:'多角色跨场景短剧',subjectType:'provided_images',duration:180,ratio:'9:16',resolution:'720p'};
-  const ordinary=await tool.execute({...args,creationMode:'auto'},exec);
+  assert.equal(tool.parameters.properties.creationMode,undefined);
+  const ordinary=await tool.execute(args,exec);
   assert.equal(ordinary.status,'prepared');
   assert.equal(ordinary.direction.mode,'deep');
-  const route=await tool.execute({...args,creationMode:'professional'},exec);
+  const resumed=await tool.execute({...args,projectId:ordinary.projectId,stagedReview:true},exec);
+  assert.equal(resumed.projectId,ordinary.projectId);
+  const route=await tool.execute({...args,stagedReview:true},exec);
   assert.equal(route.nextTool,'film_project');
   assert.equal(route.projectId,undefined);
   assert.equal(route.durationSeconds,180);
   assert.equal(route.sourceBrief,args.idea);
   assert.equal(route.ratio,args.ratio);
   assert.equal(route.resolution,args.resolution);
-  await assert.rejects(()=>tool.execute({...args,creationMode:'professional',duration:181},exec),{code:'INVALID_DURATION'});
-  assert.equal((await tool.execute({...args,creationMode:'professional',duration:10},exec)).status,'pending');
+  await assert.rejects(()=>tool.execute({...args,stagedReview:true,duration:181},exec),{code:'INVALID_DURATION'});
+  assert.equal((await tool.execute({...args,stagedReview:true,duration:10},exec)).status,'pending');
 }));

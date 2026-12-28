@@ -250,12 +250,12 @@ test('项目卡按制作阶段展示，审核通过不能推断交付成功',()=
   assert.equal(summary({phase:'complete'}).stateLabel,'已完成');
 });
 
-test('脚本卡仅投影模式、时长与检查统计，原稿保留在原有正文',()=>{
+test('脚本卡仅投影摘要、时长与检查统计，原稿保留在原有正文',()=>{
   const value={script:'用户原稿',direction:{mode:'quick'},totalSeconds:15,qualityCheck:{segments:1,shots:3,totalWarnings:2}};
   const meta=api.scriptTool({}).output.presentationMeta({},value);
   assert.doesNotMatch(JSON.stringify(meta),/用户原稿/);
   const summary=api.toolSummary('video_script',{kind:'result',meta,content:[{type:'text',text:value.script}]});
-  assert.equal(summary.title,'快速创作');
+  assert.equal(summary.title,'视频脚本');
   assert.equal(summary.raw,value.script);
   assert.match(JSON.stringify(summary.rows),/3 镜.*2 条建议/);
 });
@@ -276,12 +276,13 @@ test('分组任务隐藏时仍显示本段时长和序号，旧事件不得沿�
   assert.doesNotMatch(display(undefined),/本段时长/);
 });
 
-test('深度创作的项目卡与脚本卡一致，不把普通审核显示为专业项目',()=>{
+test('卡片展示拍摄建议，隐藏内部写作深度',()=>{
   const direction=api.dialogueMode('民勤城市宣传片',60);
   const value={script:'原稿',direction,totalSeconds:60,qualityCheck:{segments:4,shots:8,totalWarnings:0}};
   const meta=api.scriptTool({}).output.presentationMeta({},value);
   const script=api.toolSummary('video_script',{kind:'result',meta,content:[{type:'text',text:value.script}]});
   const project=api.toolSummary('video_project',{kind:'result',content:[{type:'text',text:JSON.stringify({status:'prepared',direction})}]});
-  assert.equal(script.title,'深度创作');
-  assert.deepEqual(project.rows.find(row=>row[0]==='创作模式'),['创作模式','深度']);
+  assert.equal(script.title,'视频脚本');
+  assert.deepEqual(project.rows.find(row=>row[0]==='拍摄建议'),['拍摄建议',direction.reason]);
+  assert.ok(!project.rows.some(row=>row[0]==='创作模式'));
 });
