@@ -250,7 +250,7 @@ jobs:
           node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); if (a<11 || a===11 && (b<5 || b===5 && c<1)) process.exit(1)' "$(npm --version)"
           STATE=$(node scripts/tag-npm.mjs state "$GITHUB_REF_NAME")
           if [[ "$STATE" == publish ]]; then
-            npm publish "dist/metaontic-video-${GITHUB_REF_NAME#v}.tgz" --access public --ignore-scripts --tag latest --registry https://registry.npmjs.org/
+            npm publish "./dist/metaontic-video-${GITHUB_REF_NAME#v}.tgz" --access public --ignore-scripts --tag latest --registry https://registry.npmjs.org/
           fi
           node scripts/tag-npm.mjs verify "$GITHUB_REF_NAME"
 
