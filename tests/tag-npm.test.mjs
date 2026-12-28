@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { publicationState, validateTag } from '../scripts/tag-npm.mjs';
+import { publicationState, validateTag, waitForRegistry } from '../scripts/tag-npm.mjs';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const pkg = JSON.parse(read('package.json'));
@@ -32,7 +32,7 @@ test('npm 仅允许下一正式版本，缺少 latest、跳号和回退均停止
   assert.throws(() => publicationState({}, '4.6.96'));
 });
 
-test('重跑只接受 latest 指向同一份包，不覆盖同名版本', () => {
+test('重跑核对同版本完整性，不覆盖同名版本', () => {
   const m=metadata('4.6.96');
   assert.equal(publicationState(m,'4.6.96','sha512-original'),'published');
   assert.throws(() => publicationState(m,'4.6.96','sha512-different'), /完整性/);
@@ -55,5 +55,31 @@ test('仅新建标签自动发布，隔离本机草稿、手动镜像和 OIDC �
   assert.match(publish,/id-token: write/);
   assert.match(publish,/sha256sum --check[\s\S]+npm publish .*--ignore-scripts --tag latest[\s\S]+tag-npm.mjs verify/);
   assert.doesNotMatch(publish,/NPM_TOKEN|npm ci|npm pack/);
-  assert.match(market,/needs: npm-publish/);
+  const [upload, finalize] = publish.split('\n  finalize:');
+  assert.match(upload, /npm publish "\$GITHUB_WORKSPACE\/dist\//);
+  assert.doesNotMatch(upload, /npm dist-tag add/);
+  assert.match(finalize, /needs: \[prepare, npm-publish\]/);
+  assert.match(finalize, /sha256sum --check[\s\S]+tag-npm.mjs plan[\s\S]+tag-npm.mjs state[\s\S]+npm dist-tag add[\s\S]+tag-npm.mjs verify/);
+  assert.doesNotMatch(finalize, /npm publish/);
+  assert.match(market,/needs: finalize/);
+});
+
+test('只提升已公开且与验收包一致的下一版，不回退更高版本', () => {
+  const m = metadata('4.6.95');
+  m.versions['4.6.96'] = {dist:{integrity:'sha512-ok'}};
+  assert.equal(publicationState(m, '4.6.96', 'sha512-ok'), 'promote');
+  assert.throws(() => publicationState(m, '4.6.96', 'sha512-other'), /完整性/);
+  m.versions['4.6.97'] = {};
+  assert.throws(() => publicationState(m, '4.6.96', 'sha512-ok'), /禁止回退/);
+  assert.throws(() => publicationState(metadata('4.6.10'), '4.6.9'), /禁止回退/);
+});
+
+test('等待 npm 审核与 latest 同步，超时或校验失败即停止', async () => {
+  const steps = ['publish','promote','published'];
+  const probe = () => steps.shift();
+  const pause = async ms => assert.equal(ms, 15000);
+  assert.equal(await waitForRegistry(probe, s => s !== 'publish', 2, pause), 'promote');
+  assert.equal(await waitForRegistry(probe, s => s === 'published', 1), 'published');
+  await assert.rejects(waitForRegistry(() => 'publish', () => false, 2, pause), /finalize/);
+  await assert.rejects(waitForRegistry(() => { throw Error('完整性'); }, Boolean, 2), /完整性/);
 });

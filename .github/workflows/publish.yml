@@ -209,7 +209,7 @@ jobs:
           node scripts/publish-stable-alias.mjs "$RELEASE_TAG" "dist/metaontic-video-$VERSION.tgz" "$GITHUB_REPOSITORY"
 
   npm-publish:
-    if: github.event_name == 'push' && needs.prepare.outputs.auto == 'true'
+    if: github.repository == 'wxsimon2022/dsh-metaontic-video' && github.ref_type == 'tag' && github.event_name == 'push' && needs.prepare.outputs.auto == 'true'
     needs: [prepare, release]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -217,6 +217,8 @@ jobs:
     concurrency:
       group: stable-release-publication
       cancel-in-progress: false
+    env:
+      NODE_AUTH_TOKEN: ''
     permissions:
       contents: read
       id-token: write
@@ -245,17 +247,73 @@ jobs:
         run: |
           node -e 'const [major, minor] = process.versions.node.split(".").map(Number); if (major !== 22 || minor < 14) throw Error("Expected Node.js >=22.14.0 <23")'
           npm install --global npm@11.21.3 --ignore-scripts --no-audit --no-fund --registry https://registry.npmjs.org/
-      - name: Publish once via npm Trusted Publishing and verify latest
+      - name: Publish once via npm Trusted Publishing
         run: |
           node -e 'const [a,b,c]=process.argv[1].split(".").map(Number); if (a<11 || a===11 && (b<5 || b===5 && c<1)) process.exit(1)' "$(npm --version)"
           STATE=$(node scripts/tag-npm.mjs state "$GITHUB_REF_NAME")
           if [[ "$STATE" == publish ]]; then
-            npm publish "./dist/metaontic-video-${GITHUB_REF_NAME#v}.tgz" --access public --ignore-scripts --tag latest --registry https://registry.npmjs.org/
+            test -n "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" && test -n "$ACTIONS_ID_TOKEN_REQUEST_URL" || exit 1
+            npm publish "$GITHUB_WORKSPACE/dist/metaontic-video-${GITHUB_REF_NAME#v}.tgz" --access public --ignore-scripts --tag latest --registry https://registry.npmjs.org/
+          fi
+
+  finalize:
+    if: github.repository == 'wxsimon2022/dsh-metaontic-video' && github.ref_type == 'tag' && github.event_name == 'push' && needs.prepare.outputs.auto == 'true'
+    needs: [prepare, npm-publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: npm-publish
+    concurrency:
+      group: stable-release-publication
+      cancel-in-progress: false
+    env:
+      NODE_AUTH_TOKEN: ''
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          check-latest: true
+          package-manager-cache: false
+      - name: Verify the public GitHub package against the tested bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ needs.prepare.outputs.digest }}
+        run: |
+          ARCHIVE="metaontic-video-${GITHUB_REF_NAME#v}.tgz"
+          mkdir -p dist
+          gh release download "$GITHUB_REF_NAME" --pattern "$ARCHIVE" --dir dist
+          echo "$EXPECTED  dist/$ARCHIVE" | sha256sum --check -
+          tar -xOf "dist/$ARCHIVE" package/package.json | node -e '
+            const p = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            if (p.name !== "dsh-metaontic-video" || "v"+p.version !== process.env.GITHUB_REF_NAME) process.exit(1)'
+      - name: Install npm for Trusted Publishing
+        run: |
+          node -e 'const [major, minor] = process.versions.node.split(".").map(Number); if (major !== 22 || minor < 14) throw Error("Expected Node.js >=22.14.0 <23")'
+          npm install --global npm@11.21.3 --ignore-scripts --no-audit --no-fund --registry https://registry.npmjs.org/
+      - name: Verify public integrity and promote latest only when needed
+        run: |
+          plan=$(node scripts/tag-npm.mjs plan "$GITHUB_REF_NAME")
+          if [[ "$plan" == promote ]]; then
+            test -n "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" && test -n "$ACTIONS_ID_TOKEN_REQUEST_URL" || exit 1
+            plan=$(node scripts/tag-npm.mjs state "$GITHUB_REF_NAME")
+            if [[ "$plan" == promote ]]; then
+              npm dist-tag add "dsh-metaontic-video@${GITHUB_REF_NAME#v}" latest --registry https://registry.npmjs.org/
+            elif [[ "$plan" != published ]]; then
+              exit 1
+            fi
           fi
           node scripts/tag-npm.mjs verify "$GITHUB_REF_NAME"
+      - name: Explain how to retry finalization
+        if: failure()
+        run: echo 'Check npm review and Allow npm dist-tag. Re-run only finalize, never re-upload the package.' >> "$GITHUB_STEP_SUMMARY"
 
   market:
-    needs: npm-publish
+    needs: finalize
     runs-on: ubuntu-latest
     permissions:
       contents: write

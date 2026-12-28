@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { validateRelease } from './validate-release.mjs';
-import { validateVersionAdvance } from './version.mjs';
+import { isValidStableVersion, validateVersionAdvance } from './version.mjs';
 
 const name = 'dsh-metaontic-video';
 const registry = 'https://registry.npmjs.org/';
@@ -24,13 +24,26 @@ export function publicationState(metadata, version, integrity) {
   const latest = metadata['dist-tags']?.latest;
   const versions = metadata.versions;
   if (metadata.name !== name || !versions?.[latest]) throw Error('npm 缺少有效 latest 版本');
-  if (versions[version]) {
-    if (latest !== version) throw Error('目标版本已存在但不是 latest，请核对 npm，禁止回退');
+  if (!isValidStableVersion(version) || !isValidStableVersion(latest) || Array.isArray(versions)) throw Error('npm 版本信息异常');
+  const newer = Object.keys(versions).some(v => /^\d+\.\d+\.\d+$/.test(v) &&
+    v.localeCompare(version, 'en', { numeric: true }) > 0);
+  if (newer) throw Error('npm 已有更高正式版本，禁止回退');
+  if (Object.hasOwn(versions, version)) {
+    if (latest !== version) validateVersionAdvance(version, latest);
     if (integrity && versions[version].dist?.integrity !== integrity) throw Error('同版本 npm 成品完整性不一致');
-    return 'published';
+    return latest === version ? 'published' : 'promote';
   }
   validateVersionAdvance(version, latest);
   return 'publish';
+}
+
+export async function waitForRegistry(probe, accept, attempts, pause = sleep) {
+  for (let i = 0; i < attempts; i++) {
+    const state = await probe();
+    if (accept(state)) return state;
+    if (i + 1 < attempts) await pause(15000);
+  }
+  throw Error('npm 尚未确认公开版本或 latest，请检查审核状态，仅重跑 finalize');
 }
 
 async function lookup(version, integrity) {
@@ -48,15 +61,11 @@ async function main(action, tag) {
   const archive = 'dist/metaontic-video-' + pkg.version + '.tgz';
   const integrity = 'sha512-' + createHash('sha512').update(readFileSync(archive)).digest('base64');
   if (action === 'state') return console.log(await lookup(pkg.version, integrity));
+  const probe = () => lookup(pkg.version, integrity);
+  if (action === 'plan') return console.log(await waitForRegistry(probe, s => s !== 'publish', 40));
   if (action !== 'verify') throw Error('未知操作');
-  for (let i = 0; i < 12; i++) {
-    if (await lookup(pkg.version, integrity) === 'published') {
-      console.log(name + '@' + pkg.version + ' latest 和 SHA-512 已核对');
-      return;
-    }
-    await sleep(5000);
-  }
-  throw Error('npm 尚未确认，先核对官方源再重跑失败任务');
+  await waitForRegistry(probe, s => s === 'published', 12);
+  console.log(name + '@' + pkg.version + ' latest 和 SHA-512 已核对');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

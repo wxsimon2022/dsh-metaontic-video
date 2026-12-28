@@ -5,7 +5,7 @@
 ## 首次配置
 
 1. 在 GitHub 仓库 Settings → Environments 创建 `npm-publish`。Deployment branches and tags 只允许正式标签，例如添加 Tag 规则 `v*.*.*`。在 Rulesets 限制正式标签的创建者，禁止更新和删除。需要全自动时不要启用人工审批。
-2. 以包维护者身份打开 [npm 包设置](https://www.npmjs.com/package/dsh-metaontic-video/access)，在 Trusted Publisher 中选择 GitHub Actions，填写下表并允许直接发布。工作流文件名区分大小写，只填文件名。
+2. 以包维护者身份打开 [npm 包设置](https://www.npmjs.com/package/dsh-metaontic-video/access)，在 Trusted Publisher 中选择 GitHub Actions，填写下表并允许直接发布。为自动更新 latest 开启 `Allow npm dist-tag`。工作流文件名区分大小写，只填文件名。
 3. GitHub Actions 需要能创建 Release，市场索引任务需要能正常推送 master。若分支保护要求 PR，保留保护并单独审核索引变更。npm 发布不依赖市场写入权限。
 
 | npm 配置 | 值 |
@@ -15,7 +15,7 @@
 | Workflow filename | `publish.yml` |
 | Environment name | `npm-publish` |
 
-仅 npm 任务申请 OIDC，使用 GitHub 托管的 Linux runner、Node 22（至少 22.14.0）和 npm 11.21.3。构建与安装检查同样使用 Node 22。详见 [npm 官方说明](https://docs.npmjs.com/trusted-publishers/)。
+仅 npm-publish 与 finalize 申请 OIDC，使用 GitHub 托管的 Linux runner、Node 22（至少 22.14.0）和 npm 11.21.3。构建与安装检查同样使用 Node 22。详见 [npm 官方说明](https://docs.npmjs.com/trusted-publishers/)。
 
 ## 有明确发版授权时
 
@@ -36,7 +36,8 @@ git push origin "refs/tags/$TAG"
 
 ## 验收和恢复
 
-- 在 Actions → publish 查看双平台检查、Release、npm-publish 和 market。核对 `npm view dsh-metaontic-video dist-tags.latest --registry=https://registry.npmjs.org/`，以及市场索引首项的版本和 npm 来源。
+- 在 Actions → publish 查看双平台检查、Release、npm-publish、finalize 和 market。核对 `npm view dsh-metaontic-video dist-tags.latest --registry=https://registry.npmjs.org/`，以及市场索引首项的版本和 npm 来源。
 - GitHub Release 已存在而 npm 失败时，核对 OIDC 绑定和官方源后使用 Re-run failed jobs。任务重新下载已验收附件并核对 SHA-256。同版本已是 latest 且 SHA-512 相同则跳过上传。不同内容、版本跳号或 latest 已前进都会停止。不要移动标签或覆盖成品。
-- 若 npm 已接收但 latest 未更新，先核对官方源该版本的 dist.integrity 和其他发行记录。等待传播后重跑失败任务。持续不一致时由维护者检查 dist-tag，工作流不会强制回退 latest。
+- npm 接收上传后，由 finalize 下载原附件并复核 SHA-256，再等待公开版本并核对 SHA-512。仅在最新正式版没有前进且目标为紧邻下一版时，通过 OIDC 提升 latest。确认 latest 和完整性后再更新市场。审核超时或 dist-tag 权限不足时，处理后只重跑失败的 finalize，不重传包。
+- 重跑使用原标签中的工作流，新版脚本无法修复历史运行。不要移动原标签。
 - 市场提交失败只重跑 market。若 master 禁止直接写入，运行 `npm run market:index`，检查首项后通过 PR 提交 `market/index.json`。无需重新发布 npm。
