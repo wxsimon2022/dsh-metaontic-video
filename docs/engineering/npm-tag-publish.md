@@ -2,6 +2,14 @@
 
 普通发版从已合入 master 的版本提交推送一个新的正式标签。GitHub Actions 构建一次，同一份安装包通过 Windows、macOS 的安装和升级测试后，先发布 GitHub Release，再通过 npm Trusted Publishing 上传 npm，最后更新 master 的市场索引。项目无需保存长期 npm Token。
 
+## 日常发版顺序
+
+1. 收到发版指令后，对照 npm 最新正式版和 GitHub 发布记录，汇总全部未发布变更。按 [仓库约定](../../AGENTS.md) 先展示 100 字以内的用户更新说明，仅列新增和优化。
+2. 同步版本、锁文件、更新说明和 CHANGELOG，完成[只读预检](#只读预检)。版本提交合入 master 后，再按[打标签步骤](#有明确发版授权时)推送一个新标签。日常发版不需要修改 npm 权限或放行分支。
+3. 跟踪同一条 Actions 运行直到 market 成功，执行[发布后复核](#发布后复核)。记录结果后向用户提供 GitHub Release、npm 版本和 Actions 链接。中途失败按[失败阶段恢复](#失败阶段恢复)处理。
+
+[4.6.96 验收记录](release-4.6.96.md)包含一次旧标签补发。该版本分两次运行完成，下一次新标签发版应记录同一次运行中全部六个任务的结果。
+
 ## 首次配置
 
 1. 在 GitHub 仓库 Settings → Environments 创建 `npm-publish`。Deployment branches and tags 只允许正式标签，保留两条 Tag 规则 `v[0-9].[0-9].[0-9]` 和 `v[0-9].[0-9].[1-9][0-9]`，不允许普通分支。在 Rulesets 限制正式标签的创建者，禁止更新和删除。需要全自动时不要启用人工审批。
@@ -84,9 +92,37 @@ git push origin "refs/tags/$TAG"
 | finalize | 再次核对附件，等待官方源公开，核对 SHA-512。仅在目标为紧邻下一版且不存在更高正式版时，再次查询后按需更新 latest。 |
 | market | 回读 GitHub master 的 `market/index.json`，确认包名、首项版本、`dist-tags.latest` 和 `source.type: npm`。 |
 
-在持有原包的对应版本目录运行 `node scripts/tag-npm.mjs verify "$TAG"` 复核官方源。只有通过全部阶段才能报告标签发布完成。国内镜像传播单独记录。
+## 发布后复核
+
+在目标版本的仓库根目录执行。将已核对 SHA-256 的 Release 原附件放入 `dist/`，保留原文件名。以下命令使用 npm 官方源校验 SHA-512 和 latest，再从 GitHub 回读 master 的市场索引，输出最近修改索引的提交。执行前确认 origin 指向本项目的 GitHub 仓库。
+
+```bash
+set -euo pipefail
+VERSION=$(node -p 'require("./package.json").version')
+TAG="v$VERSION"
+test -f "dist/metaontic-video-$VERSION.tgz"
+node scripts/tag-npm.mjs verify "$TAG"
+git fetch origin refs/heads/master
+MASTER=$(git rev-parse FETCH_HEAD)
+git show "${MASTER}:market/index.json" | node -e '
+  const index = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+  const pkg = index.plugins.find(p => p.name === "dsh-metaontic-video");
+  const first = pkg?.versions?.[0];
+  const version = process.argv[1];
+  if (first?.version !== version || first.source?.type !== "npm" ||
+      pkg["dist-tags"]?.latest !== version) {
+    throw Error("远端市场版本、latest 或安装来源不一致");
+  }
+  console.log(pkg.name, version, "npm", "市场索引通过");
+' "$VERSION"
+git log -1 --format='%H %s' "$MASTER" -- market/index.json
+```
+
+验收记录至少包含标签和提交、Actions 运行链接、双平台结果、Release 附件名与 SHA-256、npm 公开版本与 SHA-512 校验结果、latest、市场提交及回读结果。只有通过全部阶段才能报告标签发布完成。国内镜像传播单独记录。
 
 ## 失败阶段恢复
+
+先区分两个状态。可信发布者显示 `Valid` 表示 OIDC 绑定已验证。若 npm Versions 中目标版本显示 `Validating`，表示该版本仍在自动审核，公开查询可能暂时返回 404。此时等待 finalize，禁止再次上传或重新打标签。
 
 - **构建或安装检查失败**：定位原运行的失败任务。排队或服务故障恢复后重跑失败任务，两平台都通过后继续。
 - **Release 已有、上传未确认**：先核对 npm Versions、审核状态及原运行日志。仅对明确未接收且原工作流可用的瞬时故障重跑失败任务。上传结果不明时不重传。
