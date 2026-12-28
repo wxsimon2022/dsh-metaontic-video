@@ -3,7 +3,7 @@ import { logDiagnostics } from '../../../shared/utils/logging.js';
 import { IMAGE_MODEL, SEEDREAM_MODELS, resolveImageModel } from '../connection-defaults.js';
 /** tools/video-config：从宿主入口拆出的独立职责模块。 */
 import { ref } from '../config.js';
-import { isMetaontic, isVolcengine, resolveBaseUrl, resolveSubmitPath, relayPreset, resolveModel, resolveApiKey, resolveTextApiKey, resolveTextModel } from '../providers/connection.js';
+import { isMetaontic, isVolcengine, resolveBaseUrl, resolveSubmitPath, relayPreset, resolveModel, normalizeCredential, resolveApiKey, resolveImageApiKey, resolveTextApiKey, resolveTextModel } from '../providers/connection.js';
 import { modelMaxSeconds } from '../workflow/planning.js';
 import { RELAY } from '../../../shared/constants/plugin.js';
 
@@ -18,18 +18,24 @@ export const CONFIG_FIELDS = [
   'estimateGroupRatio',
 ];
 
-export function maskSecrets(view) {
+export function credentialLabel(value: unknown) {
+  if (!value) return '';
+  return normalizeCredential(value) ? '（已配置）' : '（格式无效，请重新填写）';
+}
+
+function maskSecrets(view) {
   return {
     ...view,
-    metaonticApiKey: view.metaonticApiKey ? '（已配置）' : '',
-    volcengineApiKey: view.volcengineApiKey ? '（已配置）' : '',
-    imageApiKey: view.imageApiKey ? '（已配置）' : '',
-    textApiKey: view.textApiKey ? '（已配置）' : '',
+    metaonticApiKey: credentialLabel(view.metaonticApiKey),
+    volcengineApiKey: credentialLabel(view.volcengineApiKey),
+    imageApiKey: credentialLabel(view.imageApiKey),
+    textApiKey: credentialLabel(view.textApiKey),
   };
 }
 
 /** 当前配置：stored 是写进 profile patch 的值，effective 是实际生效（含预设与环境变量）。 */
 export function configView(config) {
+  const shared = !isMetaontic(config) || ref(config, 'imageUseVideoKey', true) !== false;
   const stored = {};
   for (const key of CONFIG_FIELDS) stored[key] = ref(config, key, undefined);
   return {
@@ -42,10 +48,11 @@ export function configView(config) {
       submitPath: resolveSubmitPath(config),
       queryPath: isVolcengine(config) ? '/api/v3/contents/generations/tasks/{task_id}' : String(ref(config, 'queryPath', '')).trim() || relayPreset().queryPath,
       model: resolveModel(config),
-      imageUseVideoKey: !isMetaontic(config) || ref(config, 'imageUseVideoKey', true),
+      imageUseVideoKey: shared,
       imageModel: resolveImageModel(ref(config, 'imageModel', IMAGE_MODEL)),
       textModel: resolveTextModel(config),
-      textApiKeySource: resolveTextApiKey(config) ? (ref(config, 'imageUseVideoKey', true) !== false ? 'shared' : 'text') : 'missing',
+      imageApiKeySource: isVolcengine(config) ? 'unsupported' : resolveImageApiKey(config) ? (shared ? 'shared' : 'image') : 'missing',
+      textApiKeySource: resolveTextApiKey(config) ? (shared ? 'shared' : 'text') : 'missing',
       apiKeySource: resolveApiKey(config) ? (isVolcengine(config) ? 'volcengine' : 'metaontic') : 'missing',
     },
   };
@@ -145,6 +152,11 @@ export function configTool(config, settings) {
       render(_args, value) {
         const { stored, effective, patchPath, error } = value || {};
         if (error) return [{ type: 'text', text: error }];
+        const sources = {
+          missing: '未配置或格式无效，请到设置页填写并保存',
+          shared: '与视频共用', image: '独立图片密钥', text: '独立文本密钥',
+          unsupported: '当前接入不支持对话作图', metaontic: 'MetaOntic AI', volcengine: '火山引擎',
+        };
         const lines = [
           '当前配置（只读，改配置请在插件设置页）：',
           ...Object.entries(stored || {})
@@ -152,9 +164,10 @@ export function configTool(config, settings) {
             .map(([key, field]) => `  ${key}: ${typeof field === 'object' ? JSON.stringify(field) : field}`),
           `生效值：baseUrl=${effective?.baseUrl} model=${effective?.model}`,
           `  submitPath=${effective?.submitPath}`,
-          `  apiKey 来源：${{
-            missing: '未配置——请到设置页填写 API密钥',
-          }[effective?.apiKeySource] || effective?.apiKeySource}`,
+          `  视频密钥：${sources[effective?.apiKeySource]}`,
+          `  图片密钥：${sources[effective?.imageApiKeySource]}`,
+          `  文本密钥：${sources[effective?.textApiKeySource]}`,
+          '密钥状态仅检查本地格式。若返回 401，请核对当前渠道和对应密钥，保存后再试，不要在对话中发送密钥。',
           patchPath ? `配置文件：${patchPath}` : '',
         ].filter(Boolean);
         return [{ type: 'text', text: lines.join('\n') }];

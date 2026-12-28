@@ -5,8 +5,8 @@ import { WORKFLOW_DECISION_GUIDANCE } from './orchestration.js';
 import { CREATIVE_GUIDANCE } from '../../film-production/prompts/guidance.js';
 /** prompts/guidance：从宿主入口拆出的独立职责模块。 */
 import { resolveSingleMax, resolveSegmentSeconds } from '../workflow/planning.js';
-import { isVolcengine, isMetaontic, resolveApiKey, resolveTextApiKey } from '../providers/connection.js';
-import { ref, MAX_TOTAL_SECONDS, MAX_SEGMENTS } from '../config.js';
+import { isVolcengine, isMetaontic, resolveApiKey, resolveImageApiKey, resolveTextApiKey } from '../providers/connection.js';
+import { MAX_TOTAL_SECONDS, MAX_SEGMENTS } from '../config.js';
 
 const USER_PRESENTATION_GUIDANCE = '【用户展示】用户正文使用清楚的中文标题与标签，按创意、剧情、人物场景、镜头、费用或审核分组。短要点用列表，只有时间轴等需要对照的信息用表格，不把长段正文塞进宽表格。不原样贴内部 JSON、英文键名或状态枚举；将其含义解释成中文。错误先说明当前影响和可行的下一步，不让用户修复协议字段。台词、原文、提示词、专名、模型名、链接及必要引用编号保留原文；“完整台词”单列一节，按出场顺序使用 Markdown 编号列表，每句独占一行，写成“时间 · **说话人**：「台词原文」”，时间只用已确认的时间点或镜头区间，不用斜线串接多句；语气、音效和发音提示不混入引号。不笼统删除英文。待批准材料按工具返回的完整 approval_material 展示，不自行缩写或改写。';
 const CREATION_SCOPE_GUIDANCE = '· 适用范围：本对话支持视频创作、图片创作与改图，以及必要的配置指引与排查。创作无关的话题不承接，也不调用其他工具代办。'
@@ -15,16 +15,15 @@ const CURRENT_RULES_GUIDANCE = '本段是MetaOnticVideo当前生效的操作规�
 
 function connectionGuidance(config) {
   if (!isMetaontic(config) && !isVolcengine(config)) return '请先在插件设置页选择接入方式。';
-  const separate = isMetaontic(config) && ref(config, 'imageUseVideoKey', true) === false;
   const video = resolveApiKey(config);
-  const image = separate ? String(ref(config, 'imageApiKey', '')).trim() : video;
+  const image = resolveImageApiKey(config);
   const missing = [
     !resolveTextApiKey(config) && '普通脚本生成（video_script）',
     !image && '图片生成与改图',
     !video && '视频生成',
   ].filter(Boolean);
   return [
-    missing.length ? '当前缺少API密钥，暂停以下调用：' + missing.join('、') + '。仅在需要对应功能时引导用户到插件设置页填写并保存，保存后重新检查。' : '',
+    missing.length ? '当前缺少API密钥，暂停以下调用：' + missing.join('、') + '。仅在需要对应功能时引导用户到插件设置页填写并保存，保存后用 video_config(action:get) 重新检查。密钥缺失或格式无效时不要反复调用对应工具，不要改用其他模型的密钥。' : '',
     '遇到渠道401或403时停止重试该请求；401检查当前接入与密钥，403检查模型与渠道授权，模型清单可读不等于生成获权；已提交任务只按原任务查询，引导用户在插件设置核对对应模型的密钥与权限，不在聊天索取密钥。',
   ].filter(Boolean).join('\n');
 }

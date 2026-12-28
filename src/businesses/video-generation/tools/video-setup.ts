@@ -12,8 +12,8 @@ export function classifyFfmpegInstallFailure(output:string, exitCode:number|null
   if(/hash (?:does not match|mismatch)|checksum mismatch|哈希.{0,6}不匹配|校验和不匹配/i.test(output))return 'integrity_failed';
   if(/agreements?.{0,40}(?:not accepted|must be accepted|required)|(?:accept|agree to).{0,30}agreements?|同意.{0,12}(?:协议|条款)|需要.{0,12}交互/i.test(output))return 'interaction_required';
   if(/no applicable upgrade|no available upgrade|already installed|已安装了?现有包|未找到可用的升级|没有可用的升级/i.test(output))return 'already_installed_unresolved';
-  if(/no package found|找不到匹配的程序包|找不到与输入条件匹配的程序包/i.test(output))return 'package_not_found';
   if(/source[^\r\n]*(?:unavailable|failed|not found)|failed (?:to open|when opening) source|打开源失败|network|internet|download.{0,20}(?:failed|error|timeout)|failed to download|connection|proxy|0x80072|0x800b0109|0x800b010f|failed when searching source|搜索源时失败|网络|连接超时|下载失败|证书/i.test(evidence))return 'network_or_source';
+  if(/no package found|找不到匹配的程序包|找不到与输入条件匹配的程序包/i.test(output))return 'package_not_found';
   return 'install_command_failed';
 }
 function installFailureGuidance(reason:string, os:string) {

@@ -1,7 +1,7 @@
 import './no-network-analytics.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { apply } from '../dist/index.js';
@@ -632,4 +632,13 @@ test('未知项目操作提示与公开操作列表一致，不代替用户确�
   });
   assert.equal(h.asks,0);
   assert.equal(h.posts,0);
+}));
+
+test('分镜读取目录时保留文件系统错误，不能误报未写脚本',()=>fixture(async h=>{
+ const {projectId}=await h.prepare();
+ const folder=path.join(h.dir,'folder.md');
+ await mkdir(folder);
+ await assert.rejects(h.project.execute({action:'storyboard',projectId,scriptPath:folder},h.exec),
+   error=>['EISDIR','EPERM','EACCES'].includes(error.code));
+ assert.equal(h.posts,0);
 }));

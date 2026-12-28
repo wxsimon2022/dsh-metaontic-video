@@ -138,11 +138,16 @@ export function textConfig(config) {
   return Object.freeze({ ...snapshot, metaonticApiKey: key });
 }
 
+export function resolveImageApiKey(config) {
+  if (!isMetaontic(config) || ref(config, 'imageUseVideoKey', true) !== false) return resolveApiKey(config);
+  return normalizeCredential(ref(config, 'imageApiKey', ''));
+}
+
 /** 图片沿用当前地址，独立 API密钥仅替换本次图片连接快照。 */
 export function imageConfig(config) {
   const snapshot = snapshotConfig(config);
   if (!isMetaontic(snapshot) || ref(snapshot, 'imageUseVideoKey', true) !== false) return snapshot;
-  const key = normalizeCredential(ref(snapshot, 'imageApiKey', ''));
+  const key = resolveImageApiKey(snapshot);
   if (!key) throw Object.assign(new Error('已关闭图片与视频共用 API密钥，请单独填写图片模型 API密钥。'), { code: 'CONFIG_MISSING', missingField: 'imageApiKey' });
   return Object.freeze({ ...snapshot, [isMetaontic(snapshot) ? 'metaonticApiKey' : 'apiKey']: key });
 }

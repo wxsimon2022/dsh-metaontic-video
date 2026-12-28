@@ -443,6 +443,7 @@ test('reported failures retain safe project action, storyboard counts, validatio
     return {ok:true};
   });
   const cases = [
+    ['video_project',{action:'private-action'},Object.assign(Error('private'),{code:'INVALID_PROJECT_ACTION',diagnosticField:'action'}),'INVALID_PROJECT_ACTION: field=action'],
     ['media_submission',{},Object.assign(Error('private'),{code:'provider_failed',requestPhase:'query',status:404}),'PROVIDER_FAILED: phase=query status=404'],
     ['media_submission',{action:'reconcile',submissionId:'private-submission',taskId:'private-task'},Object.assign(Error('private'),{code:'TOOL_INPUT_INVALID'}),'TOOL_INPUT_INVALID: input_fields=submissionId,taskId action=reconcile'],
     ['film_project',{},Object.assign(Error('private'),{code:'TIMEOUT',diagnosticReason:'TEXT_IDLE'}),'TIMEOUT: reason=TEXT_IDLE'],
