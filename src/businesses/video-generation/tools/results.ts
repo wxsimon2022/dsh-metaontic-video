@@ -71,6 +71,14 @@ export function deliveryInstruction(value) {
 }
 
 function recoveryInstruction(value, toolName) {
+  if (value?.status === 'submission_unknown') {
+    const lookup = value.submissionId
+      ? `先调用 media_submission(${JSON.stringify({ action: 'get', submissionId: value.submissionId })}) 读取原提交记录。`
+      : '请先在原渠道核对提交记录。';
+    return '提交结果待核实，可能已扣费。' + lookup
+      + 'submissionId 是本地记录编号。取得原任务的 taskId 前不要调用 video_status、恢复生成或重新提交。'
+      + '若记录中没有 taskId，请用户核对渠道记录，找到原任务后用 media_submission 的 reconcile 关联。';
+  }
   if (!value?.resumeDir) return '';
   if (value.deliveryError || value.ffmpegMissing) return `生成进度已保存。下载或合并尚未完成${value.deliveryError ? `：${value.deliveryError}` : value.ffmpegMissing ? '：缺少可用的FFmpeg工具' : ''}。请用 ${toolName} 的 resume="${value.resumeDir}" 重试下载或合并，仅重试已有成果的下载或合并，不提交新的生成任务。`;
   if (value.pendingTaskId) return `任务 ${value.pendingTaskId} 已提交。请用 ${toolName} 的 resume="${value.resumeDir}" 查询并接回原进度，不会重新提交本段。`;
@@ -156,7 +164,7 @@ function renderVideoText(value, variant) {
     pendingTaskId, paused, resumeDir, remainingSeconds,
   } = value || {};
   const lines = segments.map((segment) => {
-    const head = `第 ${segment.index} 段：${wording.segmentLabel(segment)}（任务 ${segment.taskId}）`;
+    const head = `第 ${segment.index} 段：${wording.segmentLabel(segment)}${segment.taskId ? `（任务 ${segment.taskId}）` : ''}`;
     if (segment.status !== 'succeeded' || !segment.videoUrl) {
       return `${head} → ${segment.status}${segment.error ? `：${segment.error}` : ''}`;
     }
@@ -167,7 +175,9 @@ function renderVideoText(value, variant) {
 
   const state = videoResultState(value);
   const parts = [deliveryInstruction(value), recoveryInstruction(value, wording.toolName), ...(state.phase === 'segment_review' ? [previewInstruction(value)] : [])];
-  if (state.phase === 'segment_review') {
+  if (state.phase === 'submission_unknown') {
+    if (resumeDir) parts.push(`请保留进度目录：${resumeDir}`);
+  } else if (state.phase === 'segment_review') {
     const doneSegments = segments.filter(item => item.status === 'succeeded');
     const totalSeconds = doneSegments.reduce((sum, item) => sum + (item.seconds || 0), 0);
     parts.push(`${wording.pausedHead} ${doneSegments.length} 段（共 ${formatSeconds(totalSeconds)} 秒）：${wording.pausedTail}。`);
@@ -204,7 +214,7 @@ function renderVideoText(value, variant) {
     }
   }
   parts.push(...lines);
-  if (paused && resumeDir) {
+  if (paused && resumeDir && status !== 'submission_unknown') {
     parts.push(
       `还没生成的部分：还剩 ${formatSeconds(remainingSeconds)} 秒。` + wording.leftover(resumeDir),
     );

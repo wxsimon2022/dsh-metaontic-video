@@ -12,6 +12,7 @@ export function taskTool(liveConfig) {
     description:
       '按任务 ID 查询 Seedance 视频生成或延长任务（不查询本地下载与合并进度）的状态；'
       + '任务完成（status 为 succeeded）时返回视频下载链接（有效期以上游为准）。'
+      + 'submission_unknown 时先用 media_submission 的 get 核对 submissionId，没有原 taskId 不调用本工具。'
       + 'video_generate / video_extend 返回 timeout 或某段 unknown（查询失败、任务已提交）时，'
       + '用它们给出的 taskId 在这里继续等——unknown 只表示「没查到」，任务的实际状态尚未确认，'
       + '不要因此重新提交同一段任务。A/B接入在任务成功后还会查询中转站最终结算；待结算或费用查询失败可用同一taskId补查，不重新生成。',
@@ -81,7 +82,7 @@ export function taskTool(liveConfig) {
 
       const ids = [args?.taskId, args?.pendingTaskId].filter(value => value !== undefined);
       if (!ids.length || ids.some(id => typeof id !== 'string' || !id.trim())) {
-        throw Object.assign(new Error('taskId 不能为空。请复制生成结果的 pendingTaskId 或对应分段的 taskId，缺少原任务编号时不要重新提交生成。'), {code:'TASK_ID_REQUIRED', diagnosticField:'taskId'});
+        throw Object.assign(new Error('taskId 不能为空。请复制生成结果的 pendingTaskId 或对应分段的 taskId，若只有 submissionId，请用 media_submission(action:get) 核对，缺少原任务编号时不要重新提交生成。'), {code:'TASK_ID_REQUIRED', diagnosticField:'taskId'});
       }
       const taskId = ids[0].trim();
       if (ids.some(id => id.trim() !== taskId)) {

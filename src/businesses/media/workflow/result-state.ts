@@ -16,7 +16,7 @@ export interface VideoResultSnapshot {
         videoUrl?: string;
     }>;
 }
-export type VideoPhase = 'reference_review' | 'task_pending' | 'delivery_pending' | 'segment_review' | 'partial' | 'failed' | 'complete' | 'generated' | 'unknown';
+export type VideoPhase = 'submission_unknown' | 'reference_review' | 'task_pending' | 'delivery_pending' | 'segment_review' | 'partial' | 'failed' | 'complete' | 'generated' | 'unknown';
 export type VideoDelivery = 'none' | 'remote' | 'segments' | 'single' | 'merged';
 export type VideoResultState = {
     delivery: VideoDelivery;
@@ -46,6 +46,8 @@ export function videoResultState(value: VideoResultSnapshot = {}): VideoResultSt
     let phase: VideoPhase;
     if (value.status === 'review_required')
         phase = 'reference_review';
+    else if (value.status === 'submission_unknown')
+        phase = 'submission_unknown';
     else if (value.pendingTaskId || ['unknown', 'timeout'].includes(value.status)
         || segments.some(s => ['unknown', 'timeout', 'running', 'queued'].includes(s?.status)))
         phase = 'task_pending';

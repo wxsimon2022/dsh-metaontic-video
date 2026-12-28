@@ -10,7 +10,7 @@ import { writeScript } from '../providers/text.js';
 import { MIN_SECONDS } from '../config.js';
 import { appendRequestLog } from '../../../shared/utils/logging.js';
 import { diagnosticError } from '../../../shared/utils/timing.js';
-import { readProject } from '../workflow/project.js';
+import { normalizeProjectId, readProject } from '../workflow/project.js';
 import { normalizeScriptContract } from '../workflow/script-capture.js';
 import { validateStoryboardPlan } from '../workflow/storyboard-shots.js';
 import { buildProjectPlanning, normalizeProjectRatio } from '../workflow/project-spec.js';
@@ -85,7 +85,7 @@ export function scriptTool(config: any) {
           : `${connectionLabel(live)} API密钥`;
         throw Object.assign(new Error(`请到插件设置页填写并保存${field}。本次未请求文本模型，保存前请勿重复调用 video_script，也不要在聊天中发送密钥。`), { code: 'CONFIG_MISSING', missingField: independent ? 'textApiKey' : isMetaontic(live) ? 'metaonticApiKey' : 'volcengineApiKey' });
       }
-      const project = await readProject(args.projectId, exec);
+      const project = await readProject(normalizeProjectId(args.projectId), exec);
       if (project.filmSource) throw Object.assign(new Error('专业项目不使用video_script；请按film_project当前角色任务创作并submit。'), {
         code: 'TOOL_INPUT_INVALID', diagnosticField: 'projectId',
       });
@@ -163,7 +163,7 @@ export function scriptTool(config: any) {
         const { rows } = validateStoryboardPlan(script, planning.steps, totalSeconds);
         assertLockedDialogue(lockedDialogue, rows.flatMap(row => row.dialogue.map(entry => entry.line)));
         // 这里只提供项目独立的目标路径，待可见正文和分镜计划校验通过后再写入。
-        const scriptPath = path.resolve(exec?.agent?.session?.header?.cwd || process.cwd(), 'metaontic-video', args.projectId, 'script.md');
+        const scriptPath = path.resolve(exec?.agent?.session?.header?.cwd || process.cwd(), 'metaontic-video', project.id, 'script.md');
         const check=qualityCheck(rows);
         return {
           projectId: project.id,

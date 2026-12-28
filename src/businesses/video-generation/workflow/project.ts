@@ -26,6 +26,12 @@ function stable(value): any {
   if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().filter(k => value[k] !== undefined).map(k => [k, stable(value[k])]));
   return value;
 }
+// 只规范完整 UUID，防止空白或无效编号被当成新建请求。
+export function normalizeProjectId(value: unknown) {
+  return typeof value === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value.trim())
+    ? value.trim().toLowerCase() : value;
+}
+
 export async function lockProject(id, fn) {
   if (locks.has(id)) throw Object.assign(new Error('此项目有操作正在等待，请先完成当前操作。'), { code: 'PROJECT_LOCKED', diagnosticField: 'projectId' });
   locks.add(id);

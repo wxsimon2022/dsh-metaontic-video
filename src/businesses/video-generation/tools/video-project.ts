@@ -13,7 +13,7 @@ import { ensureProjectDuration } from '../workflow/duration-choice.js';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { resolveSegmentPrompts } from '../workflow/planning.js';
 import path from 'node:path';
-import { createProject, readProject, writeProject, lockProject, productionFingerprint, matchesProductionApproval, approvedPlanReference, normalizeProductionSpec, currentProductionApproval, scriptDigest, hasProjectImages } from '../workflow/project.js';
+import { createProject, normalizeProjectId, readProject, writeProject, lockProject, productionFingerprint, matchesProductionApproval, approvedPlanReference, normalizeProductionSpec, currentProductionApproval, scriptDigest, hasProjectImages } from '../workflow/project.js';
 import { characterChoiceGate } from '../workflow/character-choice.js';
 
 import { resumeDirOf } from '../workflow/resume.js';
@@ -125,6 +125,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
     timeoutMs: 600000,
     isConcurrencySafe() { return false; },
     async execute(args, exec) {
+      if (args.projectId !== undefined) args = { ...args, projectId: normalizeProjectId(args.projectId) };
       if(args.action==='inspect_film')return inspectFilm(config,exec,args.projectId);
       if(args.action==='compose_retake')return lockProject(args.projectId,()=>composeRetake(config,ctx,exec,args.projectId));
       if (args.action === 'review_segment') {
@@ -302,7 +303,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
           throw Error('独立补拍只允许审核单段新生成方案。');
         if (!['video_generate', 'video_extend'].includes(name)) throw Object.assign(new Error('未知生成工具'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'toolName' });
         const { toolName: nestedToolName, projectId: nestedProjectId, ...input } = args.specification ?? {};
-        if (nestedProjectId !== undefined && nestedProjectId !== data.id) {
+        if (nestedProjectId !== undefined && normalizeProjectId(nestedProjectId) !== data.id) {
           throw Object.assign(new Error('specification.projectId 与当前项目冲突，请核对项目后只传外层 projectId。'), {
             code: 'REVIEW_SPEC_FIELDS_INVALID', diagnosticField: 'projectId',
           });
@@ -312,7 +313,10 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         }
         const allowed = name === 'video_extend' ? extensionProperties : generationProperties;
         if (Object.keys(input).some(key => !Object.hasOwn(allowed, key))) {
-          throw Object.assign(new Error('specification只能包含对应生成工具的公开参数，禁止凭据或未知字段。'), { code: 'REVIEW_SPEC_FIELDS_INVALID', diagnosticField: 'unsupported_parameter' });
+          const misplaced = ['action', 'scriptPath', 'captureScript', 'useCompiledPlan']
+            .filter(key => Object.hasOwn(input, key) && !Object.hasOwn(allowed, key));
+          const hint = misplaced.length ? `请将 ${misplaced.join('、')} 放在 video_project 外层并核对取值。` : '';
+          throw Object.assign(new Error('specification只能包含对应生成工具的公开参数，禁止凭据或未知字段。' + hint), { code: 'REVIEW_SPEC_FIELDS_INVALID', diagnosticField: 'unsupported_parameter' });
         }
         if(args.useCompiledPlan && (!data.filmSource || input.resume)) throw Object.assign(new Error('只有专业项目首次制作审核支持 useCompiledPlan；续做沿用原 resume。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'useCompiledPlan' });
         const source=data.filmSource?await readCompiledSource(data.filmSource.path):null;
