@@ -41,16 +41,14 @@ description: 用于本仓库视频与图片接入、断点恢复、费用确认�
 - 同步 README、操作指南和相关内置技能的操作说明；普通开发不修改版本号、releaseNotes 或标签。
 - 真实测试仅在用户授权范围内进行，区分实际覆盖的接入、模型和输入类型；不要把普通图片成功等同真人转换或完整视频链路验证。
 
-## 发布经验
+## 正式发版
 
-- 默认按[正式标签发布指南](npm-tag-publish.md)操作。同一成品依次完成双平台验收、Release、OIDC 上传、finalize 和市场回读。旧标签不取 master 新脚本。`--resume` 仅适用于本机发版，不能接管标签流程。Gitee Go 仅保留手动补录，当前镜像采用 sync-gitee。
+- 仅执行[正式标签发布指南](npm-tag-publish.md)。发版前遵守[仓库约定](../../AGENTS.md)，先做只读预检。失败时按原运行的阶段恢复，禁止移动标签或重传已接收的包。
 
 - 先比较最近发布到当前工作区的全部逻辑变化，展示完整说明，再按 AGENTS.md 及发布工程文档执行；操作指南必须复核并只保留本地，不提交或纳入插件包；用户要求指南只面向使用，只讲选择 MetaOntic AI 的配置路线，不列其他接入方式，不写 A/B 标记、版本号、更新记录或发布信息；配图优先真实插件组件预览。核对结论及适用版本只写入 docs/engineering/release-<版本>.md，不写进指南或配图；发布时检查指南正文和配图，不得添加“适用版本”“本次更新”“发布核对”等章节。更新内容统一留在 CHANGELOG 和 releaseNotes。
-- CI checkout 后显式取回注解标签，再读取完整发布说明，避免 checkout 将标签覆盖为提交引用而只读出提交标题。
-- Gitee 更新已有 Release 使用 PATCH，携带 tag_name；发布后核对 GitHub/Gitee 的说明与附件，不只看工作流绿色。
-历史记录（已停用，不作为操作步骤） - 发布慢的主因是等 GitHub Actions（GitHub SSH 443 还常整段超时）；改成本地成品直传 Gitee 后，一次发版只剩本地构建测试打包约 3 分钟加三个附件上传，双仓并行推送也避免一仓超时拖累另一仓。GitHub Actions 只在--both时使用，作为双平台安装校验证据；仅 Gitee 发布的 Windows 缺口写进 release 文档。
+- 发布说明、标签附注和 Release 正文保持一致。验收证据仅写入对应版本的工程记录。
+
 - 测试包不进 Release：`npm run pack:test -- X.Y.Z-test.N` 会构建、跑测试、打 `.tgz`，直接上传 `https://ai.mybfs.cn/test/` 并核对线上 sha256，最后还原包内版本号；版本核心号压在当前正式版之下，更新检查只读正式 Release，因此测试包不影响他人正式版，`--no-upload` 可只出本地包。线上 `/test/` 由 moyubang 仓库 `deploy/nginx/ai.mybfs.cn.conf` 提供，目录放在部署目录之外，`deploy.sh` 的 `rsync --delete` 不会清理已上传包。
-历史记录（已停用，不作为操作步骤） - Gitee Go 流水线 `.workflow/MetaOnticVideo.yml` 在 master 推送、面向 master 的 PR、`v*` 与 `ci-` 标签时做构建与测试校验，并打出唯一的跨平台成品 `metaontic-video-<版本>.tgz`（不再产出 Windows ZIP）：成品一是作为当次运行的暂存构建物（步骤里的 `artifacts`，有过期时间，运行结果页可下载），二是由紧随其后的「上传制品」步骤 `publish@general_artifacts`（`dependArtifact: PLUGIN_PACKAGE`、`artifactName: metaontic-video`、`dependsOn: build_test`）归档到仓库制品库长期保留；只声明 `artifacts` 不会进制品库。Gitee Release 由这条流水线按标签自己发布（见「流水线发版」），GitHub 侧仍由 Actions `publish` 打包。标签触发时用 `git describe --tags --exact-match` 核对标签与包内版本一致，不一致立即失败（取不到标签时只提示，不阻断）；`ci-` 开头的演练标签跳过该强校验，只演练不出发布件；脚本里变量后紧跟中文标点时必须写 `${VAR}`，否则 bash 会把全角标点并入变量名导致展开为空；构建机不保证自带 Node，命令里先探测常见安装路径，找不到就从 `cdn.npmmirror.com` 下载 Node 22（glibc 低于 2.28 时自动换 `node-unofficial-builds` 的 glibc-217 兼容版），并缓存到 `~/.local/node`，不依赖插件下拉版本；Gitee 免费构建机的 Node 版本字段因此只作占位。
 
 API密钥共用规则：MetaOntic AI 可选择共用或独立图片 API密钥，关闭共用不得回退。
 
@@ -80,7 +78,7 @@ API密钥共用规则：MetaOntic AI 可选择共用或独立图片 API密钥，
 
 ## 安装依赖
 
-Hyperframes 属于隐藏的内部开发能力，只能放 devDependencies，不能随公共插件运行依赖引入 esbuild/sharp 等安装脚本。在线更新优先使用对应 Release 的 tgz 成品包，避免 Git 开发依赖；Gitee 附件不可用时只尝试同版本 GitHub 附件，不放宽 pnpm 供应链策略，不指导 approve-builds。发布前在空白 profile 使用同一 pnpm 运行时、strictDepBuilds:true 安装成品包验证，断言运行依赖树不存在 esbuild/hyperframes。
+Hyperframes 属于隐藏的内部开发能力，只能放 devDependencies，不能随公共插件运行依赖引入 esbuild/sharp 等安装脚本。在线更新使用已核验的固定版本 npm 包，不放宽 pnpm 供应链策略，不指导 approve-builds。发布前在空白 profile 使用同一 pnpm 运行时、strictDepBuilds:true 安装成品包验证，断言运行依赖树不存在 esbuild/hyperframes。
 
 版本选择与降级入口已移除，只允许更新到更高的最新正式版本。
 
@@ -135,7 +133,7 @@ MetaOntic AI 使用手填 API密钥。界面保存及video_config写入须原子
 
 角色图选择在需求阶段用video_project(action:prepare)完成，以projectId持久化，不随提示词、时长或清晰度重复询问。空镜选scenery不强加角色；生成入口仅核验既有选择。
 
-Windows首次安装遇ERR_PNPM_GIT_RESOLVE_FAILED时先区分Git传输与供应链检查：供应链通过不代表Git可达。用户安装入口、说明书及配图统一推荐Release的.tgz成品附件或解压后的package目录，不引导全局Git重写、SSH配置或关闭策略；插件代码无法在尚未安装时修复宿主Git传输。保留完整错误核对旧Git来源，不盲目清配置或 API密钥。
+Windows首次安装遇ERR_PNPM_GIT_RESOLVE_FAILED时先区分Git传输与供应链检查：供应链通过不代表Git可达。安装优先使用包名 dsh-metaontic-video，不引导全局Git重写、SSH配置或关闭策略；插件代码无法在尚未安装时修复宿主Git传输。保留完整错误核对旧Git来源，不盲目清配置或 API密钥。
 
 角色图真人写实仅用于create_character，characterType=realistic；建议顺序真人写实第一，其后二维动画、卡通、插画。未指定类型保持原stylized行为，不能推断用户同意写实。真人限制转换仍必须非真人，不改变审核/单次重试规则；写实出图被拒就停止并如实报错，不自动去图、换风格、重画或重提视频，另选风格需用户同意及重新费用确认。
 
@@ -145,10 +143,7 @@ Windows解压目录安装在更新时出现空目录/locale缺失：先核对成
 
 更新安全：runOnlineUpdate先用pluginManager.listBundles读取本插件installed/source（兼容原数组和ok/value回包），本地目录/link一律禁止直接替换；来源未知、接口缺失、元信息异常失败关闭。用户已复现Windows点击立即更新清空外部目录，之前成品首次安装验收遗漏本地链接迁移；不能再以恢复目录代替修复更新动作。记录来源与实际解析路径可能在异常迁移后不同，来源检查不能宣称自动修复既有损坏。双平台烟测需真实旧成品升级并断言原安装文件、配置、任务保留。
 
-单独选择本机渠道时使用 scripts/release.mjs（npm run release -- X.Y.Z），先准备本地 `.local/release-plan.json` 完整条目及 Markdown 指南核对；更新说明只写新增与优化两类（修复并入优化，出现修复分类直接失败），整篇不超过100字（分类前缀不计，notesFor按notesLength统计，超限直接失败），只写用户能感知的结论；纯文案与措辞替换（如设置页把“Key”统一改成“API密钥”）、链接地址调整（注册地址、下载地址、宣传页地址）、文档与配图改写、代码重构与注释、测试与发布脚本调整、版本号与宣传页同步动作都不计入更新说明，也不因此加条目；整版只有这类改动时不主动发版，用户仍要求发版时按用户可感知的结论写一条并先确认措辞；使用说明 Markdown 随版更新并纳入插件包，PDF 只保留本地原件，发版不生成、修改或打包 PDF；--dry-run不改文件/版本/标签，不触发发布。脚本从实际最新正式版核对范围（仅 Gitee 发布时读 Gitee 接口，取不到再退回本地标签），禁止覆盖标签；默认只发 Gitee 且默认在本机打包发布：本机用GITEE_TOKEN直接建Release并逐个上传核对附件；加--pipeline（--ci同义）才交给 Gitee Go 流水线按标签打包、归档制品库并发布（本机只准备与推标签，不需要GITEE_TOKEN）；加--both才同步GitHub并轮询publish.yml（本机收尾，勿与--pipeline同用）。同标签已有同名附件时只核对不覆盖，谁先发布谁作数。推送按仓库并行、失败各退避重试三次，GitHub走ssh 443并带ServerAliveInterval；任一仓库最终失败即报告，同版本--resume续跑。跨平台构建使用scripts/build.mjs的esbuild API，禁止POSIX命令替换使Windows构建失败。发版同时用scripts/sync-promo-address.mjs把服务端仓库宣传页（MetaOnticVideoService/frontend/public/promo/index.html）的Gitee附件地址、tgz文件名与页脚版本号同步到本次版本，说明书地址由脚本强校验，宣传页同步结果写入发布记录的验证；未找到宣传页必须手动同步。编写或测试发布脚本本身不等于获准执行真实发布。
-
-历史版本回收使用scripts/clean-releases.mjs（npm run clean:releases -- --apply）：默认演练，只删计划内对象，最新正式版、当前package.json版本以及README/说明书/CHANGELOG/本文件里.tgz下载地址引用过的版本永不删除；先附件、再发行版、最后标签，GitHub与Gitee同一计划并同步本地标签，演练同时给出预计释放的附件体积；待删标签默认取所选GitHub/Gitee平台标签API的并集，不依赖本机SSH；显式--remote才额外读取Git远端，API失败时停止而不按不完整本地数据删除，Gitee开放接口没有删除标签的端点（DELETE /tags只会404），只能用私人令牌走HTTPS推送删引用。定期删除由.github/workflows/clean-releases.yml按周演练，只有仓库变量CLEANUP_APPLY=true或手动勾选apply才真正执行。回收不是发版，但删除不可逆，先看演练输出的保留集与待删清单再执行，不在发布流程中间插入清理。
-回收默认发行版与标签各保留最近5个（--keep / --keep-tags，后者默认跟随前者，两条保留线取并集）；Gitee标签只能用git push删引用，Gitee操作需要GITEE_TOKEN。
+历史版本清理按[仓库约定](../../AGENTS.md)单独执行，先演练并核对保留与删除清单。正式标签发布不执行历史清理。
 
 分段收尾与重复逻辑：video_generate 与 video_extend 的分段循环共用 workflow/segment-run.ts（结果落盘、中断收尾、暂停说明、merge:false、下载合并收尾），结果文案共用 tools/results.ts 的 renderVideoResult/renderResult（同一实现在 RENDER_WORDING 里分工具措辞），改措辞只改一处，不要再各自复制一份。media/merge.ts 的分段下载与 ffprobe 探测并发跑（mapLimit，上限 SEGMENT_TASK_CONCURRENCY=4），跑完仍按段号顺序处理，因为「累计成片」识别依赖 files 的推进顺序；下载失败仍按段号取最靠前的那一段报错。参考图适配缓存在系统临时目录只增不减，写入成功后调 pruneReferenceCache（7 天、上限 200 个，5 分钟内带 .fit- 的临时文件不删）；日志目录按天缓存 mkdir，失败不记缓存以便下次重试。
 
@@ -182,8 +177,6 @@ Windows解压目录安装在更新时出现空目录/locale缺失：先核对成
 
 用户原创意中的时长/横竖屏/分辨率直接作为确认值，仅询问缺失项；完善创意不清空规格。“30秒竖屏720P”不得再问这三项，不支持的参数单独说明并询问可执行替代，不静默改值。
 
-历史记录（已停用，不作为操作步骤） 流水线发版（2026-11-15）：Gitee 侧的打包 + 发版都放在 Gitee Go 流水线 `.workflow/MetaOnticVideo.yml`——`v*` 标签触发时，打包步骤末尾执行 `node scripts/ci-release.mjs --dist dist --tag "$TAG"`，发行说明从 package.json 的 releaseNotes 生成并发布 Gitee Release（只发正式版；ci- 演练标签、分支与 PR 只出制品）。手动运行时可在 Gitee「运行流水线」里填 RELEASE_TAG（要发布的标签）与 RELEASE_NOTES（发版描述，逐行「新增：…」「优化：…」或整段发行版正文，合计≤100 字；都不填就按 git 标签与 package.json 的 releaseNotes 走）；描述与仓库 releaseNotes 不一致时照常发布但要在日志里提示同步回仓库。令牌配在流水线变量里（GITEE_TOKEN，别名 TOKEN_GITEE 等），绝不写进仓库或流水线 YAML——`.workflow/流水线-202611031408.yml`（Gitee 界面导出的空壳流水线）里原来写死过明文 TOKEN_GITEE，2026-11-16 已连同文件一起删除；旧值仍留在 git 历史与 Gitee 侧的流水线变量里，必须在 Gitee 上吊销换新，只删文件不算修好。发版默认在本机打包发布：`node scripts/release.mjs X.Y.Z --notes .local/release-plan.json` 直接建 Gitee Release 并核对附件；要交给流水线就加 `--pipeline`（`--ci` 同义），本机只做准备、提交并推标签，不本地打包、不需要 GITEE_TOKEN。`--both` 是本机收尾、不要与 `--pipeline` 同用。幂等靠 publish-gitee 的「已有同名附件只核对不覆盖」：本机发布后流水线又按标签跑一遍也不会互相覆盖，成品以先发布的那份为准。流水线发版失败先看 ci-release.mjs 日志里的标签与包版本、成品路径、令牌来源与 sha256，不要重打版本。打包步骤里的 `artifacts` 只是当次运行的暂存构建物（会过期），成品要长期留档必须靠同一 stage 的「上传制品」步骤 `publish@general_artifacts`（制品名 metaontic-video）。正式版还会在 Gitee Release 之后把标签推到 GitHub（流水线变量 `GITHUB_TOKEN`，细粒度令牌需 contents:write，勾选私密）：publish.yml 发现 Gitee 已有该版本就用同一个 tgz 镜像发布并跑双平台安装检查，不重新打包；没配令牌时只打印提示、不影响 Gitee 发布。
-
 当前仅注册video-director宿主预设；剧情、风景、产品及品牌宣传等题材均由该助手按项目意图处理。新增独立预设时核对宿主YAML解析、技能入包和动态模式切换；旧会话固定身份不追溯修改。
 
 组件中文名称：宿主包含组件列表按row.moduleName读取<完整模块名>/locale/en.json及同目录语言文件，不读预设config.name。视频创作助手预设用dsh-metaontic-video/presets/video-director独立入口转导出宿主dsh-agent-preset，并导出对应locale；不修改宿主文件。打包核对wrapper与locale均纳入，宿主解析名称而非仅模式列表名称。
@@ -196,12 +189,11 @@ Agent组件图标使用<完整预设模块>/icon导出，SVG在presets/icons；�
 
 插件对外亮点固定为两条创作主线：视频创作（脚本分镜、分段续拍、本地合并）与图片创作（文生图、单图修改、1K 预览与可选 2K 高清）。README、插件描述、仓库简介、宣传页和社区介绍均围绕这两条主线，不把工作台、项目管理、商品带货或画布等外围能力扩成独立卖点；操作说明保留必要事实，不承诺所有模型下固定低价。
 
-
 专业链路维护：分镜示意统一video_project storyboard本地渲染，不注入手写SVG指令。compile保存plan_digest，video_project审核和assertProjectApproved均核对compiled提示词/分段/规格；参考图等补充仍需制作审核。旧绑定缺摘要必须重新编译。production_strategy默认continuous_segments，显式independent_shots按4秒至模型上限逐镜生成，估价/执行共享resolveTargetPlan，断点保存策略和时长，续做不得改计划；各镜无video输入，直接剪辑不裁接缝、不作累计成片识别。付费确认及逐段审核不变。能力来自providers/capabilities本地适配器，ADAPTER_DEFINED不是渠道实测，未知保持null。新quality_policy=evidence_v1检查场次可观察证据、评分依据和主题场次引用，口速估时仅提示并要求复核。锁恢复只认同机死亡进程，不按超时夺锁；read不持锁。快照保留最近30份和批准/依赖版本；未变化写操作不留重复快照。film_stage_finished只记录固定类别、耗时和响应字节，无正文或密钥。相关测试film-global-improvements.test.mjs；Windows实机未验证时不得宣称已覆盖。
 
 边界补充：独立镜头shotFrames按完整shotDurations保存和恢复，全局首尾帧仅首镜/末镜，首帧不提升为共享人物参考。hasProjectImages与角色选择共用素材判断。video_project status和审核答复后均核对filmSource版本/摘要/模型。视觉visual_style/style_profile仅失效资产与下游，tone默认叙事变化，显式change_scope=visual_only才保留故事批准且不能混改内容字段。合并混合音轨须补静音、统一时间戳及长度，音频编码失败不能退无声。写锁/恢复锁元数据完整后硬链接独占发布；恢复者中断时递归清理同机死亡token，未知/空/异机/活跃锁不得自动删除。跨平台硬链接不支持时明确失败，不降级为不安全抢锁。
 
-README 不展示各版本更新条目；发布脚本只同步其在线安装链接，更新内容写入 CHANGELOG、包内 releaseNotes 与 Release。包名为 dsh-metaontic-video，配置命名空间与历史数据目录仍为 metaontic-video；发布附件文件名保持 metaontic-video-X.Y.Z.tgz。市场索引只收录清单包名匹配的标签，不能将旧包名版本伪装成新包名版本。
+README 不展示各版本更新条目；安装入口变化时同步核对在线安装链接，更新内容写入 CHANGELOG、包内 releaseNotes 与 Release。包名为 dsh-metaontic-video，配置命名空间与历史数据目录仍为 metaontic-video；发布附件文件名保持 metaontic-video-X.Y.Z.tgz。市场索引只收录清单包名匹配的标签，不能将旧包名版本伪装成新包名版本。
 
 README 编辑先遵守 docs/engineering/readme-guidelines.md，功能变化不逐条追加到首页。纯文档修改只检查文档结构和链接，无需构建或重复业务测试。
 
@@ -211,19 +203,15 @@ README 编辑先遵守 docs/engineering/readme-guidelines.md，功能变化不�
 
 迁移异步操作每次停用/卸载前重新检查AbortSignal；清单查询超时只取消等待，不重放变更接口。安装检查从双包启用的初始状态驱动实际成品客户端按钮，不能写好预期启用列表替代验证；临时profile API适配验证与真实桌面验证分别说明。
 
-## 市场固定安装包
+## 市场索引
 
-GitHub 正式版完成双平台安装检查后，通过 `scripts/publish-stable-alias.mjs` 将已验证版本包原字节复制为 `metaontic-video.tgz`，下载复核后公开并维护 Latest；续跑不覆盖附件，补发旧版不倒退 Latest。清理附件时保留该固定名称。市场固定地址首次切换须等待正式版真实具备附件，不能提前提交失效地址；具体流程见 `stable-market-download.md`。内部升级现按固定npm包版本安装，见下方更新约定。
+按[市场安装来源](stable-market-download.md)核对 npm 来源。仅在 finalize 成功后更新市场，市场任务失败时只恢复 market。
 
 ## 专业工具返回与审核补展示
 
 Harness 拒绝带 undefined 的工具输出，错误为 INVALID_TOOL_OUTPUT / value is not lossless JSON；execute 内部成功不等于宿主接收成功。film_project 在返回边界转换为可无损传输的 JSON，回归覆盖 create/read/next/route/export；非有限数字拒绝返回。发生输出错误时不要重复create或未经用户决定降级，应先核对保存状态。审核守卫拦截若返回presentation，按其markdown补齐同一保存稿和绑定原图，沿原projectId与specification重试；分镜失效才重新storyboard，不自行转图或查源码试错。
 
-Gitee 固定最新版包：用户要求后续发版同步维护 `https://gitee.com/hackloop/dsh-metaontic-video/releases/download/latest/metaontic-video.tgz`。本机、Gitee Go 与手动同步统一调用 publishGiteeWithAlias，先发布版本包，再从线上版本包复制原字节为固定名称并下载校验，不重复打包、不覆盖已有不同内容。宣传页使用固定地址。内部更新按用户最新要求使用固定npm包版本（dsh-metaontic-video@X.Y.Z），镜像由宿主选择；不自动回退tgz或Git，失败保留旧插件，宿主返回版本不一致时不可报告成功。该约定替代此前内部更新使用固定最新地址的规则。
-
-宣传页同步约定：用户明确要求后续发版不更新宣传页。release.mjs 不读取或写入服务端宣传页，仅维护正式版固定安装附件；sync-promo-address.mjs 保留为单独维护工具，用户明确要求更新页面时才执行。
-
-历史发行版清理：用户最新要求每仓仅保留最近8个正式版，清理工具和定时工作流默认保留8个；按平台独立排名，删除发行版必须同步删除对应平台标签，固定名称最新版附件仍保留。Gitee 上传遇到企业附件配额已满时，`publish-gitee.mjs` 和固定最新包入口会自动走 `scripts/gitee-quota.mjs`：Gitee 保留最近 5 个正式版，只清理 Gitee 超额旧版、打印保留/删除清单、同步删标签并重试同一成品；不动 GitHub 与本地标签，不换版本号，清理后仍不足则明确失败。
+正式发版不修改服务端宣传页。仅在用户明确要求更新页面时单独处理。
 
 日志维护：appendRequestLog入口固定字段、移除原始错误/请求正文，路径只留文件名；NODE_TEST_CONTEXT且未指定DSH_HOME时不写真实用户目录，真实落盘测试必须使用临时DSH_HOME。每日5MB、历史清理阈值50MB、30天保留，有界队列256；达到上限记dropped，失败记只读健康状态，video_config get返回logging。错误与审批/暂停状态分开，调用/session/project/task/index关联，嵌套阶段保存parentSpanId。不要以日志异常重提付费任务。详情见logging.md。
 匿名身份维护：主文件与锚点的初始化/修复统一跨进程锁+原子替换，持锁后重读，失败不缓存null；不得宣称硬件设备唯一或清除整个数据目录仍可识别。真实12进程并发测试见analytics-identity-process.test.mjs。
@@ -259,8 +247,6 @@ Gitee 固定最新版包：用户要求后续发版同步维护 `https://gitee.c
 工具调用中文标题通过宿主ToolDefinition.presentCall返回generic卡片title，公共tool.adapter统一注入并由计时/统计包装保留；不能直接将name改为中文，以免破坏模型协议与历史记录。新增工具及film_project动作须同步shared/utils/tool-presentation.ts，真实构建注册覆盖见host-integration.test.mjs。工具展开后的技术标识与原始参数仍由宿主控制，插件不修改宿主文件。
 
 创意重复展示先比对真实assistant正文与保存稿，不把“自行润色省略后被守卫拦截”误判成卡片重复。首次原样展示已排版approval_material，短稿补缺按完整原文段落，不再退回整篇；长稿继续严格逐页，不能语义相似度放行。故事结构使用标题加累计时间范围和内容分组，不堆段落/标题/时长字段；未知时长不补造后续时间点。
-
-发布验收：release.mjs 默认及 --all 在共享构建、测试和 Windows/macOS 成品安装检查后发布 GitHub 与 npm。GitHub 核对正式版、说明和成品；npm 记录官方接收结果，通信不明通过固定版本元数据核对同一成品，不自动重传。中国镜像传播不阻塞。npm 接收后刷新并推送插件市场索引，回读 GitHub 主分支，核对 dsh-metaontic-video 首个版本与正式版一致且来源为 npm，记录提交与核对结果。随后调度 GitHub 的 sync-gitee 流水线，使用 GitHub 同标签、同说明和同成品，发布脚本不等待 Gitee 镜像结果。Gitee 流水线保留附件配额清理、成品完整性验证和同标签续跑能力。
 
 提示词分阶段维护：具体约定与验证见prompt-optimization.md。用户明确改稿先改新版再审，不补弹旧稿；常驻不再附完整导演角色和全阶段字段，film_project成功结果切创作规则、compile或video_project切制作规则，失败不切。schema/质量证据按角色分发，canonical_v1不另写screenplay，chapter_v1沿chapter_submit汇总。提示词评测中的字符缩减不当作实际token、费用、延迟或艺术质量提升。
 

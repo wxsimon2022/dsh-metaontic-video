@@ -1,6 +1,6 @@
 # 推送正式标签自动发布 npm
 
-普通发版从已合入 master 的版本提交推送一个新的正式标签。GitHub Actions 构建一次，同一份安装包通过 Windows、macOS 的安装和升级测试后，先发布 GitHub Release，再通过 npm Trusted Publishing 上传 npm，最后更新 master 的市场索引。项目无需保存长期 npm Token。
+本仓库唯一的正式发版流程从已合入 master 的版本提交推送一个新的正式标签。GitHub Actions 构建一次，同一份安装包通过 Windows、macOS 的安装和升级测试后，先发布 GitHub Release，再通过 npm Trusted Publishing 上传 npm，最后更新 master 的市场索引。项目无需保存长期 npm Token。
 
 ## 日常发版顺序
 
@@ -78,7 +78,7 @@ node --input-type=module -e 'import {publicReleaseNotes} from "./scripts/release
 git push origin "refs/tags/$TAG"
 ```
 
-一次推一个新标签。普通分支、移动或删除标签、预发布标签、手动镜像和仅验证任务不会触发 npm 上传。旧版本机发版命令在提交中写入 `Release-Source: local`，沿用本机草稿和原渠道逻辑。同一版本只用一种方式。直接推标签不会调度 Gitee，需要镜像时单独运行已有的 sync-gitee 工作流。
+一次只推一个新标签。普通分支、移动或删除标签、预发布标签、手动镜像和仅验证任务不会触发 npm 上传。不要使用带 `Release-Source: local` 标记的提交，工作流会跳过自动上传。Gitee 镜像独立于正式发版，按需通过 `sync-gitee` 复用原成品。
 
 ## 发版验收
 
@@ -128,4 +128,4 @@ git log -1 --format='%H %s' "$MASTER" -- market/index.json
 - **Release 已有、上传未确认**：先核对 npm Versions、审核状态及原运行日志。仅对明确未接收且原工作流可用的瞬时故障重跑失败任务。上传结果不明时不重传。
 - **审核延迟或 latest 未更新**：确认权限与公开成品后只重跑 finalize。摘要不符、有更高版本或版本跳号时停止，禁止回退 latest。
 - **仅市场失败**：只重跑 market。若分支保护要求 PR，运行 `npm run market:index` 并审核索引差异，合入后回读。无需再次发布。
-- **原标签脚本有缺陷**：重跑使用原提交的工作流。记录原标签、附件摘要、失败点和官方源状态，另行确认恢复方案。禁止移动标签、覆盖附件、跳号、擅自放宽部署权限或用本机 `--resume` 接管。
+- **原标签脚本有缺陷**：重跑使用原提交的工作流。记录原标签、附件摘要、失败点和官方源状态，另行确认恢复方案。禁止移动标签、覆盖附件、跳号、擅自放宽部署权限或改用本机上传。
