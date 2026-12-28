@@ -21,4 +21,4 @@
 
 ## 校验
 
-`scripts/version.mjs` 的 `validateVersionAdvance` 定义唯一进位规则，`scripts/release.mjs` 在创建标签前强制执行。回归见 `tests/release-channels.test.mjs`。续跑已发布版本只能使用 `--resume`，不能用新版本号重新打包同一批变化。
+`scripts/version.mjs` 的 `validateVersionAdvance` 定义唯一进位规则，`scripts/release.mjs` 在创建标签前强制执行。回归见 `tests/release-channels.test.mjs`。本机发版仅用同版本 `--resume` 续跑。GitHub 标签发布按[失败阶段恢复](npm-tag-publish.md#失败阶段恢复)，不混用本机命令。若 GitHub 已有下一版本标签而 npm 仍停在上一版，先解决两端差异，不跳号或重复打包。
