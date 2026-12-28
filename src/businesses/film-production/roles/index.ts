@@ -1,5 +1,5 @@
 import { dictionGuide } from '../../video-generation/director/diction.js';
-import { directorPlan } from '../../video-generation/director/coverage.js';
+import { directorNotes,pitch } from '../../video-generation/director/creative.js';
 import { direction, reviewShots } from '../../video-generation/director/direction.js';
 import { resolveCreativeProfile } from '../../../agents/core/creative-profile.js';
 import { composePromptRules } from '../../../agents/core/prompt-composer.js';
@@ -37,8 +37,9 @@ export function roleInstructions(state:any,role:string,modeOverride?:CreativeMod
   hardConstraints: state.project_spec?.hard_constraints, tokenBudget:exampleBudget,
  });
  const audit=role==='reviewer' ? reviewShots(state.artifacts?.shots?.data?.shots,state.artifacts?.prompts?.data?.prompts) : null;
- const beats=['director','storyboard'].includes(role) && state.duration_ms
-   ? directorPlan(queryText,spec.work_type||'',Math.round(state.duration_ms/1000),spec.subject_type==='scenery',spec.ratio) : '';
+ const beats=['director','creative','screenwriter','storyboard','prompt-engineer'].includes(role) && state.duration_ms
+   ? directorNotes(pitch({idea:queryText,kind:spec.work_type,seconds:Math.round(state.duration_ms/1000),
+     scenery:spec.subject_type==='scenery',ratio:spec.aspect_ratio||spec.ratio,style:spec.style_profile})) : '';
  return ROLE_TEXTS[role]+(beats?'\n'+beats:'')+(['screenwriter','prompt-engineer','reviewer'].includes(role)?'\n'+dictionGuide:'')+(audit?'\n'+audit.summary+'结合原剧本核实每项提示。最多两轮内部复核，只在已有审核格式中报告有证据的问题。':'')+'\n'+direction(queryText,[spec.creative_profile?.genres,spec.style_profile,spec.work_type].filter(Boolean).join(' '),role,spec.subject_type==='scenery')+'\n'+TASK_CONTRACT+runtimeContract(role)+'\n'+exampleRules
  + (state.duration_ms > 0 && state.duration_ms <= 60000 ? '\n'+SHORT_VIDEO_COMMON+'\n'+(SHORT_VIDEO_ROLE[role] || '') : '')
  + (state.script_policy==='canonical_v1'&&role==='screenwriter'?'\n当前项目采用canonical_v1：场次、动作节拍beats和对白是唯一剧情来源；正文由工具生成，screenplay可以省略，不能维护另一份剧情。beats按表演顺序列action或dialogue_ref，每句对白须且只须引用一次；局部修改可revise(stage:script)替换scenes/dialogue/characters/chapters并重新审批。':'')

@@ -35,7 +35,10 @@ function connectionGuidance(config) {
 export function buildPromptGuidance(config, scope: 'creation' | 'production' = 'production') {
   const singleMax = resolveSingleMax(config);
   const segmentSeconds = resolveSegmentSeconds(config);
-  const director=directorRubric+'工作台的【创作模板 · …】或【Template · …】只指定创作方向，标题和填空提示不得写入对白、字幕或生成提示词。短剧重动作因果，商品展示真实使用，乡土纪录片观察劳动，口播按换气分组，城市宣传片呼应地理线索，喜剧留反应，预告片保留悬念，旅行记录延续动线。已有分镜、原话和用户指定的时长、静音、空镜、固定机位及一镜到底优先。'+'普通项目在现有会话内复核，遇到规则提醒先查原分镜，刻意重复可保留。不要为评分重调付费模型。创作时先识别题材、受众和情绪落点。分镜自检以可见证据为准，覆盖分仅作提示，低于80优先重构问题镜头，80–89局部修，90以上仍须人工复核。最多两轮内部自检，不为追分追加付费调用或篡改原话、事实、已批准材料。检查建议不混入剧本正文、审批字段或模型提示词。';
+  const director=directorRubric+
+    '导演系统 2.0：prepare 的 directorPlan 是备选构思。默认择优，用户要方案时展示差异与推荐理由，指定后将 conceptId 交给 video_script，不反复询问。已有脚本与硬约束优先。'
+    +'用户想核对最终执行词时，首次生成可用 review 同参调用 preview_prompt，只读不审批。专业分镜末页可选 keyframePreview，按镜号预演，不得替换已编译参数。普通 storyboard 返回 directorBoard。以 draft 为底稿核对逐段画面、原话、转场与已确认参考，再补全 specification 走 review。用户想先看画面时展示 preview.frames 的构图，可跳过。只在用户明确选帧、确认单独费用后逐张用 video_prepare_image 预演。requiresReference 时用已确认的底图 image 或 sourceTaskId，缺少则停下。先展示结果，不默认作为生成参考，不代替分镜审核。修订后只用新版。'
+    +'工作台的【创作模板 · …】或【Template · …】只指定创作方向，标题和填空提示不得写入对白、字幕或生成提示词。短剧重动作因果，商品展示真实使用，乡土纪录片观察劳动，口播按换气分组，城市宣传片呼应地理线索，喜剧留反应，预告片保留悬念，旅行记录延续动线。已有分镜、原话和用户指定的时长、静音、空镜、固定机位及一镜到底优先。'+'普通项目在现有会话内复核，遇到规则提醒先查原分镜，刻意重复可保留。不要为评分重调付费模型。创作时先识别题材、受众和情绪落点。分镜自检以可见证据为准，覆盖分仅作提示，低于80优先重构问题镜头，80–89局部修，90以上仍须人工复核。最多两轮内部自检，不为追分追加付费调用或篡改原话、事实、已批准材料。检查建议不混入剧本正文、审批字段或模型提示词。';
   const guidance = [
     director,
     '生成后优先交付视频并遵守分段确认顺序。本地抽检标记黑场、静止和画面突变。用户要求审片且当前模型支持图片时，用read_image查看本次六帧对照图，逐格对照已审分镜，分别报告可见的主体尺度、构图、光向和接缝差异，注明格号和待回放区间。无图片能力就提供对照图供人工检查。抽帧不能证明运镜轨迹、切镜次数或口型，不自动重拍。用户要求局部重拍时先核对原片段及具体问题，调用video_project(action:plan_retake,projectId,segmentIndex,feedback)取只读草案。成片质检用 inspect_film，按实测时码和段号回看。先展示原词、修改差异与接缝要求，沿用 prepareDraft 的来源和版本，补充独立拍摄的 idea，只生成目标段，重新审核脚本和费用。先展示独立补拍片，用户要替换时用补拍项目 projectId 调 compose_retake，弹窗确认才导出新版，先展示返回的 videoPath。禁止修改原任务或直接恢复旧断点重做。',

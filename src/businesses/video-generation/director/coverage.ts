@@ -39,9 +39,16 @@ export function detectPreset(text:string,kind=''):Preset|undefined {
   return order.find(k=>plans[k].match.test(content)) || order.find(k=>plans[k].match.test(kind));
 }
 
-function hasTimeline(idea:string) {
+export function hasTimeline(idea:string) {
   return /\[\d+\s*[-–]\s*\d+ms\]|(?:镜头|第)\s*[一二三四五六七八九十0-9]+镜?\s*[：:]|(?:^|\n)\s*\d+(?:\.\d+)?(?:s|秒)?\s*[-–~至]\s*\d+(?:\.\d+)?(?:s|秒)/i.test(idea);
 }
+
+export const rhythms:Record<Preset|'other',number[]> = {
+  product:[0,.13,.33,.60,.87,1], comedy:[0,.21,.42,.65,.80,1],
+  documentary:[0,.24,.45,.68,.83,1], presenter:[0,.15,.38,.62,.85,1],
+  city:[0,.14,.35,.54,.82,1], trailer:[0,.11,.35,.57,.90,1],
+  drama:[0,.16,.36,.60,.79,1], vlog:[0,.12,.32,.55,.78,1], other:[0,.15,.34,.56,.84,1],
+};
 
 export function coverage(idea:string,seconds:number,options:{kind?:string;scenery?:boolean;english?:boolean;preset?:Preset}={}) {
   if(!Number.isFinite(seconds)||seconds<1||hasTimeline(idea)) return [];
@@ -52,7 +59,7 @@ export function coverage(idea:string,seconds:number,options:{kind?:string;scener
   const solo=/一镜到底|不切镜|单镜头|one take|single shot/i.test(idea);
   const fixed=/固定机位|固定镜头|不运镜|锁定机位|locked.off|static camera/i.test(idea);
   const ids=solo||seconds<4?[2]:seconds<8?[0,4]:seconds<12?[0,2,4]:[0,1,2,3,4];
-  const cuts=ids.length===5?[0,.2,.4,.67,.84,1]:ids.map((_,i)=>i/ids.length).concat(1);
+  const cuts=ids.length===5?rhythms[key]:ids.map((_,i)=>i/ids.length).concat(1);
   const en=options.english;
   const emptyBeats=en?['Establish space','Reveal depth','Inspect texture','Follow the light','Hold the environment']:
     ['建立空间','展示前后景层次','观察物体或自然纹理','捕捉光影变化','停在空景余韵'];

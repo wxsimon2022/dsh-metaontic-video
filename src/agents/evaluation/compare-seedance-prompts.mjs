@@ -5,7 +5,7 @@ import { materializeSeedanceCase, seedanceCases } from '../examples/seedance-cas
 const { outputFiles } = await build({
   stdin: {
     contents: `
-export { compileSeedancePrompt } from './src/businesses/video-generation/providers/seedance-prompt.ts';
+export { compileSeedancePrompt, SEEDANCE_PROMPT_REVISION } from './src/businesses/video-generation/providers/seedance-prompt.ts';
 export { buildGenerationPrompt, buildExtensionPrompt } from './src/businesses/video-generation/prompts/generation.ts';
 export { videoCapabilities } from './src/businesses/video-generation/providers/capabilities.ts';
 `,
@@ -46,6 +46,6 @@ const cases = seedanceCases.map(fixture => {
   return { id: fixture.id, originalInput: fixture.input, stages };
 });
 await writeFile('docs/prompts/V8.3-SEEDANCE-CASE-RESULTS.json', JSON.stringify({
-  version: '8.3.0', scope: '本地编译与校验，未调用模型；被阻断的方案没有可提交的提示词。', cases,
+  version: api.SEEDANCE_PROMPT_REVISION, scope: '本地编译与校验，未调用模型；被阻断的方案没有可提交的提示词。', cases,
 }, null, 2) + '\n');
 console.log(`${cases.length} cases, ${cases.flatMap(item => item.stages).length} segment projections`);

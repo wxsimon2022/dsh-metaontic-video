@@ -1,5 +1,5 @@
 import { dictionGuide, dictionReview } from '../director/diction.js';
-import { directorPlan } from '../director/coverage.js';
+import { pitch, directorNotes } from '../director/creative.js';
 import { direction } from '../director/direction.js';
 import { resolveCreativeProfile } from '../../../agents/core/creative-profile.js';
 import { appendRequestLog } from '../../../shared/utils/logging.js';
@@ -75,7 +75,8 @@ export function scriptPrompt(brief: any) {
       : brief.creationMode==='deep'
         ? '深度创作：在一份脚本内设计开场、发展和回扣。每场明确视觉主体、前后景、主光和视线轴，镜头写明从哪里看、为何移动、在何处停稳。沿用上一场的动作、形状或环境声转场；切换地点时先交代空间关系。复核主体外观、道具归属、光向和时间变化，不虚构地标或商品细节。固定机位和一镜到底要求优先。'
         : '标准创作：以动作或视线串起空间、细节与反应。明确主光方向、焦点转移、机位起止和停稳时机，跨段沿用上一镜人物站位与运动方向。用户指定长镜头优先。',
-    directorPlan(idea,effectiveWorkType||'',seconds,brief.subjectType==='scenery'||brief.choice==='no_characters',ratio),
+    directorNotes(pitch({idea,kind:brief.subjectType==='product'?'product':effectiveWorkType,seconds,ratio,
+      scenery:brief.subjectType==='scenery'||brief.choice==='no_characters',style:brief.style_profile},brief.conceptId)),
     direction(idea, [brief.creative_profile?.genres,brief.style_profile,effectiveWorkType].filter(Boolean).join(' '),'quick',brief.subjectType==='scenery'||brief.choice==='no_characters',brief.creationMode==='deep'),
     '只在本次写作内进行最多两轮自检。首轮排查重复推进、无动机切镜、事件无因果或时长超载，次轮只修问题段并复核接缝和原话。每段内按事件写出开始、变化和落点，短句也留反应时间。保持表头、每段一行、原时长及台词不变。不要输出自检、分数或分析过程。',
     composePromptRules('quick', writingProfileInstructions(effectiveWorkType), creative.selected.styles ? '' : visualStyleInstructions(brief?.style_profile, 'quick'), creative, {
@@ -100,7 +101,7 @@ export function scriptPrompt(brief: any) {
     '输出契约：正文第一行必须是唯一的一级标题「# 片名」，不得用 front matter、粗体片名、开场寒暄或“以下是脚本”代替。先简要列出核心表达、内容主线、结尾变化和整体基调，不展示内部推演。随后输出「## 故事与场景剧本」，按场次写地点/时间、人物行动、反馈、反应、结果、对白和必要停顿。观察或知识内容须注明事实依据或待核实项。',
     `随后输出固定表头的 Markdown 分镜表：| 镜号 | 镜别 | 视角 | 运镜 | 画面 | 时长 | 台词 |。分隔行为 | --- | --- | --- | --- | --- | --- | --- |。必须恰好 ${segments} 行，每行对应一个生成段，按上面的固定计划从上到下对应；镜号从1递增，每行时长必须依次为 ${planned.map(step => `${step.seconds}秒`).join('、')}，合计 ${planned.reduce((sum, step) => sum + step.seconds, 0)} 秒。镜号用于定位生成段；段内可有多个叙事镜头，不因切镜增加生成段。`,
     `景别列记录本段首镜的景别，可用远景、全景、中全景、中景、中近景、近景、特写或大特写；视角只选平视、俯视、仰视、主观、过肩、窥视、低角度、高角度、荷兰角、纵深、跟随、环绕、穿越、镜像、微观或广角贴近之一。根据主体运动和表达意图选择视角及机位，用户要求固定时保持固定；不组合互斥视角或添加不存在的机位条件。`,
-    '画面栏写主体、动作起点→过程→环境或道具反馈→结束状态。不写“同上”，不堆形容词，不重复展示同一信息。多镜段在同一格按“镜头1（段内0至N秒）；镜头2（N秒至段尾）”逐镜描述景别、机位、主要动作与接点。段内区间须连续且合计等于本段时长。首镜之后的景别或机位写在各镜描述内；单镜段按动作顺序写，不强制切镜。',
+    '单镜画面栏写主体，用三个箭头写出动作起点→过程→环境或道具反馈→结束状态，过程要写清触发原因。把光向、焦点和记忆点落实在画面内。不写“同上”，不堆形容词，不重复展示同一信息。多镜段在同一格按“镜头1（段内0至N秒）；镜头2（N秒至段尾）”逐镜描述景别、机位、主要动作与接点。段内区间须连续且合计等于本段时长。首镜之后的景别或机位写在各镜描述内；单镜段按动作顺序写，不强制切镜。',
     '按本段各场景把合适的帧率质感、快门动感和曝光重点写在现有画面栏中，供审核后将对应描述写入逐段生成提示词。保留分镜表原列。',
     '台词列逐句写成 人名：“原话”，多句用中文分号隔开，台词中竖线按 Markdown 转义。表格每段占一个物理行，表格内不另起段落。无对白写“—”。对白自然、完整，不解释画面。预算包括发声、停顿、动作与反应；音画并行不重复计时。环境声、动作声和音乐按需安排，不默认铺满配乐。',
     '开头尽快建立具体动作、问题或观察；结尾以结果、反应或前文细节回收。表后写「## 制作说明」，用2–4条短句交代段间衔接、声音连续性和主要制作风险。',

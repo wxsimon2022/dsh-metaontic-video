@@ -60,6 +60,9 @@ test('对话补拍只替换中段，保留前后画面、声音、原片和审�
   const original=await deliver(projectId,['red','black','blue']);
   const hash=await api.scriptDigest(original);
   const review=await call({action:'inspect_film',projectId});
+  assert.deepEqual(review.visualReview.cells.map(c=>c.segment),[1,1,2,2,3,3]);
+  assert.equal(review.visualReview.cells[2].expectedExcerpt,"black");
+  assert.equal(review.visualReview.status,"pending_visual_check");
   assert.ok(review.quality.findings.some(f=>f.issue.includes('黑')&&f.segments.includes(2)));
   const draft=await call({action:'plan_retake',projectId,segmentIndex:2,feedback:'运镜太快，改成缓推'});
   assert.equal(draft.originalPrompt,'black');
