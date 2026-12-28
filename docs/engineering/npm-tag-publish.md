@@ -1,14 +1,37 @@
-# 推送正式标签自动发布 npm
+# MetaOnticVideo 正式标签发版规范
 
 本仓库唯一的正式发版流程从已合入 master 的版本提交推送一个新的正式标签。GitHub Actions 构建一次，同一份安装包通过 Windows、macOS 的安装和升级测试后，先发布 GitHub Release，再通过 npm Trusted Publishing 上传 npm，最后更新 master 的市场索引。项目无需保存长期 npm Token。
 
-## 日常发版顺序
+## 发版清单
 
-1. 收到发版指令后，对照 npm 最新正式版和 GitHub 发布记录，汇总全部未发布变更。按 [仓库约定](../../AGENTS.md) 先展示 100 字以内的用户更新说明，仅列新增和优化。
-2. 同步版本、锁文件、更新说明和 CHANGELOG，完成[只读预检](#只读预检)。版本提交合入 master 后，再按[打标签步骤](#有明确发版授权时)推送一个新标签。日常发版不需要修改 npm 权限或放行分支。
-3. 跟踪同一条 Actions 运行直到 market 成功，执行[发布后复核](#发布后复核)。记录结果后向用户提供 GitHub Release、npm 版本和 Actions 链接。中途失败按[失败阶段恢复](#失败阶段恢复)处理。
+### 版本提交前
 
-[4.6.97 验收记录](release-4.6.97.md)展示了新标签在同一条运行内完成六个任务的过程，包括 macOS 排队取消后只重跑失败任务。
+- [ ] 确认已获发版授权。比较 npm 最新正式版、远端标签、GitHub Release 和 master。若上次发布未完成，先按[失败阶段恢复](#失败阶段恢复)处理。
+- [ ] 汇总上次正式版以来的所有用户可感知变化。按[仓库约定](../../AGENTS.md)先展示 100 字以内的说明，仅列新增和优化。整版仅涉及文档、测试或发布流程时，不主动发版。用户明确要求发布时先确认措辞。
+- [ ] 按[版本号规则](versioning.md)同步包版本、`releaseNotes.version`、发布时间、锁文件两处根版本和 CHANGELOG，确保 `prerelease: false`。复核安装入口与本地操作指南，指南、PDF 和配图不提交。
+- [ ] 使用 Node 22 执行下列检查，再完成[只读预检](#只读预检)。任一步失败都应先处理，不能跳过检查打标签。
+
+```bash
+set -euo pipefail
+npm ci
+npm run check:repo
+npm run build
+node --test tests/*.test.mjs
+npm pack --dry-run
+git diff --check
+git diff --cached --check
+```
+
+### 创建正式标签
+
+- [ ] 确认版本提交已合入 master，工作区干净，目标标签尚不存在，提交不含本机发布标记。按[打标签步骤](#有明确发版授权时)执行一次。
+- [ ] 若使用 GitHub 网页创建 Release，选择 master 和全新标签 `vX.Y.Z`，核对目标提交，使用相同的更新说明，保持正式版。网页可能先显示 Release，附件由流水线在双平台检查通过后补齐。不要再从命令行重复推送。
+- [ ] 核对标签指向的提交和 Actions 运行，跟进[六个任务](#发版验收)。常规发布不为分支放行，不更换 OIDC 绑定。
+
+### 发布完成后
+
+- [ ] 执行[发布后复核](#发布后复核)，填写[验收记录](#验收记录模板)。向用户提供 GitHub Release、npm 版本和 Actions 链接，明确未验证范围。只有完成所有验收项后才报告发布成功。
+- [ ] 参考[4.6.97 实测记录](release-4.6.97.md)。macOS 排队期间不重复触发。若排队取消且整次运行已失败，选择 **Re-run failed jobs**，沿用原成品和已通过的平台结果。
 
 ## 首次配置
 
@@ -119,6 +142,24 @@ git log -1 --format='%H %s' "$MASTER" -- market/index.json
 ```
 
 验收记录至少包含标签和提交、Actions 运行链接、双平台结果、Release 附件名与 SHA-256、npm 公开版本与 SHA-512 校验结果、latest、市场提交及回读结果。只有通过全部阶段才能报告标签发布完成。国内镜像传播单独记录。
+
+## 验收记录模板
+
+复制到 `docs/engineering/release-<版本>.md`，按实际结果填写。不要把检查日志写进公开更新说明。
+
+```markdown
+# vX.Y.Z 发布核对
+
+- 基线、目标标签与提交：
+- 用户更新说明：
+- 本地构建、测试结果与未验证范围：
+- Actions 运行链接、重试原因和结果：
+- Windows / macOS 安装升级结果：
+- GitHub Release 链接、附件名、SHA-256：
+- npm 版本链接、SHA-512 比对结果、latest：
+- 市场提交、首项版本、source.type、dist-tags.latest：
+- 验收结论及剩余事项：
+```
 
 ## 失败阶段恢复
 

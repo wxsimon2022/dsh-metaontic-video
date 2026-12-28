@@ -21,13 +21,8 @@
 ## 我们发布的索引
 
 - 文件：`market/index.json`，随仓库主干发布。
-- 索引源地址（用户要粘贴的就是这一行）：
-  `https://gitee.com/hackloop/dsh-metaontic-video/raw/master/market/index.json`
-- 条目：`dsh-metaontic-video`，分类 `video`，标签 `video-director`（视频创作），
-  图标内联为 `data:` SVG（不依赖外部主机），`repository` 指向 Gitee 主仓库，`homepage` 指向 `https://ai.mybfs.cn`。
-- 安装来源：已发布到 npm 的版本用 `npm` 来源（大陆自动走 `registry.npmmirror.com`），
-  其余版本用 `git` 来源固定到发布提交，例如
-  `git+https://gitee.com/hackloop/dsh-metaontic-video.git#9b2759b48c8949ddbf112acf7099c60dd6694fbe`。
+- GitHub 主分支索引：`https://raw.githubusercontent.com/wxsimon2022/dsh-metaontic-video/master/market/index.json`。Gitee 镜像同步后可使用 `https://gitee.com/hackloop/dsh-metaontic-video/raw/master/market/index.json`。
+- 包名为 `dsh-metaontic-video`。新正式版的安装来源必须是 `npm`，由宿主选择 registry。旧版本的 Git 来源只用于历史兼容。
 
 ### 用户怎么用
 
@@ -37,18 +32,9 @@
 
 ### 怎么刷新
 
-索引里的每个版本都要写死发布提交，所以**打完新版本标签后再刷新**：
+以[正式标签发版规范](./npm-tag-publish.md)为准。推送标签后先等待 `finalize` 确认 npm 公开版本、SHA-512 和 latest，再由 `market` 生成并提交索引。验收时回读 GitHub master，检查首项版本、安装来源和 latest。
 
-发版时 `scripts/release.mjs` 会自动做这一步（打标签后重写索引并追加提交）；单独补刷时：
-
-```bash
-npm run market:index      # 读取最近的 vX.Y.Z 标签，重写 market/index.json
-git add market/index.json && git commit -m "chore(market): 刷新插件市场索引" && git push
-```
-
-`scripts/market-index.mjs` 只做事实搬运：版本号取自标签，`commit` 与 `publishTimestamp` 取自标签提交
-（格式要求 `publishTimestamp` 用提交者时间），`engines.dsh` 原样复制 `package.json` 的 `engines.dsh`，
-`dist-tags.latest` 取最高版本，图标取自仓库根目录的 `icon.svg`。
+只在市场任务失败时单独恢复。若受分支保护限制，先取得完整标签，运行 `npm run market:index` 并审核差异，通过 PR 合入。目标版本缺失、来源回退为 Git 或 latest 不匹配时，停止提交并检查官方源。不要重复上传安装包。
 
 ## 格式要点（写进索引前必须满足）
 
@@ -62,48 +48,7 @@ git add market/index.json && git commit -m "chore(market): 刷新插件市场索
 
 ## 中国大陆镜像源
 
-**npmmirror 是只读同步镜像，不能直接发布**：`registry.npmmirror.com` 从 npm 官方同步，
-首页写明「只读，尽量与官方服务同步」。所以「发布到大陆镜像源」的正规路径只有一条：
-**先发 npmjs.com，再由 npmmirror 自动同步**。
-
-DSH 里的表现：插件管理页会在 `registry.npmjs.org/-/ping` 与 `registry.npmmirror.com/-/ping`
-之间竞速（默认 1.5 秒，结果缓存 5 分钟），先答应的那个成为安装对话框显示的 registry——
-大陆网络选中的就是 `registry.npmmirror.com`。市场索引里 `source: { "type": "npm" }`
-不写 `registry`，安装就用客户端自己选中的这个源，不会把用户钉死在某一个镜像上。
-
-发布成品包：
-
-```bash
-npm run npm:token -- npm_xxxxxxxx        # 一次性：把令牌存到本地，之后不用再贴
-npm run npm:token                       # 看当前凭据来源；--check 联网校验，--clear 删除
-npm run npm:publish                     # 发布 package.json 的当前版本，自动读取本地令牌
-npm run npm:publish -- --dry-run         # 只检查不上传
-npm run npm:publish -- --otp 123456      # 账号开了 2FA 又没令牌时，用一次性验证码
-NPM_TOKEN=xxxx npm run npm:publish       # CI：带 Bypass 2FA 的 granular token，优先于本地令牌
-```
-
-**登录 npmmirror 不能发布**：它只接受同步，不接受上传。账号开启 2FA 后，npmjs 会对发布返回
-`E403 ... granular access token with bypass 2fa enabled is required`，此时只能二选一：
-带 `--otp` 发一次性验证码，或到 npmjs 生成带 Bypass 2FA 的 granular access token。
-
-**凭据按 NPM_TOKEN → 本地令牌文件 → npm 登录态（`~/.npmrc`）的顺序取。** 本地令牌存在
-`.local/npm-token`（写入时 0600）：`.local/` 已被 `.gitignore` 忽略，既不进源码仓库、也不进发布包，
-脚本还会确认它没有被 git 跟踪；发布时令牌只写进临时 userconfig（用完即删），不改动本机 `~/.npmrc`，
-日志里也从不回显令牌内容。换令牌时重跑一次 `npm run npm:token -- <新令牌>` 覆盖即可。
-
-`scripts/publish-npm.mjs` 发布的是 Gitee 那个**同一个成品包**
-（`.local/releases/<版本>/metaontic-video-<版本>.tgz`），并会先确认包内没有 `README.md`
-（宿主会把包内 README 当详细介绍渲染，发布约定要求裁掉），所以两处装的代码完全一致。
-
-同步与索引：
-
-1. 上传后到 `https://npmmirror.com/package/metaontic-video` 看同步状态。
-2. 重跑 `npm run market:index`：该版本会被自动识别为 npm 来源，`publishTimestamp` 取 registry 的发布时间
-   （格式要求用发布时间，不是标签时间）；查不到就退回 Git 来源，断网也不会写坏索引。
-3. `publishConfig` 已固定在 npm 官方 registry，避免误发到镜像站。
-
-CI 里要做这一步的话，在 Gitee 流水线加一个 `NPM_TOKEN` 变量，并在发布步骤后执行
-`npm run npm:publish -- <版本>`；没配变量时这一步跳过，索引自动保持 Git 来源，不影响发版。
+npm 官方源负责发布，`registry.npmmirror.com` 独立同步。索引不固定 registry。用户端更新检测按[版本更新检测规范](./version-update-standard.md)执行，镜像尚未同步时保留当前版本。
 
 ## 校验方式
 
@@ -115,8 +60,7 @@ ASAR="/Applications/DeepSeek Harness.app/Contents/Resources/app.asar"
 # parseMarketIndex(index, 'https://gitee.com/hackloop/dsh-metaontic-video/raw/master/market/index.json')
 ```
 
-判定标准是 `parseMarketIndex` 不抛 `MarketIndexError`；`marketInstallTarget('metaontic-video', version)`
-应还原出 `git+https://gitee.com/hackloop/dsh-metaontic-video.git#<commit>`。
+索引应通过 `parseMarketIndex` 校验。核对新正式版的安装目标为 `dsh-metaontic-video@X.Y.Z`，并按[市场安装来源](./stable-market-download.md)检查索引。
 
 ## 官方渠道投稿草稿（`show-your-plugins`）
 
@@ -126,16 +70,9 @@ ASAR="/Applications/DeepSeek Harness.app/Contents/Resources/app.asar"
 > 标题：MetaOnticVideo — DSH 视频创作组合包（含插件市场索引源）
 >
 > 正文：
-> - 插件：`metaontic-video`，在 DSH 里显示为「MetaOnticVideo」。
+> - 插件：`dsh-metaontic-video`，在 DSH 里显示为「MetaOnticVideo」。
 > - 作用：说出想法 → 助手带你完善创意 → 写脚本确认 → 生成视频；通过分段续拍与本机合并做低成本长视频。
 > - 安装：在线安装包与说明见 `https://ai.mybfs.cn`。
-> - 索引源：`https://gitee.com/hackloop/dsh-metaontic-video/raw/master/market/index.json`（格式 1，条目随版本刷新）。
-> - 仓库：`https://gitee.com/hackloop/dsh-metaontic-video`（GitHub 为镜像）。
+> - 索引源：`https://raw.githubusercontent.com/wxsimon2022/dsh-metaontic-video/master/market/index.json`。
+> - 仓库：`https://github.com/wxsimon2022/dsh-metaontic-video`。
 > - 如果官方后续提供默认市场或精选列表，希望把这个索引源/条目纳入；在此之前我们按第三方索引源分发。
-
-## 待办与风险
-
-- GitHub 镜像停在 `v3.26.0`（默认分支 `master`），所以索引的安装来源只能指向 Gitee；镜像补齐后可改成 GitHub 以加快介绍文档读取。
-- gitee.com 不在宿主的单文件 API 白名单（只有 `github.com` 与 `gitlab.com`），首次读「详细介绍」要走一次仓库部分克隆，可能偏慢。
-- 索引刷新已接进 `scripts/release.mjs`：打标签后自动重写索引并追加一个 `chore(market)` 提交（续跑判定已放行这多出来的一个提交）。npm 发布仍在索引刷新之后，所以要等 `npm run npm:publish` 后再手动重跑一次 `npm run market:index`。
-- npm 发布需要账号与 `NPM_TOKEN`（本机当前未登录 npm）；在发布前，索引一直用 Git 来源，用户装的是 Gitee 成品。
