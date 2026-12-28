@@ -192,3 +192,22 @@ test('不跨消息、隐藏块或轮次修复被拆开的分镜行',()=>{
   send('下一轮',2);
   assert.equal(guard.visibleText(session),'');
 });
+
+test('脚本续接仅限当前轮，用户打断、工具失败、其他调用及结束后不再提醒',async()=>{
+ for(const interrupt of ['user/message','tool/call','turn/end','error','during']){
+  const {guard,session,observe,body}=setup();
+  const agent={session,steer(){assert.fail('不得继续已中断的审核')}};
+  const draft=guard.trackPresentation({name:'video_script',async execute(){
+   if(interrupt==='during')observe('user/message',{source:{kind:'user'}});
+   if(interrupt==='error')throw Error('script failed');
+   return {storyboardArguments:{captureScript:true}};
+  }});
+  observe('tool/call',{name:'video_script'});
+  const pending=draft.execute({},{agent});
+  if(interrupt==='error')await assert.rejects(pending,/script failed/);
+  else await pending;
+  if(['user/message','tool/call','turn/end'].includes(interrupt))observe(interrupt,{source:{kind:'user'},name:'video_project'});
+  body(SCRIPT+'\n## 费用预估\n已估算');
+  guard.continueReview({agent,turn:1});
+ }
+});

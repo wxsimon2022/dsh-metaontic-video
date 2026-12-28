@@ -52,6 +52,8 @@ function applyVideoBusiness(runtime: BusinessRuntime) {
   const deliveryOrder = createDeliveryOrderGuard();
   const storyboardObserver = (ctx as any).on('session/event', storyboardReview.observe);
   runtime.defer(storyboardObserver);
+  // 标准会话也可手动调用视频工具，续接依据本轮实际调用记录。
+  runtime.defer((ctx as any).on('agent/turn-stopping', storyboardReview.continueReview));
   // 交付顺序同样只看会话事件：成片本轮是否已经登记过，决定分段能不能单独展示。
   const deliveryObserver = (ctx as any).on('session/event', deliveryOrder.observe);
   runtime.defer(deliveryObserver);
@@ -63,9 +65,9 @@ function applyVideoBusiness(runtime: BusinessRuntime) {
   const extension = extendTool(config, deps, ctx);
   register(jsonSafeTool(stageTool()));
   const project = projectTool(config, ctx, storyboardReview, generation.parameters.properties, extension.parameters.properties, segmentReview);
-  register(jsonSafeTool(project));
+  register(storyboardReview.trackPresentation(jsonSafeTool(project)));
   register(jsonSafeTool(estimateTool(config)));
-  register(jsonSafeTool(scriptTool(config)));
+  register(storyboardReview.trackPresentation(jsonSafeTool(scriptTool(config))));
   register(jsonSafeTool(submissionTool(config)));
   const rememberVideoResult=async(session,value,exec)=>{
     await Promise.allSettled([deliveryOrder.remember(session,value,exec),rememberSegmentProgress(exec,value)]);

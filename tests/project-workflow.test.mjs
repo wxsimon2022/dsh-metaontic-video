@@ -12,13 +12,13 @@ async function fixture(run) {
   const oldHome = process.env.DSH_HOME, oldFetch = globalThis.fetch;
   process.env.DSH_HOME = dir;
   const config = {connectionMode:'metaontic',metaonticApiKey:'test-secret',model:'doubao-seedance-2-0-mini-260615',baseUrl:'https://mock.invalid'};
-  const tools = new Map(), observers = []; let gate, asks = 0, posts = 0;
+  const tools = new Map(), observers = []; let stopping, gate, asks = 0, posts = 0;
   const answers = { review:undefined, character:'直接文生视频', during:null,clarification:null };
   let currentProject='';
   const exec = {callId:'workflow',agent:{session:{id:'session-1',header:{cwd:dir}}}};
   const ctx = {
     tools:{register(t){tools.set(t.name,t);return ()=>{};}}, inject(){},
-    on(name,fn){if(name==='session/event')observers.push(fn);else gate=fn;return ()=>{};},
+    on(name,fn){if(name==='session/event')observers.push(fn);else if(name==='agent/turn-stopping')stopping=fn;else if(name==='tools/pre-execute')gate=fn;return ()=>{};},
     get(name){return name==='userQuestions'?{ask:async request=>{
       asks++; await answers.during?.();
       const { id, options } = request.questions[0];
@@ -55,7 +55,7 @@ async function fixture(run) {
   const project=tools.get('video_project');
   async function prepare(subjectType='scenery'){const result=await project.execute({action:'prepare',subjectType,duration:spec.duration,ratio:spec.ratio,resolution:spec.resolution},exec);currentProject=result.projectId;return result;}
   async function review(id,extra={}){await show();return project.execute({action:'review',projectId:id,scriptPath:script,toolName:'video_generate',specification:spec,...extra},exec);}
-  try {await run({dir,config,tools,exec,answers,spec,script,image,storyboard,project,prepare,review,show,say,gate:x=>gate(x,()=>null),get asks(){return asks;},get posts(){return posts;}});}
+  try {await run({stopping,observe:(type,data={})=>observers.forEach(fn=>fn(exec.agent.session,{type,data:{turn:1,...data}})),dir,config,tools,exec,answers,spec,script,image,storyboard,project,prepare,review,show,say,gate:x=>gate(x,()=>null),get asks(){return asks;},get posts(){return posts;}});}
   finally{dispose();globalThis.fetch=oldFetch;if(oldHome===undefined)delete process.env.DSH_HOME;else process.env.DSH_HOME=oldHome;await rm(dir,{recursive:true,force:true});}
 }
 
@@ -672,4 +672,40 @@ test('read-only preview respects generation boundaries and the continuation prom
   assert.doesNotMatch(result.segments[1].prompt,/云从山口升起/);
   await assert.rejects(()=>preview({...spec,segmentSeconds:10}),/分段/);
   assert.equal(h.posts,0);
+}));
+
+test('民勤 30 秒：脚本或分镜展示后提前停止时各续接一次，审核取消后不重复弹窗',()=>fixture(async h=>{
+  const {agent}=h.exec, reminders=[];
+  agent.session.header.agentPreset='standard';
+  agent.steer=message=>reminders.push(message.content[0].text);
+  const stop=()=>h.stopping({agent,turn:1,signal:new AbortController().signal});
+  const call=name=>h.observe('tool/call',{name});
+  const spec={...h.spec,duration:30,prompt:'民勤沙丘与绿洲',segmentPrompts:['民勤沙丘','绿洲']};
+  const project=await h.project.execute({action:'prepare',subjectType:'scenery',duration:30,ratio:spec.ratio,resolution:spec.resolution},h.exec);
+  const script=h.storyboard('| 1 | 0–15秒 | 民勤沙丘 |\n| 2 | 0–15秒 | 绿洲 |')+'\n\n## 待确认事项\n无';
+  let requests=0;
+  globalThis.fetch=async()=>{requests++;return Response.json({model:'mock-text',choices:[{message:{content:script},finish_reason:'stop'}]});};
+  call('video_script');
+  const draft=await h.tools.get('video_script').execute({projectId:project.projectId,idea:'民勤宣传片'},h.exec);
+  await h.say([{type:'reasoning',text:script}]);
+  stop();assert.equal(reminders.length,0);
+  await h.say(script.replace('事项\n无','事项\n请确认配音？'));
+  stop();assert.equal(reminders.length,0);
+  await h.say(draft.script);
+  h.stopping({agent,turn:2});
+  h.stopping({agent,turn:1,signal:{aborted:true}});
+  assert.equal(reminders.length,0);
+  stop();stop();
+  assert.equal(reminders.length,1);assert.match(reminders[0],/action:storyboard/);
+  call('video_project');
+  const board=await h.project.execute(draft.storyboardArguments,h.exec);
+  await h.say('![旧图](<storyboard-old.svg>)');
+  stop();assert.equal(reminders.length,1);
+  await h.say(board.markdown+'\n'+board.link);
+  stop();stop();
+  assert.equal(reminders.length,2);assert.match(reminders[1],/action:review/);
+  call('video_project');h.answers.review=null;
+  const result=await h.project.execute({action:'review',projectId:project.projectId,scriptPath:board.scriptPath,toolName:'video_generate',specification:spec},h.exec);
+  assert.notEqual(result.status,'approved');
+  stop();assert.equal(h.asks,1);assert.equal(reminders.length,2);assert.equal(requests,1);
 }));

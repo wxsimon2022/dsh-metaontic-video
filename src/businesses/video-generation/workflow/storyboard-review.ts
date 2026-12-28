@@ -1,3 +1,5 @@
+import { inspectStoryboardTable } from './storyboard-shots.js';
+import { pendingScriptQuestions } from './script-questions.js';
 import { captureScriptResult, visibleScriptMessage } from './script-capture.js';
 /** 监听当前会话的真实展示事件；审核提问不能仅凭 present 登记放行。 */
 import path from 'node:path';
@@ -35,7 +37,11 @@ export function scriptCoverage(script, visible) {
 }
 
 export function createStoryboardReviewGuard({ log = appendRequestLog } = {}) {
-  const sessions = new WeakMap<object, { sessionId?: string; turn: number; active: boolean; files: string[]; shown: Set<string>; awaitingReview: boolean; text: string; scriptText: string; captureReason?: string; messages:string[]; images:Map<string,Promise<string>> }>();
+  const sessions = new WeakMap<object, {
+    revision: number;
+    pending?: { stage: 'storyboard' | 'review'; image?: string; displayed: boolean };
+    reminded?: Set<string>;
+    sessionId?: string; turn: number; active: boolean; files: string[]; shown: Set<string>; awaitingReview: boolean; text: string; scriptText: string; captureReason?: string; messages:string[]; images:Map<string,Promise<string>> }>();
   /** 上一轮展示过本版脚本却没弹审核窗时留痕：正文单独成一条消息时助手常直接结束回合。 */
   async function reportMissing(state) {
     state.awaitingReview = false;
@@ -45,16 +51,54 @@ export function createStoryboardReviewGuard({ log = appendRequestLog } = {}) {
     let state = sessions.get(session);
     if (state && Number.isInteger(turn) && turn !== state.turn && state.awaitingReview) void reportMissing(state);
     if (!state || (Number.isInteger(turn) && turn !== state.turn)) {
-      state = { sessionId: session.id, turn, active: false, files: [], shown: new Set(), awaitingReview: false, text: '', scriptText: '', messages:state?.messages || [],images:state?.images || new Map() };
+      state = { revision: 0, sessionId: session.id, turn, active: false, files: [], shown: new Set(), awaitingReview: false, text: '', scriptText: '', messages:state?.messages || [],images:state?.images || new Map() };
       sessions.set(session, state);
     }
     return state;
   }
+  // 只跟踪本轮实际成功的普通项目工具，不从历史消息、工具文本或聊天内容恢复授权。
+  function trackPresentation(tool) {
+    return { ...tool, async execute(args, exec) {
+      const session = exec?.agent?.session;
+      const state = sessions.get(session);
+      const revision = state?.revision;
+      const result = await tool.execute(args, exec);
+      if (state && sessions.get(session) === state && state.revision === revision) {
+        if (tool.name === 'video_script' && result?.storyboardArguments?.captureScript) {
+          state.pending = { stage: 'storyboard', displayed: false };
+        } else if (args.action === 'storyboard' && args.captureScript === true &&
+                   result?.status === 'draft' && result.reviewPreparation && result.path) {
+          state.pending = { stage: 'review', image: path.resolve(result.path), displayed: false };
+        }
+      }
+      return result;
+    }};
+  }
+
+  function continueReview({ agent, turn, signal }) {
+    const state = sessions.get(agent?.session);
+    const next = state?.pending;
+    if (!state || state.turn !== turn || !next?.displayed || signal?.aborted ||
+        typeof agent.steer !== 'function' || state.reminded?.has(next.stage)) return;
+    state.pending = undefined;
+    (state.reminded ??= new Set()).add(next.stage);
+    const text = next.stage === 'storyboard'
+      ? '本轮完整脚本已展示。沿用 video_script 返回的 storyboardArguments 调用 video_project(action:storyboard)，再展示分镜并发起 review。'
+      : '本轮分镜已展示。按 reviewPreparation 补齐本版参数，调用 video_project(action:review) 打开脚本审核窗。';
+    agent.steer({ source: { kind: 'metaontic-review' }, content: [{ type: 'text',
+      text: text + '仅继续原审核流程。不要重写脚本、重复展示或代替用户确认。若用户要求暂停、仅写脚本或仍需澄清，遵从用户要求。' }] });
+  }
+
   function observe(session, event) {
     if (!session || typeof session !== 'object') return;
     const data = event?.data || {};
     if (!Number.isInteger(data.turn)) return;
     const state = stateFor(session, data.turn);
+    if (['tool/call', 'turn/end'].includes(event.type) ||
+        (event.type === 'user/message' && data.source?.kind === 'user')) {
+      state.revision++;
+      state.pending = undefined;
+    }
     if (event.type === 'turn/end') {
       if (state.awaitingReview) void reportMissing(state);
       return;
@@ -84,11 +128,12 @@ export function createStoryboardReviewGuard({ log = appendRequestLog } = {}) {
         if (revision) state.scriptText = '';
         if (!state.scriptText && (revision || !state.captureReason)) state.captureReason = capture.reason;
       }
-      let storyboard = false;
+      let storyboard = false, currentBoard = false;
       for (const match of text.matchAll(/!\[[^\]]*\]\(\s*(?:<([^>]+)>|([^\s)]+))\s*\)/g)) {
         const target = match[1] || match[2];
         try {
           const full = path.resolve(session.header?.cwd || process.cwd(), decodeURI(target));
+          if (full === state.pending?.image) currentBoard = true;
           state.shown.add(full);
           state.images.set(full,readFile(full).then(bytes=>createHash('sha256').update(bytes).digest('hex')).catch(()=>''));
           if (STORYBOARD_FILE.test(path.basename(full))) storyboard = true;
@@ -96,6 +141,12 @@ export function createStoryboardReviewGuard({ log = appendRequestLog } = {}) {
       }
       // 正文已经发出分镜图：这一轮再不弹审核窗就要留痕，下一轮补弹。
       if (storyboard) state.awaitingReview = true;
+      if (state.pending && text.trim()) {
+        state.pending.displayed = state.pending.stage === 'storyboard'
+          ? !!capture.body && capture.body.includes('费用预估') &&
+            !pendingScriptQuestions(capture.body).length && inspectStoryboardTable(capture.body).rows.some(row => row.valid)
+          : currentBoard;
+      }
     }
   }
 
@@ -207,5 +258,5 @@ export function createStoryboardReviewGuard({ log = appendRequestLog } = {}) {
   function visibleText(session) {
     return sessions.get(session)?.scriptText || '';
   }
-  return { observe, gate, visibleText, captureReason: session => sessions.get(session)?.captureReason };
+  return { observe, gate, trackPresentation, continueReview, visibleText, captureReason: session => sessions.get(session)?.captureReason };
 }

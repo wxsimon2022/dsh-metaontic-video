@@ -30,7 +30,7 @@ function harness(config, directory) {
       return install({ ...ctx, ...services });
     },
     get(name) { return name === 'userQuestions' ? { ask: async () => ({answers:[{id:'script_review',selected:['脚本通过']},{id:'segment_result_review',selected:['效果可以，继续下一段']}]}) } : undefined; },
-    on(event, listener) { if (event === 'session/event') observers.push(listener); else gate = listener; return () => {}; },
+    on(event, listener) { if (event === 'session/event') observers.push(listener); else if (event === 'tools/pre-execute') gate = listener; return () => {}; },
   };
   const dispose = plugin.apply(ctx, config);
   return { tools, observe: (session, event) => Promise.all(observers.map(f => f(session, event))), prompt: (preset = 'video-director') => prompt.text({agent:{session:{header:{agentPreset:preset}}}}), gate: (...args) => gate(...args), dispose, disposed: () => disposed };

@@ -45,7 +45,7 @@ export function parseCreativeProfileArgument(value: unknown) {
 export function scriptTool(config: any) {
   return {
     name: 'video_script',
-    description: '在已prepare的普通短片项目里调用插件设置页选定的文本模型生成完整脚本与分镜，不弹文本调用审批；普通对话仍由当前会话模型处理。可附用户提供的商品资料原文productInfo，商品规则按品类动态加载到同一次请求。按文本模型渠道实际用量计费。脚本严格使用项目保存的时长、画幅、清晰度和真实生成计划，输出前会校验分镜表行数与逐段时长；只生成待审核材料，不代表已批准或允许生成视频。生成结果包含完整脚本和storyboardArguments。video_script 不写文件，scriptPath 是待保存路径，禁止提前查找目录或读取脚本。必须先将完整脚本作为独立的用户可见正文消息发出，再在正文发送完成后调用video_project；工具结果或摘要不算已展示。若分镜返回SCRIPT_CAPTURE_MISSING，不要重复同一调用，先补发完整脚本正文后再重试一次。',
+    description: '在已prepare的普通短片项目里调用插件设置页选定的文本模型生成完整脚本与分镜，不弹文本调用审批；普通对话仍由当前会话模型处理。可附用户提供的商品资料原文productInfo，商品规则按品类动态加载到同一次请求。按文本模型渠道实际用量计费。脚本严格使用项目保存的时长、画幅、清晰度和真实生成计划，输出前会校验分镜表行数与逐段时长；只生成待审核材料，不代表已批准或允许生成视频。生成结果包含完整脚本和storyboardArguments。video_script 不写文件，scriptPath 是待保存路径，禁止提前查找目录或读取脚本。完整脚本作为用户可见正文发出后，同一轮立即调用video_project生成分镜，展示分镜后继续review，不能停在脚本或分镜展示处；工具结果或摘要不算已展示。若分镜返回SCRIPT_CAPTURE_MISSING，不要重复同一调用，先补发完整脚本正文后再重试一次。',
     parameters: { type: 'object', properties: {
       projectId: { type: 'string', description: 'video_project(action:prepare)返回的项目ID；脚本计划绑定该项目，不能用另一份时长或画幅覆盖。' },
       conceptId: {type:'string',enum:[...concepts],description:'可选。只在用户选定 prepare 的创意方向时传对应 id。默认自动择优，不额外提问。'},
@@ -72,7 +72,7 @@ export function scriptTool(config: any) {
         if(value?.directorPlan)header.push('导演方案 · '+value.directorPlan.selected.title+' · '+value.directorPlan.visual.signature);
         if(value?.qualityCheck)header.push('生成前检查 · '+value.qualityCheck.segments+'段，识别到'+value.qualityCheck.shots+'镜',...value.qualityCheck.warnings);
         if (value?.directorReview) header.push(value.directorReview);
-        if (value?.storyboardArguments) header.push(`本次未写入文件，scriptPath 是待保存路径，目录可能尚未创建。storyboard 成功前不要查找目录、读取文件或因路径不存在重调 video_script。先把下方完整脚本作为独立消息发到用户可见正文，发送完成后再调用 video_project 保存脚本并生成分镜；勿在同一条消息中并行调用。若返回 SCRIPT_CAPTURE_MISSING，先补发正文，不要原样重试。参数：${JSON.stringify(value.storyboardArguments)}`);
+        if (value?.storyboardArguments) header.push(`本次未写入文件，scriptPath 是待保存路径，目录可能尚未创建。storyboard 成功前不要查找目录、读取文件或因路径不存在重调 video_script。先在用户可见正文完整展示下方脚本和费用，随后在同一轮按下列参数调用 video_project 保存脚本并生成分镜。展示分镜后继续 review，不要结束本轮或等待用户催促。若返回 SCRIPT_CAPTURE_MISSING，先补发正文，不要原样重试。参数：${JSON.stringify(value.storyboardArguments)}`);
         const note=value?.commercialDisclosureStatus==='SAFE_DISCLOSURE_ADDED'?'\n注意：脚本未提供可追溯商品资料清单，已加入安全占位说明，商品主张需按原始资料核对。':'';
         return [{ type: 'text', text: `${header.join('\n')}${note}\n\n${String(value?.script || '')}` }];
       },

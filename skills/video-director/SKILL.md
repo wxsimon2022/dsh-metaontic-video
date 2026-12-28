@@ -89,7 +89,7 @@ export返回JSON、可读Markdown和版本清单，包括真实存储引用与SH
 
 ## 制作与诊断补充
 
-- 分镜示意图统一用video_project(action:"storyboard",captureScript:true,scriptPath, toolName)免费本地渲染；正文只写一次脚本，不手写绘图程序，展示返回图片再review。普通生成要求按生成段归组后的行数、各段秒数与项目计划严格一致；续拍传toolName:"video_extend"。
+- 分镜示意图统一用video_project(action:"storyboard",captureScript:true,scriptPath, toolName)免费本地渲染；正文只写一次脚本，不手写绘图程序，展示返回图片再review。脚本、分镜的展示都是同一轮审核的中间步骤，除非用户要求暂停、只写脚本或需要澄清，否则不要在展示后结束本轮。普通生成要求按生成段归组后的行数、各段秒数与项目计划严格一致；续拍传toolName:"video_extend"。
 - 编译后的专业提示词、分段及规格已绑定制作项目；不改写后绕过专业审查，冲突返回film_project修订、重审和compile。
 - 角色定妆参考图默认使用浅灰色纯色背景，便于统一人物素材库和后续跨镜头识别；用户明确指定其他背景时按用户要求。该默认只适用于角色定妆图，不适用于普通场景背景图。
 - 默认连续续拍；用户明确选择独立镜头才保存production_strategy="independent_shots"。每镜独立计费、无上一段视频输入，估价传相同productionStrategy/shotDurations；逐镜审核、resume和费用确认不省略。独立镜头不保证人物一致，优先使用获批参考图。全局firstFrameUrl/lastFrameUrl只绑定全片首镜/末镜；逐镜首尾帧通过与shotDurations等长的shotFrames设置，无素材填{}，不能将首镜画面提升为全镜人物参考；改素材重新制作审核。
