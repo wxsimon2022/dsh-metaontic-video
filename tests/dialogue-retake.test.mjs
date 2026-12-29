@@ -59,6 +59,11 @@ test('对话补拍只替换中段，保留前后画面、声音、原片和审�
   const {projectId}=await call({action:'prepare',subjectType:'scenery',duration:45,segmentSeconds:15,ratio:'16:9',resolution:'480p'});
   const original=await deliver(projectId,['red','black','blue']);
   const hash=await api.scriptDigest(original);
+  const study=await call({action:'inspect_reference',referencePath:original});
+  assert.equal(study.cells.length,6);
+  assert.equal(study.status,'reference_study');
+  assert.ok(study.sampledSeconds>44);
+  await assert.rejects(()=>call({action:'inspect_reference',referencePath:'https://example.invalid/demo.mp4'}),/本地/);
   const review=await call({action:'inspect_film',projectId});
   assert.deepEqual(review.visualReview.cells.map(c=>c.segment),[1,1,2,2,3,3]);
   assert.equal(review.visualReview.cells[2].expectedExcerpt,"black");

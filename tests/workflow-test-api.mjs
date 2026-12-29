@@ -14,6 +14,7 @@ import {withResumeLock} from './src/businesses/video-generation/workflow/resume.
 export {createSegmentReview,assertSegmentReviewed} from './src/businesses/video-generation/workflow/segment-review.ts';
 export {productionDigest} from './src/businesses/film-production/production.binding.ts';
 export {projectTool} from './src/businesses/video-generation/tools/video-project.ts';
+export {saveImageVersion} from "./src/businesses/image-generation/history.ts";
 export {createStoryboardReviewGuard} from './src/businesses/video-generation/workflow/storyboard-review.ts';
 export {assertProjectApproved,createProject,readProject,writeProject,productionFingerprint,resolveApprovedVideoArgs} from './src/businesses/video-generation/workflow/project.ts';
 export {preflightGate} from './src/businesses/video-generation/workflow/approval.ts';

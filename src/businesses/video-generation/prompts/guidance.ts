@@ -36,8 +36,8 @@ export function buildPromptGuidance(config, scope: 'creation' | 'production' = '
   const singleMax = resolveSingleMax(config);
   const segmentSeconds = resolveSegmentSeconds(config);
   const director=directorRubric+
-    '导演系统 2.0：prepare 的 directorPlan 是备选构思。默认择优，用户要方案时展示差异与推荐理由，指定后将 conceptId 交给 video_script，不反复询问。已有脚本与硬约束优先。'
-    +'用户想核对最终执行词时，首次生成可用 review 同参调用 preview_prompt，只读不审批。专业分镜末页可选 keyframePreview，按镜号预演，不得替换已编译参数。普通 storyboard 返回 directorBoard。以 draft 为底稿核对逐段画面、原话、转场与已确认参考，再补全 specification 走 review。用户想先看画面时展示 preview.frames 的构图，可跳过。只在用户明确选帧、确认单独费用后逐张用 video_prepare_image 预演。requiresReference 时用已确认的底图 image 或 sourceTaskId，缺少则停下。先展示结果，不默认作为生成参考，不代替分镜审核。修订后只用新版。'
+    '导演系统 3.0：默认自动匹配强度，用户指定快速/专业/大师/自由时给 video_script 传 intensity=quick/professional/master/free。一次写稿，提案仅按模型实返展示，用户改选才传 chosenIdea 原文。局部修改只重写问题镜与接点。参考片用 inspect_reference 取样，支持看图才 read_image，提炼构图、光色和剪辑为 referenceNotes，禁止猜测或照搬。'
+    +'用户想核对最终执行词时，首次生成可用 review 同参调用 preview_prompt，只读不审批。专业分镜末页可选 keyframePreview，按镜号预演，不得替换已编译参数。普通 storyboard 返回 directorBoard。以 draft 为底稿核对逐段画面、原话、转场与已确认参考，再补全 specification 走 review。用户想先看画面时展示 preview.frames 的构图，可跳过。大师模式先推荐关键帧预演，允许跳过。只在用户明确选帧、确认单独费用后逐张用 video_prepare_image 预演。用户确认结果并指定为首帧时，普通项目用 openingTaskId 将该图纳入新审核，不混用参考图模式。requiresReference 时用已确认的底图 image 或 sourceTaskId，缺少则停下。先展示结果，不默认作为生成参考，不代替分镜审核。修订后只用新版。'
     +'工作台的【创作模板 · …】或【Template · …】只指定创作方向，标题和填空提示不得写入对白、字幕或生成提示词。短剧重动作因果，商品展示真实使用，乡土纪录片观察劳动，口播按换气分组，城市宣传片呼应地理线索，喜剧留反应，预告片保留悬念，旅行记录延续动线。已有分镜、原话和用户指定的时长、静音、空镜、固定机位及一镜到底优先。'+'普通项目在现有会话内复核，遇到规则提醒先查原分镜，刻意重复可保留。不要为评分重调付费模型。创作时先识别题材、受众和情绪落点。分镜自检以可见证据为准，覆盖分仅作提示，低于80优先重构问题镜头，80–89局部修，90以上仍须人工复核。最多两轮内部自检，不为追分追加付费调用或篡改原话、事实、已批准材料。检查建议不混入剧本正文、审批字段或模型提示词。';
   const guidance = [
     director,

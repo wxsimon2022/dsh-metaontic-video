@@ -17,16 +17,39 @@ function field(row:Row,pattern:RegExp) {
   return index<0?'':meaningful(row.raw?.[index]);
 }
 
+// Only parse the explicit single-shot grammar. Keep quoted prose, timelines
+// and malformed or repeated tags intact so the reviewer sees the original.
+export function shotParts(visual:string) {
+  const raw={action:visual,fields:new Map<string,string>()};
+  if(!visual.includes('〔')||/[“”"{}「」\n]|镜头\s*\d|\[\d+[–-]\d+ms\]/.test(visual))return raw;
+  const [action,...parts]=visual.split('〔');
+  if(!action.trim())return raw;
+  const fields=new Map<string,string>();
+  for(const part of parts){
+    const match=part.match(/^(空间|光影|表演|声音|衔接)〕([^〕]+)$/);
+    if(!match||!match[2].trim()||fields.has(match[1]))return raw;
+    fields.set(match[1],match[2].trim());
+  }
+  return {action:action.trim(),fields};
+}
+
 export function shotDraft(row:Row) {
+  const {action,fields}=shotParts(row.visual);
   const light=field(row,/^(光线|光影|灯光|布光|lighting)$/i);
   const transition=field(row,/^(衔接|转场|接点|transition)$/i);
   const lines=(row.dialogue||[]).map(item=>meaningful(item.line)).filter(Boolean);
+  const cue=(key:string)=>fields.has(key)?'【'+key+'】'+fields.get(key):'';
   return [
+    cue('空间'),
     meaningful(row.camera)&&'【摄影】'+row.camera,
     light&&'【光线】'+light,
-    actionLine(row.visual),
+    fields.get('光影')!==light&&cue('光影'),
+    actionLine(action),
+    cue('表演'),
     ...lines,
     meaningful(row.sfx)&&'【声音】'+row.sfx,
+    fields.get('声音')!==meaningful(row.sfx)&&cue('声音'),
+    fields.get('衔接')!==transition&&cue('衔接'),
     transition&&'【转场】'+transition,
   ].filter(Boolean).join('\n');
 }
@@ -54,8 +77,9 @@ export function continuityNotes(rows:Row[]) {
 export function stageBoard(rows:Row[],ratio:string,subject:string,version:number,scriptHash:string) {
   const drafts=rows.map(shotDraft);
   const states=rows.flatMap((row,i)=>{
-    const chain=actionLine(row.visual)===row.visual?[row.visual]:row.visual.split('→');
-    return chain.map((text,j)=>({segment:i+1,frame:j+1,visual:text.trim(),camera:meaningful(row.camera),light:field(row,/^(光线|光影|灯光|布光|lighting)$/i)}));
+    const {action,fields}=shotParts(row.visual);
+    const chain=actionLine(action)===action?[action]:action.split('→');
+    return chain.map((text,j)=>({segment:i+1,frame:j+1,visual:text.trim(),camera:meaningful(row.camera),space:fields.get('空间'),light:fields.get('光影')||field(row,/^(光线|光影|灯光|布光|lighting)$/i)}));
   });
   const compatible=IMAGE_RATIOS.some(value=>value===ratio);
   const peak=states.findIndex((state,i)=>i>0 && i<states.length-1 && /揭晓|揭开|反转|高潮|爆发|定格|记忆点/.test(state.visual));
@@ -70,7 +94,7 @@ export function stageBoard(rows:Row[],ratio:string,subject:string,version:number
       instructions:'可跳过。如需确认图片画幅，先取得用户选择，不更改视频画幅。需要参考时补入已确认的 image 或 sourceTaskId。先展示候选帧及每张另计费说明，仅对用户选定的帧逐张征得授权。修改时沿用已确认底图走 edit_image。预演不能代替原分镜展示和费用审核。',
       frames:frames.map(i=>{
         const frame=states[i];
-        const prompt=['单幅取景预演，服从本版原定媒介和风格，不做拼贴、分镜格或文字标注。',frame.camera,frame.light,frame.visual,
+        const prompt=['单幅取景预演，服从本版原定媒介和风格，不做拼贴、分镜格或文字标注。',frame.space,frame.camera,frame.light,frame.visual,
           references?'严格保留已确认参考中的身份、轮廓、颜色与比例。':''].filter(Boolean).join('\n');
         return {...frame,requiresReference:references,
           arguments:{operation:references?'edit_image':'create_image',quality:'preview',...(compatible?{ratio}:{}),prompt,
@@ -84,6 +108,10 @@ export function stageBoard(rows:Row[],ratio:string,subject:string,version:number
 // references and locked lines are opaque, even when they contain arrows.
 export function renderActionTrack(text:string) {
   if (/[“「{][^”」}]*\r?\n[^”」}]*[”」}]/.test(text)) return text;
+  // A caller may pass the board's visual cell directly instead of its draft.
+  // Never interpret free text or quoted lines as instructions.
+  if(!text.includes('\n') && text.includes('→') && shotParts(text).fields.size)
+    text=shotDraft({visual:text});
   return text.replace(/^(【执行内容】)?(\[\d+[–-]\d+ms\][ \t]*)?【起幅】([^\r\n]+)\r?\n【动作】([^\r\n]+)\r?\n(?:【反馈】([^\r\n]+)\r?\n)?【收幅】([^\r\n]+)/gm,
     (block,prefix,time,start,action,response,end)=>{
       if (/[“”"{}「」《》]|对白|旁白|字幕|台词/.test(block)) return block;

@@ -106,3 +106,18 @@ export async function reviewSheet(file:string, seconds:number, binary:string, ru
   }
   return target;
 }
+
+// A reference is only a local observation source, never an extension input.
+export async function referenceStudy(file:string,binary:string,run:Runner,signal?:AbortSignal) {
+  if(typeof file!=='string'||!path.isAbsolute(file)||!/^\.(?:mp4|mov|m4v|mkv|webm)$/i.test(path.extname(file)))
+    throw Error('请使用用户选择的本地视频附件绝对路径。');
+  const report=await inspectFootage(file,binary,run,signal);
+  if(!report)throw Error('未取得参考片画面，请检查文件与 FFmpeg。');
+  const sheet=await reviewSheet(file,report.seconds,binary,run,signal);
+  const times=report.changes?.filter((x,i,a)=>!i||x>a[i-1]);
+  const intervals=times?.length?[0,...times,report.seconds].slice(1).map((end,i)=>+(end-(i?times[i-1]:0)).toFixed(2)):null;
+  return {status:'reference_study',sampledSeconds:report.seconds,reviewSheet:sheet,
+    cells:sheet?Array.from({length:6},(_,i)=>({cell:i+1,approxSeconds:+((i+.5)*report.seconds/6).toFixed(2)})):[],
+    changeCount:times?.length??null,possibleCuts:times?.slice(0,20)??null,intervalSeconds:intervals?.slice(0,20)??null,
+    nextAction:'仅分析前120秒以内的实际样本。亮度突变可能是闪光，不等同剪辑。支持看图且有抽帧才读图，按格号提炼景别、光色、构图。把可证实的手法交给 referenceNotes，不猜运动或声音，不复制内容。'};
+}
