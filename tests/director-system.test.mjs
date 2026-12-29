@@ -6,6 +6,8 @@ import { seedance20, seedance25 } from '../src/agents/examples/seedance-cases.mj
 const { outputFiles } = await build({
   stdin: { resolveDir: process.cwd(), contents: `
     export * from "./src/businesses/video-generation/director/creative.ts";
+    export * from "./src/businesses/video-generation/director/studio.ts";
+    export { scriptPrompt } from "./src/businesses/video-generation/providers/text.ts";
     export * from "./src/businesses/video-generation/director/execution.ts";
     export * from './src/businesses/video-generation/providers/seedance-prompt.ts';
     export { buildSegmentExecutionPrompt } from './src/businesses/video-generation/prompts/generation.ts';
@@ -70,4 +72,42 @@ test('warn about tight reactions and reversed screen direction without changing 
   const result=api.compileSeedancePrompt({model:seedance25,mode:'generate',creativeIntent,seconds:5,ratio:'16:9',resolution:'720p',generateAudio:true,referenceAssets:[]});
   for(const code of ['SEEDANCE_CONTINUITY','SEEDANCE_REACTION_TIME']) assert.ok(result.issues.some(i=>i.code===code));
   assert.match(result.prompt,/向左走[\s\S]*向右走/);
+});
+
+test('model-led concepts respect explicit modes, revisions and authorship',()=>{
+  const input={idea:'民勤白兰瓜宣传片',seconds:15,ratio:'16:9'};
+  const plan=api.commission(input);
+  assert.equal(plan.count,3);
+  assert.equal(plan.level,'master');
+  const request=api.scriptPrompt({...input,totalSeconds:15,plan:[{seconds:15,kind:'generate'}],referenceNotes:'用暗部剪影隔开冷暖'});
+  assert.match(request,/用暗部剪影隔开冷暖/);
+  assert.match(request,/方案A/);
+  assert.doesNotMatch(request,/反差揭示|微观观察|首尾回环/);
+  for(const override of [{revision:true},{intensity:'quick'},{intensity:'free'},{idea:'0–15秒 原镜头'},{chosenIdea:'倒影里认出瓜田'}]){
+    assert.doesNotMatch(api.studioNotes(api.commission({...input,...override})),/方案A/);
+  }
+  const read=api.readProposals('# 沙丘\n方案A：沙→水→瓜\n方案B：沙→雾→瓜\n方案C：手→光→影\n采用：C\n## 正文',plan);
+  assert.equal(read.selected,'C');
+  assert.equal(read.warnings.length,1);
+  assert.ok(api.readProposals('# 正文',plan).warnings.length);
+});
+
+test('shooting cues survive the board and request without leaking sound into preview',async()=>{
+  const visual='平静→推杯→水晃→停稳〔空间〕窗边〔光影〕侧光〔表演〕松手〔声音〕杯底轻响〔衔接〕接圆月';
+  const board=api.stageBoard([{visual}],'16:9','scenery',1,'hash');
+  const {body}=await api.buildGenerationBody({model:seedance25,connectionMode:'volcengine'},{...board.draft,ratio:'16:9',resolution:'720p'},5);
+  const text=body.content[0].text;
+  for(const cue of ['侧光','窗边','水晃','松手','杯底轻响','接圆月'])assert.equal(text.split(cue).length,2);
+  const preview=board.preview.frames[0].arguments.prompt;
+  assert.match(preview,/窗边.*\n侧光/);
+  assert.doesNotMatch(preview,/杯底轻响|接圆月/);
+  for(const source of ['“〔声音〕台词”','门〔空间〕外〔空间〕内','门〔未知〕字'])assert.equal(api.shotDraft({visual:source}),source);
+});
+
+test('raw labelled single shot and prepared draft compile identically, silent remains silent',()=>{
+  const visual='手抬起→落下→水花溅起→水面静止〔声音〕水声〔空间〕水边';
+  const compile=creativeIntent=>api.compileSeedancePrompt({model:seedance25,mode:'generate',creativeIntent,seconds:5,ratio:'16:9',resolution:'720p',generateAudio:false,referenceAssets:[]});
+  const raw=compile(visual);
+  assert.equal(raw.prompt,compile(api.shotDraft({visual})).prompt);
+  assert.ok(raw.issues.some(i=>i.code==='SEEDANCE_SILENT_CUE'));
 });

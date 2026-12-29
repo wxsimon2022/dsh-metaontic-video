@@ -117,8 +117,13 @@ export async function inspectFilm(config,exec,id) {
   }):[];
   const visualReview={
     status:cells.length?'pending_visual_check':'unavailable',cells,
+    aestheticChecks:cells.length?[
+      {cells:[1],question:'第一格有什么主体独有的细节能引出期待？'},
+      {cells:[2,3,4,5],question:'哪一格最容易复述？对照邻格指出尺度、视线或材质的实际变化，找出可删的重复画面。'},
+      {cells:[1,6],question:'末格是否回应开场，主体或情绪有什么可见变化？'},
+    ]:[],
     unsampledSegments:original.spans.filter(s=>!cells.some(cell=>cell.segment===s.index)).map(s=>s.index),
-    instructions:cells.length?'按从左到右、从上到下对照抽帧与预期。报告格号、观察证据、主体一致性、光向与构图偏差、建议改法。镜头运动和声音须回看原片，未覆盖处不可推断。':'没有可核对的抽帧，不作视觉判断。',
+    instructions:cells.length?'按从左到右、从上到下对照抽帧与预期。回答 aestheticChecks。每项给出保留、修改或证据不足，报告格号、观察证据、主体一致性、光向与构图偏差、建议改法。镜头运动和声音须回看原片，未覆盖处不可推断。':'没有可核对的抽帧，不作视觉判断。',
   };
   return {projectId:id,status:'film_review',duration:original.duration,spans:original.spans,
     quality,visualReview,

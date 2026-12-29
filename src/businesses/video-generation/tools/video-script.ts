@@ -1,4 +1,5 @@
-import { concepts, pitch } from '../director/creative.js';
+import { commission, levels, readProposals } from '../director/studio.js';
+import { concepts } from '../director/creative.js';
 import { dialogueMode, qualityCheck } from '../workflow/dialogue.js';
 import { reviewTakes } from '../director/direction.js';
 import path from 'node:path';
@@ -48,7 +49,10 @@ export function scriptTool(config: any) {
     description: '在已prepare的普通短片项目里调用插件设置页选定的文本模型生成完整脚本与分镜，不弹文本调用审批；普通对话仍由当前会话模型处理。可附用户提供的商品资料原文productInfo，商品规则按品类动态加载到同一次请求。按文本模型渠道实际用量计费。脚本严格使用项目保存的时长、画幅、清晰度和真实生成计划，输出前会校验分镜表行数与逐段时长；只生成待审核材料，不代表已批准或允许生成视频。生成结果包含完整脚本和storyboardArguments。video_script 不写文件，scriptPath 是待保存路径，禁止提前查找目录或读取脚本。完整脚本作为用户可见正文发出后，同一轮立即调用video_project生成分镜，展示分镜后继续review，不能停在脚本或分镜展示处；工具结果或摘要不算已展示。若分镜返回SCRIPT_CAPTURE_MISSING，不要重复同一调用，先补发完整脚本正文后再重试一次。',
     parameters: { type: 'object', properties: {
       projectId: { type: 'string', description: 'video_project(action:prepare)返回的项目ID；脚本计划绑定该项目，不能用另一份时长或画幅覆盖。' },
-      conceptId: {type:'string',enum:[...concepts],description:'可选。只在用户选定 prepare 的创意方向时传对应 id。默认自动择优，不额外提问。'},
+      intensity:{type:'string',enum:[...levels],description:'创作强度，默认 auto。quick 快速、professional 专业、master 大师、free 忠于原稿。'},
+      chosenIdea:{type:'string',maxLength:600,description:'仅用户明确改选时，传所选方案原文，不传字母。'},
+      referenceNotes:{type:'string',maxLength:800,description:'用户提供或经看图核实的参考片摄影、色彩、节奏观察。'},
+      conceptId: {type:'string',enum:[...concepts],description:'可选。仅兼容用户此前明确选定的旧版方向。'},
       idea: { type: 'string', minLength: 1, maxLength: 4000, description: '用户确认后的创意与约束' },
       productInfo: { type: 'string', maxLength: 6000, description: '可选商品资料原文，只传用户明确提供的信息；未知信息留空，图片是否可读由当前真实模型能力决定。' },
       lockedDialogue: { type: 'array', maxItems: 100, description: '用户明确要求逐字保留的对白，按原顺序逐句传说话人和原话；未提供时不猜。', items: { type: 'object', properties: { speaker: { type: 'string' }, text: { type: 'string' } }, required: ['speaker', 'text'] } },
@@ -69,7 +73,7 @@ export function scriptTool(config: any) {
       render(_args: any, value: any) {
         const plan = Array.isArray(value?.plan) ? value.plan.map((step: any) => `${step.seconds}秒`).join(' + ') : '';
         const header = [`文本模型：${String(value?.model || '未注明')}`, `目标时长：${Number(value?.totalSeconds) || 0} 秒`, `生成计划：${plan || '未注明'}`, `画幅/清晰度：${String(value?.ratio || '')} / ${String(value?.resolution || '')}`];
-        if(value?.directorPlan)header.push('导演方案 · '+value.directorPlan.selected.title+' · '+value.directorPlan.visual.signature);
+        if(value?.proposals?.warnings?.length)header.push(...value.proposals.warnings);
         if(value?.qualityCheck)header.push('生成前检查 · '+value.qualityCheck.segments+'段，识别到'+value.qualityCheck.shots+'镜',...value.qualityCheck.warnings);
         if (value?.directorReview) header.push(value.directorReview);
         if (value?.storyboardArguments) header.push(`本次未写入文件，scriptPath 是待保存路径，目录可能尚未创建。storyboard 成功前不要查找目录、读取文件或因路径不存在重调 video_script。先在用户可见正文完整展示下方脚本和费用，随后在同一轮按下列参数调用 video_project 保存脚本并生成分镜。展示分镜后继续 review，不要结束本轮或等待用户催促。若返回 SCRIPT_CAPTURE_MISSING，先补发正文，不要原样重试。参数：${JSON.stringify(value.storyboardArguments)}`);
@@ -124,13 +128,15 @@ export function scriptTool(config: any) {
         const candidate = canonicalWorkType(planning.workType);
         const workType = typeof candidate === 'string' && WORK_TYPES.includes(candidate) ? candidate : undefined;
         const commercial=isCommercialRequest({work_type:workType,idea,productInfo:args.productInfo,creative_profile:creativeProfile});
-        const design=pitch({idea,seconds:totalSeconds,ratio,kind:project.subjectType==='product'?'product':workType,
-          scenery:project.subjectType==='scenery'||project.choice==='no_characters',style:args.styleProfile},args.conceptId);
-        if(args.conceptId && design.selected.id!==args.conceptId && !design.authored)
-          throw Object.assign(Error('当前创意或人物约束已变化，请核对可用方向。'),{code:'TOOL_INPUT_INVALID',diagnosticField:'conceptId'});
+        const design=commission({idea,seconds:totalSeconds,ratio,kind:project.subjectType==='product'?'product':workType,
+          scenery:project.subjectType==='scenery'||project.choice==='no_characters',style:args.styleProfile,
+          intensity:args.intensity??(project.brief?.creationMode==='quick'?'quick':'auto'),
+          conceptId:args.conceptId,chosenIdea:args.chosenIdea,referenceNotes:args.referenceNotes,
+          revision:!!project.retake||!!project.reviewFeedback?.text&&!args.chosenIdea});
         const result = await writeScript(live, {
-          conceptId:design.selected.id,
-          idea, creationMode:direction.mode,
+          directorPlan:design,
+          idea, creationMode:design.level==='master'?'deep':design.level==='quick'?'quick':
+            design.level==='free'?'free':direction.mode==='quick'?'standard':direction.mode,
           work_type: workType,
           subjectType: project.subjectType,
           choice: project.choice,
@@ -176,7 +182,7 @@ export function scriptTool(config: any) {
         return {
           projectId: project.id,
           scriptPath,
-          directorPlan:design,direction,qualityCheck:check,dictionNotes:check.dictionNotes,
+          directorPlan:design,proposals:readProposals(script,design),direction,qualityCheck:check,dictionNotes:check.dictionNotes,
           directorReview: reviewTakes(rows.map((row,i)=>({id:'第'+(i+1)+'段',visual:row.visual,camera:row.camera,
             seconds:row.duration,sound:row.sfx,spoken:row.dialogue.map(d=>d.line).join('')})),
             project.subjectType==='scenery'||project.choice==='no_characters')?.summary,

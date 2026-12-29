@@ -148,6 +148,8 @@ export function compileSeedancePrompt(spec: VideoPromptSpecification) {
   const motionNote=repeatedMoves(cameraSequence(authored));
   if (motionNote) report('WARNING','REPEATED_CAMERA_MOVE',motionNote);
   const track = capability.seedance_family ? renderActionTrack(authored) : authored;
+  if(!generateAudio && /^【声音】(?!静音|无声|无音频).+/m.test(track))
+    report('WARNING','SEEDANCE_SILENT_CUE','此段包含声音设计但音频关闭，请核对原稿。保持静音设置，不自动开启声音。');
   const plot = capability.seedance_family === '2.0' && timeline.length && !issues.some(issue => issue.code === 'SEEDANCE_TIMELINE')
     ? track.replace(/^(【执行内容】)?\[\d+[–-]\d+ms\](?=\s|$)/gm, (_match, prefix) => `${prefix || ''}镜头${++shotNumber}：`)
     : track;

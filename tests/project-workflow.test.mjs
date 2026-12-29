@@ -653,7 +653,7 @@ test('分镜读取目录时保留文件系统错误，不能误报未写脚本',
 test('director proposal and compiled preview do not approve or submit a video',()=>fixture(async h=>{
   const call=args=>h.project.execute(args,h.exec);
   const p=await call({action:'prepare',subjectType:'scenery',idea:'湖面空镜',duration:5,ratio:'16:9',resolution:'480p'});
-  assert.equal(p.directorPlan.version,2);
+  assert.equal(p.directorPlan.version,3);
   const {projectId}=p;
   await writeFile(h.script,h.storyboard('| 1 | 0–5秒 | 水静→落雨→涟漪散开→倒影破碎 |'));
   const board=await call({action:'storyboard',projectId,scriptPath:h.script});
@@ -715,4 +715,18 @@ test('民勤 30 秒：脚本或分镜展示后提前停止时各续接一次，�
   const result=await h.project.execute({action:'review',projectId:project.projectId,scriptPath:board.scriptPath,toolName:'video_generate',specification:spec},h.exec);
   assert.notEqual(result.status,'approved');
   stop();assert.equal(h.asks,1);assert.equal(reminders.length,2);assert.equal(requests,1);
+}));
+
+test('a session preview can become an opening frame but cannot override references or approval',()=>fixture(async h=>{
+  const {projectId}=await h.prepare();
+  const image={operation:'create_image',imageUrl:'https://mock.invalid/frame.png',ratio:'16:9',quality:'preview',prompt:'湖',model:'test',createdAt:new Date().toISOString(),taskId:'lake'};
+  await api.saveImageVersion(h.exec,image);
+  const preview=(specification,openingTaskId='lake')=>h.project.execute({action:'preview_prompt',projectId,specification,openingTaskId},h.exec);
+  assert.equal((await preview(h.spec)).status,'preview_only');
+  await assert.rejects(()=>preview(h.spec,'other'),/会话/);
+  await assert.rejects(()=>preview({...h.spec,referenceImages:[image.imageUrl]}),/覆盖/);
+  await api.saveImageVersion(h.exec,{...image,taskId:'portrait',ratio:'9:16'});
+  await assert.rejects(()=>preview(h.spec,'portrait'),/画幅/);
+  assert.equal((await api.readProject(projectId,h.exec)).approved,null);
+  assert.equal(h.posts,0);
 }));
