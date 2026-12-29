@@ -22,7 +22,16 @@ function configuredBinary(config, key, fallback) {
 
 export function resolveBinary(config, key, fallback) {
   const value=configuredBinary(config,key,fallback);
-  if (currentPlatform()!=='win32') return value;
+  if (currentPlatform()!=='win32') {
+    if (currentPlatform()==='darwin' && key==='ffprobeBinary' && value==='ffprobe') {
+      const encoder=configuredBinary(config,'ffmpegBinary','ffmpeg');
+      if (path.isAbsolute(encoder)) {
+        const sibling=path.join(path.dirname(encoder),'ffprobe');
+        if (localStat(sibling)?.isFile()) return sibling;
+      }
+    }
+    return value;
+  }
   const win=path.win32;
   // A copied installation folder or bin directory is also a valid manual selection.
   const executable=(input:string,name:string)=>{
@@ -119,7 +128,7 @@ async function runBinary(
  * 只做一次轻量 `-version`，不缓存结果——用户装好 ffmpeg 后重跑应立即生效。
  */
 export async function hasFfmpeg(config, signal) {
-  return Boolean(await probeBinaryVersion(resolveBinary(config,'ffmpegBinary','ffmpeg'),signal));
+  return Boolean(await probeBinaryVersion(resolveBinary(config,'ffmpegBinary','ffmpeg'),signal,undefined,'ffmpeg'));
 }
 
 /** 本机操作系统名，只用来挑安装命令；取不到就按 Linux 处理。 */
@@ -211,17 +220,15 @@ export function commonFfmpegPaths(platform = currentPlatform(), env: NodeJS.Proc
 }
 
 /** 探一次可执行文件版本，返回首行（拿不到返回 null）。 */
-export async function probeBinaryVersion(binary, signal, resolved?:(file:string)=>void) {
+export async function probeBinaryVersion(binary, signal, resolved?:(file:string)=>void, expected?:string) {
   try {
     const { code, stdout, stderr, executable } = await runProcess(binary, ['-version'], { signal, timeoutMs: 20000 });
     if (code !== 0) return null;
     const line = String(stdout || stderr).split('\n').map((item) => item.trim()).filter(Boolean)[0];
-    if (currentPlatform()==='win32') {
-      const kind=/^ffprobe(?:\.exe)?$/i.test(path.win32.basename(binary))?'ffprobe':'ffmpeg';
-      if (!line?.toLowerCase().startsWith(kind+' version ')) return null;
-    }
+    const kind=expected || (/^ffprobe(?:\.exe)?$/i.test(path.basename(binary))?'ffprobe':'ffmpeg');
+    if (!line?.toLowerCase().startsWith(kind+' version ')) return null;
     resolved?.(executable);
-    return line || 'ok';
+    return line;
   } catch {
     return null;
   }
@@ -258,10 +265,12 @@ export async function findInstalledFfmpeg(signal, tool='ffmpeg', automatic=false
       if (windows && !path.win32.isAbsolute(pathName)) continue;
       // A drive-root manual installation should be explicitly selected, not silently trusted.
       if (automatic && /^[a-z]:\\ffmpeg\\bin\\/i.test(pathName)) continue;
-      const file=tool==='ffprobe'?path.win32.join(path.win32.dirname(pathName),'ffprobe.exe'):pathName;
+      const file=tool==='ffprobe'
+        ? windows ? path.win32.join(path.win32.dirname(pathName),'ffprobe.exe') : path.join(path.dirname(pathName),'ffprobe')
+        : pathName;
       if (windows && !localStat(file)?.isFile()) continue;
-      const version=await probeBinaryVersion(file,signal);
-      if (version && (!windows || version.toLowerCase().startsWith(tool+' version '))) return file;
+      const version=await probeBinaryVersion(file,signal,undefined,tool);
+      if (version) return file;
     }
     return null;
   };

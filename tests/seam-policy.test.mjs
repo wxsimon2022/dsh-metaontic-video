@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { sourceOf } from './source.mjs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
@@ -6,7 +7,7 @@ const source = sourceOf('businesses/video-generation/media/merge');
 function harness() {
   const commands = [];
   const ctx = vm.createContext({
-    ref: (c, k, fallback) => c[k] ?? fallback,
+    path, ref: (c, k, fallback) => c[k] ?? fallback,
     resolveModel: c => c.model,
     isOmniExtendModel: model => model === '2.5',
     probeMedia: async () => ({ durationSeconds: 15, fps: 24 }),
@@ -30,4 +31,11 @@ test('model defaults, explicit disabling and manual overrides are distinct', asy
     }
     if (trim === '0.5') { assert.equal(result.cuts[0].index, 2); assert.equal(result.cuts[0].seconds, 0.5); }
   }
+});
+
+test('探测失败不归因于接缝设置，保留原段',async()=>{
+  const {ctx,commands}=harness();
+  ctx.probeMedia=async()=>null;
+  await assert.rejects(ctx.prepareSeamTrims({model:'2.0'},['a','b'],'out'),{code:'segment_duration_unconfirmed'});
+  assert.equal(commands.length,0);
 });

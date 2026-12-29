@@ -13,6 +13,11 @@ import { isOmniExtendModel, resolveModel } from '../providers/connection.js';
 import { downloadFile } from './download.js';
 import { appendRequestLog } from '../../../shared/utils/logging.js';
 
+// 不把成片名叠加到临时文件名中，避免长路径超限。保留同目录原子发布。
+function temporaryClip(target: string, stage: string) {
+  return path.join(path.dirname(target), `.mv-${uniqueSuffix(stage)}.mp4`);
+}
+
 function evenNumber(value, fallback) {
   const number = Number(value);
   if (!Number.isFinite(number) || number <= 0) return fallback;
@@ -57,7 +62,7 @@ async function alignSegmentAudio(
       continue;
     }
     // 文件名带唯一尾巴：并发的两次合并（比如同时 resume 同一个目录）不会互相覆盖中间产物。
-    const temp = `${outPath}.${uniqueSuffix(`align${index + 1}`)}.mp4`;
+    const temp = temporaryClip(outPath,`align${index + 1}`);
     const { code } = await runProcess(
       binary || resolveBinary(config, 'ffmpegBinary', 'ffmpeg'),
       [
@@ -90,7 +95,7 @@ export async function mergeClips(config, files: string[], outPath: string, { sig
   await mkdir(path.dirname(outPath), { recursive: true });
   // 所有 ffmpeg 产物先写这个唯一的工作文件，成功后再原子 rename 到 outPath：
   // 并发合并同一个目标路径时，读者要么看到旧文件、要么看到完整的新文件，不会拿到半截 mp4。
-  const work = `${outPath}.${uniqueSuffix('work')}.mp4`;
+  const work = temporaryClip(outPath,'work');
   let copyError = '';
 
   const probed = [];
@@ -211,15 +216,16 @@ export async function prepareSeamTrims(config, files, outPath, { signal }: RunOp
       const fps = Number(media?.fps) || 24;
       const seconds = official ? (index > 0 ? 1 / fps : 0) : secondsRequested;
       const tailSeconds = official && index < files.length - 1 ? 6 / fps : 0;
+      if (!Number.isFinite(duration) || duration <= 0) throw Object.assign(new Error(`无法探测第 ${index+1} 段时长，请核对 ffprobe 后用原 resume 恢复合并。`), {code:'segment_duration_unconfirmed'});
       const keptSeconds = duration - seconds - tailSeconds;
       if (!(keptSeconds > 0.5)) throw Object.assign(new Error(`第 ${index + 1} 段裁剪后不足 0.5 秒，已停止合并。`), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'seamTrimSeconds' });
-      const temp = `${outPath}.${uniqueSuffix(`cut${index + 1}`)}.mp4`;
+      const temp = temporaryClip(outPath,`cut${index + 1}`);
       temps.push(temp);
       // 输出端 seek 重编码，避免关键帧 seek 保留重复画面；音视频一起裁剪并从零计时。
       const result = await runProcess(resolveBinary(config, 'ffmpegBinary', 'ffmpeg'), [
         '-y', '-i', files[index], '-ss', String(seconds), '-t', String(keptSeconds),
         '-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'libx264', '-preset', 'veryfast',
-        '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', temp,
+        '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', temp,
       ], { signal });
       if (result.code !== 0) throw Object.assign(new Error(`第 ${index + 1} 段接缝裁剪失败：${tail(result.stderr)}`), { code: 'ffmpeg_failed' });
       prepared[index] = temp;
@@ -398,7 +404,7 @@ export async function downloadSegmentsAndMerge(config, {
     if (files.length === 1) {
       await mkdir(path.dirname(finalPath), { recursive: true });
       // 交付副本先写临时文件，失败保留已有成片；Windows占用时rename失败也不先删原件。
-      const copy = `${finalPath}.${uniqueSuffix('copy')}.mp4`;
+      const copy = temporaryClip(finalPath,'copy');
       try { await copyFile(files[0], copy); await rename(copy, finalPath); }
       finally { await rm(copy, { force: true }).catch(() => {}); }
       await appendRequestLog({ event: 'delivery_copied', sourcePath: files[0], videoPath: finalPath });

@@ -23,9 +23,9 @@ function installFailureGuidance(reason:string, os:string) {
     case 'interaction_required': return '软件源或安装包需要人工确认。请在 PowerShell 运行下方交互命令，阅读条款后自行决定是否接受。完成后再检查环境。';
     case 'package_manager_missing': return '系统未识别 winget。请打开 Microsoft Store，搜索并安装 App Installer；安装后关闭并重新打开 PowerShell，再重试 winget 命令。';
     case 'permission_denied': return '安装被 Windows 权限或组织策略拦截。若出现 UAC 确认，请核对安装来源后允许；设备受组织管理时联系管理员，不要关闭安全策略。';
-    case 'network_or_source': return 'winget 下载或软件源访问失败。检查网络/代理后，在 PowerShell 运行 winget source update，再重试安装命令。';
+    case 'network_or_source': return 'winget 下载或软件源访问失败。检查网络/代理后，在 PowerShell 运行 winget source update --name winget，再重试安装命令。';
     case 'already_installed_unresolved': return '软件包已登记或没有可用升级，但尚未验证到可运行的 ffmpeg。不要重复安装。请新开 PowerShell 运行 where.exe ffmpeg 和 ffmpeg -version，确认后在设置中保存完整路径，并用原 resume 恢复合并。';
-    case 'package_not_found': return 'winget 软件源没有返回该包。先运行 winget search ffmpeg 检查结果；若已安装 Chocolatey，可使用下方备用命令。';
+    case 'package_not_found': return 'winget 软件源没有返回该包。先运行 winget search --id Gyan.FFmpeg --source winget 检查结果；若已安装 Chocolatey，可使用下方备用命令。';
     case 'install_not_found_after_install': return '安装命令结束后仍未找到 ffmpeg。关闭并重新打开 PowerShell，运行 where.exe ffmpeg；若能找到，将返回的 ffmpeg.exe 完整路径填入插件设置的「ffmpeg 路径」。';
     default: return '安装命令未成功。请按下方步骤手动安装并核对命令输出；无需重跑视频生成任务。';
   }
@@ -111,6 +111,8 @@ export function setupTool(config) {
           lines.push('请核对并保存有效的 ffmpeg 路径，再检查环境。');
         } else if (value?.requiresConfiguration) {
           lines.push('已找到 ffmpeg，请先在插件设置中保存下方路径，避免重复安装。');
+        } else if (ffmpegVersion && !ffprobeVersion && ['ready','pending','installed'].includes(status)) {
+          lines.push('已找到 ffmpeg，但 ffprobe 不可用，暂不能确认分段时长和音轨。');
         } else if (status === 'pending') {
           lines.push('FFmpeg 尚未验证。');
         } else if (status === 'ready') {
@@ -121,7 +123,7 @@ export function setupTool(config) {
           lines.push('本机还没有 ffmpeg：生成超过模型单次上限的视频时只能给分段，没法合并成一条。');
           lines.push(`手动安装（${os || '当前系统'}）：${installCommand?.replace(' --disable-interactivity','') || ''}`);
           if(Array.isArray(manualSteps) && manualSteps[0]?.startsWith('适用于'))lines.push(manualSteps[0]);
-          if(os==='Windows' && !installCommand?.startsWith('choco '))lines.push('Windows：在 PowerShell 运行上面的 winget 命令。若没有 winget，请先在 Microsoft Store 安装 App Installer，再重新打开 PowerShell。安装后用 ffmpeg -version 验证。');
+          if(os==='Windows' && !installCommand?.startsWith('choco '))lines.push('Windows：在 PowerShell 运行上面的 winget 命令。若没有 winget，请先在 Microsoft Store 安装 App Installer，再重新打开 PowerShell。安装后用 ffmpeg -version 和 ffprobe -version 验证。');
           lines.push('用户同意的话，我可以用 video_setup（install=true）直接帮他装。');
         } else if (status === 'failed') {
           lines.push('ffmpeg 没装成功。按下面步骤处理后再检查，无需重新生成视频。');
@@ -157,14 +159,15 @@ export function setupTool(config) {
         ? bootstrap.command
         : installs[0].command;
 
-      const check=async (name:string)=>{
+      const check=async (name:string, expected='ffmpeg')=>{
         let file=name;
-        const version=await probeBinaryVersion(name,signal,actual=>{file=actual;});
+        const version=await probeBinaryVersion(name,signal,actual=>{file=actual;},expected);
         if(signal?.aborted) throw Object.assign(new Error('已取消环境检查。'),{code:'ABORTED'});
         return {version,file};
       };
       const {version:ffmpegVersion,file:ffmpegPath}=await check(binary);
-      const {version:ffprobeVersion,file:ffprobePath}=await check(probeBinary);
+      const {version:ffprobeVersion,file:ffprobePath}=await check(probeBinary,'ffprobe');
+      const probeHint = '请在插件设置中核对 ffprobe 路径，运行 ffprobe -version 验证后再检查。已有分段可用原 resume 恢复合并，无需重新生成。';
       const base = {
         os, installCommand, manualSteps,
         ...(typeof ffmpegVersion === 'string' ? { ffmpegVersion } : {}),
@@ -175,8 +178,8 @@ export function setupTool(config) {
       if (ffmpegVersion) {
         const note = ffprobeVersion
           ? 'ffmpeg 与 ffprobe 都可用，长视频会正常合并成一条。'
-          : 'ffmpeg 可用；没有 ffprobe，分段时长探测会被跳过（不影响合并）。';
-        return { status: 'ready', ...base, ffmpegPath, note };
+          : probeHint;
+        return { status: ffprobeVersion ? 'ready' : 'pending', ...base, ffmpegPath, note };
       }
 
       if ((os === 'Windows' || os === 'macOS') && target !== 'package-manager') {
@@ -240,7 +243,7 @@ export function setupTool(config) {
       if (signal?.aborted) throw Object.assign(new Error('已停止安装检查。重试前请先检查本机环境。'),{code:'ABORTED'});
       const {version:afterVersion,file:afterPath}=await check(binary);
       if (afterVersion) {
-        const probe=await check(resolveBinary(config,'ffprobeBinary','ffprobe'));
+        const probe=await check(resolveBinary(config,'ffprobeBinary','ffprobe'),'ffprobe');
         return {
           status: 'installed',
           ...base,
@@ -248,7 +251,7 @@ export function setupTool(config) {
           ffmpegPath: afterPath,
           ffprobePath:probe.version?probe.file:undefined,ffprobeVersion:probe.version||undefined,
           output,
-          note: (probe.version?'已验证 ffmpeg 与 ffprobe。':'已验证 ffmpeg，未找到 ffprobe，时长探测受限。')+'已有任务用原resume重试下载或合并，不重新生成。',
+          note: probe.version ? '已验证 ffmpeg 与 ffprobe。已有任务用原resume重试下载或合并，不重新生成。' : probeHint,
         };
       }
 

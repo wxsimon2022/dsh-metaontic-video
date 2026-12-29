@@ -142,3 +142,28 @@ test('模拟未刷新 PATH，使用真实 FFmpeg 拼接两段视频并用 FFprob
   assert.equal(media.width,160);
   assert.ok(Math.abs(media.durationSeconds-2)<0.1);
 });
+
+test('缺失或误配 ffprobe 不宣称可以合并，不重复安装 FFmpeg',async()=>{
+  for (const config of [{},{ffprobeBinary:encoder}]) {
+    const {ctx,calls}=windows({probeAvailable:false});
+    const tool=ctx.setupTool(config);
+    const result=await tool.execute({install:true},{});
+    assert.equal(result.status,'pending');
+    const text=tool.output.render({},result)[0].text;
+    assert.match(text,/ffprobe 不可用/);
+    assert.match(text,/ffprobe -version/);
+    assert.doesNotMatch(text,/正常合并|直接合并|不影响合并/);
+    assert.ok(!calls.some(c=>c.options.shell));
+  }
+  const {ctx}=windows();
+  assert.equal(await ctx.hasFfmpeg({ffmpegBinary:probe}),false);
+});
+
+test('macOS 手动选择 ffmpeg 时识别同目录 ffprobe，保留显式路径',()=>{
+  const {ctx}=windows();
+  ctx.process.platform='darwin';
+  const config={ffmpegBinary:'/Applications/视频 工具/bin/ffmpeg'};
+  ctx.statSync=file=>({isFile:()=>file==='/Applications/视频 工具/bin/ffprobe'});
+  assert.equal(ctx.resolveBinary(config,'ffprobeBinary','ffprobe'),'/Applications/视频 工具/bin/ffprobe');
+  assert.equal(ctx.resolveBinary({...config,ffprobeBinary:'/other/probe'},'ffprobeBinary','ffprobe'),'/other/probe');
+});
