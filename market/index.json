@@ -87,9 +87,19 @@
         "sortKeys": {}
       },
       "dist-tags": {
-        "latest": "4.6.99"
+        "latest": "4.7.0"
       },
       "versions": [
+        {
+          "version": "4.7.0",
+          "publishTimestamp": 1798547137,
+          "source": {
+            "type": "npm"
+          },
+          "engines": {
+            "dsh": ">=0.2.0"
+          }
+        },
         {
           "version": "4.6.99",
           "publishTimestamp": 1798469388,
@@ -123,16 +133,6 @@
         {
           "version": "4.6.96",
           "publishTimestamp": 1798435075,
-          "source": {
-            "type": "npm"
-          },
-          "engines": {
-            "dsh": ">=0.2.0"
-          }
-        },
-        {
-          "version": "4.6.95",
-          "publishTimestamp": 1798368114,
           "source": {
             "type": "npm"
           },
