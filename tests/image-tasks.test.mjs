@@ -734,3 +734,16 @@ test('配置诊断区分不可用、独立和共用密钥，不泄露配置值',
  assert.equal(direct.effective.textApiKeySource,'shared');
  assert.equal(direct.effective.imageApiKeySource,'unsupported');
 });
+
+test('角色图和转换缺风格时不先询问付费，不从角色类型猜测风格',()=>fixture(async h=>{
+ const gate=args=>api.preflightGate(h.ctx,h.config,{...h.exec,name:'video_prepare_image',arguments:args});
+ for(const operation of ['create_character','convert_reference']){
+  const args={operation,subjectKind:'person',characterType:'stylized',prompt:'角色',style:'  '};
+  const denied=await gate(args);
+  assert.equal(denied.kind,'deny');
+  assert.match(denied.reason,/style/);
+  await assert.rejects(api.prepareImageTool(h.config).execute(args,h.exec),{diagnosticField:'style'});
+ }
+ assert.equal((await gate({operation:'create_character',subjectKind:'person',style:'水彩'})).kind,'deny');
+ assert.equal(h.calls.length,0);
+}));

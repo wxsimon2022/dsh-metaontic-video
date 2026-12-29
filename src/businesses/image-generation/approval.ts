@@ -1,5 +1,5 @@
 import { characterViewError } from './character-view.js';
-import { resolveHighPreview } from './tools/prepare-image.js';
+import { checkedImageConfig, resolveHighPreview } from './tools/prepare-image.js';
 import { IMAGE_RATIOS as ratios } from '../image-spec.js';
 import { approvalPolicy } from '../media/approval-policy.js';
 
@@ -32,7 +32,7 @@ function approvalImageSource(value: unknown) {
   return file || '当前指定的参考图';
 }
 
-export async function preflightImage(ctx: DshContext, exec): Promise<DshPreExecuteDecision> {
+export async function preflightImage(ctx: DshContext, exec, config): Promise<DshPreExecuteDecision> {
   const viewError=characterViewError(exec.arguments);
   if (viewError) return {kind:'deny',reason:viewError};
   if (String(exec.arguments?.taskId || '').trim()) {
@@ -45,6 +45,15 @@ export async function preflightImage(ctx: DshContext, exec): Promise<DshPreExecu
     return { kind: 'allow' }; // 只查询和取件，不创建新的付费任务。
   }
   const operation = exec.arguments?.operation;
+  // 本地历史和原任务查询不进入新建审批。仅在费用确认前读取配置，不向渠道发请求。
+  if (['generate_high', 'create_image', 'edit_image', 'create_character', 'convert_reference'].includes(operation)) {
+    try { checkedImageConfig(config); }
+    catch (error) {
+      if (error?.code === 'CONFIG_MISSING' || error?.diagnosticField === 'connectionMode')
+        return { kind: 'deny', reason: error.message };
+      throw error;
+    }
+  }
   if (operation === 'generate_high') {
     if (approvalPolicy(ctx, exec) === 'never') return { kind: 'deny', reason: '当前权限模式无法进行图片调用确认。' };
     try {
@@ -109,6 +118,10 @@ export async function preflightImage(ctx: DshContext, exec): Promise<DshPreExecu
     };
   }
   if (!creating && exec.arguments?.characterType === 'realistic') return { kind: 'deny', reason: '真人限制转换必须使用非真人风格，不能转换为真人写实。' };
+  if (typeof exec.arguments.style !== 'string' || !exec.arguments.style.trim())
+    return { kind: 'deny', reason: '缺少 style。请填入已确认的具体画面风格，characterType 不能替代 style。未确定时先询问用户，未提交图片任务。' };
+  if (creating && (typeof exec.arguments.prompt !== 'string' || !exec.arguments.prompt.trim()))
+    return { kind: 'deny', reason: '请先确认角色外形设定并填入 prompt，未提交图片任务。' };
   const characterLabel = exec.arguments?.characterType === 'realistic' ? '真人写实' : '非真人';
   if (creating) {
     const full=exec.arguments?.characterView==='full';

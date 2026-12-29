@@ -11,7 +11,7 @@ export const imageBusiness: BusinessModule = {
   apply(runtime) {
     const { config, ctx, defer } = runtime;
     const media = mediaRuntime(runtime);
-    media.setImageGuard(preflightImage);
+    media.setImageGuard((host, exec) => preflightImage(host, exec, config));
     // Keep the public tool name for historical sessions and video reference generation.
     media.register('image', jsonSafeTool(prepareImageTool(config, {}, exec => resolveOutputDir(config, exec, media.deps))));
     defer(registerCanvasImages(ctx, config));

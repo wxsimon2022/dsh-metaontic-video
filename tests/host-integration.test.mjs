@@ -338,3 +338,27 @@ for (const [scenario, rules] of [
   const host = harness({connectionMode:'metaontic',metaonticApiKey:'test'}, '/tmp');
   try { for(const rule of rules) assert.ok(host.prompt().includes(rule), rule); } finally { host.dispose(); }
 });
+
+test('图片费用确认前读取当前共用或独立密钥，未配置时保留历史与原任务读取入口',async()=>{
+  const config={connectionMode:'metaontic',metaonticApiKey:''};
+  const host=harness(config,os.tmpdir());
+  const gate=args=>host.gate({name:'video_prepare_image',arguments:args,agent:{session:{header:{agentPreset:'standard'}}}},()=>({kind:'allow'}));
+  try {
+    const args={operation:'create_image',ratio:'1:1',prompt:'沙丘'};
+    const empty=await gate(args);
+    assert.equal(empty.kind,'deny');
+    assert.match(empty.reason,/API密钥/);
+    assert.equal((await gate({operation:'list_history'})).kind,'allow');
+    assert.equal((await gate({taskId:'existing'})).kind,'allow');
+    config.metaonticApiKey='test-video';
+    assert.equal((await gate(args)).kind,'ask');
+    config.imageUseVideoKey=false;
+    const missing=await gate(args);
+    assert.equal(missing.kind,'deny');
+    assert.match(missing.reason,/单独填写图片/);
+    config.imageApiKey='test-image';
+    assert.equal((await gate(args)).kind,'ask');
+    config.connectionMode='volcengine';
+    assert.equal((await gate(args)).kind,'deny');
+  } finally {host.dispose();}
+});

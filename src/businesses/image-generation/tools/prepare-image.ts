@@ -12,6 +12,13 @@ import { randomInt } from 'node:crypto';
 import { saveGeneratedImage } from '../download.js';
 import { listImageVersions, findImageVersion, saveImageVersion, updateImageVersionResult, findParentImageVersion, referenceHash, type ImageVersionRecord } from '../history.js';
 
+export function checkedImageConfig(liveConfig) {
+  const config = imageConfig(liveConfig);
+  if (isVolcengine(config)) throw Object.assign(new Error('对话作图、改图与角色参考图生成使用 MetaOntic AI 图片接入，火山直连暂不提供此图片通道。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'connectionMode' });
+  assertConfigured(config, resolveApiKey(config));
+  return config;
+}
+
 export async function resolveHighPreview(exec: DshToolExec, args) {
   const fail = (message: string): never => { throw Object.assign(new Error(message), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'sourceTaskId' }); };
   if (Object.keys(args).some(key => args[key] !== undefined && !['operation', 'sourceTaskId', 'image'].includes(key)))
@@ -69,7 +76,7 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
         image: { type: 'string', description: 'edit_image、convert_reference 或 create_character 的 full 视图使用的原图公网URL、base64或本机路径。继续改图时传指定成果的 imageUrl。' },
         characterView: { type:'string', enum:['portrait','full'], description:'仅 create_character 使用。默认 portrait 单人正脸特写。full 为独立的正面全身照，需用 image 指定本人已审核的正脸特写，分别确认费用。' },
         characterType: { type: 'string', enum: ['realistic', 'stylized'], description: '仅create_character：realistic真人写实（风格选项第一位），stylized非真人动画/插画。须用户明确选择；未指定沿用stylized。convert_reference只允许stylized。' },
-        style: { type: 'string', description: '已与用户确定的画面风格。真人写实选项仅用于人物create_character；商品、场景、道具按其材质和用途描述风格。convert_reference必须使用非真人艺术风格。' },
+        style: { type: 'string', description: 'create_character 与 convert_reference 必填 style，传用户已确认的具体画面风格，characterType 不能替代 style。真人写实选项仅用于人物create_character；商品、场景、道具按其材质和用途描述风格。convert_reference必须使用非真人艺术风格。' },
       },
       required: [],
     },
@@ -108,10 +115,8 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
           .some(key => args?.[key] !== undefined)) throw Object.assign(new Error('list_history 只读列出版本，不能同时传入生成、编辑或任务参数。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'operation' });
         return listImageVersions(exec);
       }
-      const config = imageConfig(liveConfig);
+      const config = checkedImageConfig(liveConfig);
       const taskProgress=progress;
-      if (isVolcengine(config)) throw Object.assign(new Error('对话作图、改图与角色参考图生成使用 MetaOntic AI 图片接入，火山直连暂不提供此图片通道。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'connectionMode' });
-      assertConfigured(config, resolveApiKey(config));
       const preview = args?.operation === 'generate_high' ? await resolveHighPreview(exec, args) : undefined;
       if (preview) {
         args = { operation: preview.operation, prompt: preview.prompt, ratio: preview.ratio, quality: 'high',
@@ -152,8 +157,8 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
       const quality = args?.quality ?? (standalone ? 'preview' : 'high');
       if (quality !== 'preview' && quality !== 'high') throw imageInputError('quality', '图片质量只支持 preview 或 high。');
       if (args?.subjectKind === 'product' && !standalone) throw imageInputError('subjectKind', '商品参考图不得进入人物角色生成或真人照片转换流程，请使用create_image或edit_image。');
-      const style = String(args?.style || '').trim();
-      if (!standalone && !style) throw imageInputError('style', '请先确定画面风格。');
+      const style = typeof args.style === 'string' ? args.style.trim() : '';
+      if (!standalone && !style) throw imageInputError('style', '请用 style 传入已确认的具体画面风格，未确定时先询问用户。');
       const characterType = args?.characterType ?? 'stylized';
       if (!['realistic', 'stylized'].includes(characterType)) throw imageInputError('characterType', '不支持的角色风格类型。');
       if (operation === 'convert_reference' && characterType !== 'stylized') throw imageInputError('characterType', '真人限制转换必须使用非真人风格，不能转换为真人写实。');

@@ -123,7 +123,7 @@ export async function preflightGate(ctx, config, exec, deps = undefined, capture
     if (approvalPolicy(ctx, exec) === 'never') return { kind: 'deny', reason: '需要用户确认原提交的核对结果。' };
     return { kind: 'ask', reason: exec.arguments?.taskId ? '确认将防重记录关联到渠道侧核对出的原任务 ID，不重新生成。' : '请确认已经在渠道侧核对：原请求没有创建任务。解锁后再生成会产生新费用；若原任务实际存在，可能重复扣费。' };
   }
-  if (exec.name === 'video_prepare_image') return preflightImage(ctx, exec);
+  if (exec.name === 'video_prepare_image') return preflightImage(ctx, exec, config);
 
   if (exec.arguments?.resume && exec.arguments?.cumulativePreview === true) return { kind: 'allow' };
   const rawArgs = exec.arguments && typeof exec.arguments === 'object' ? exec.arguments : {};

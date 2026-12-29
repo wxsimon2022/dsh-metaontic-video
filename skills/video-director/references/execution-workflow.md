@@ -328,6 +328,8 @@ ffmpeg -y -f concat -safe 0 -i clips/concat.txt \
 - 按真实上传顺序逐人标注，例如“林知夏面部参考图片1，身形与服装参考图片2，两张是同一个人”。已上传的场景图也占用编号。将身份说明放在动作前面，续拍保持已审核编号。图片不足或超限时先确认取舍，不能静默丢图。
 - 火山直连的真人素材须满足[平台肖像和可信素材规则](https://docs.volcengine.com/docs/ark/video-generation-tutorial?lang=zh)，不要承诺任意真人照片可直接用于生成。其他渠道按实际能力处理。
 
+create_character 和 convert_reference 必须在 style 中填写用户已确认的具体风格，characterType 仅表示类型，不能替代 style。生成角色图还须在 prompt 中提供已确认的外形设定。缺少配置时引导用户到设置页保存，不能反复发起费用确认。
+
 角色图真人写实仅用于create_character，characterType=realistic；建议顺序真人写实第一，其后二维动画、卡通、插画。未指定类型保持原stylized行为，不能推断用户同意写实。真人限制转换仍必须非真人，不改变审核/单次重试规则；写实出图被拒就停止并如实报错，不自动去图、换风格、重画或重提视频，另选风格需用户同意及重新费用确认。
 
 暂停默认只下载并展示新段，完整计划结束后再合并；明确需要累计预览时仅传原resume和cumulativePreview:true，只做已有视频交付，不生成下一段。

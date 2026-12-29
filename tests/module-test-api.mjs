@@ -54,6 +54,7 @@ export {createStoryboardReviewGuard} from './src/businesses/video-generation/wor
 export * from './src/businesses/video-generation/prompts/scope.ts';
 export * from './src/businesses/video-generation/prompts/guidance.ts';
 export {resolveResolution} from './src/businesses/video-generation/config.ts';
+export {checkedImageConfig} from './src/businesses/image-generation/tools/prepare-image.ts';
 export {imageConfig,isOmniExtendModel,resolveTextModel,resolveTextApiKey,textConfig,resolveApiKey,resolveBaseUrl} from './src/businesses/video-generation/providers/connection.ts';
 export * from './src/businesses/video-generation/workflow/result-state.ts';
 export * from './src/businesses/video-generation/workflow/duration-choice.ts';

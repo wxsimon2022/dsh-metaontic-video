@@ -115,6 +115,10 @@ test('脚本只在正文生成一次：storyboard 落盘并渲染示意图，rev
   assert.equal(board.reviewPreparation.confirmed.duration,20);
   assert.deepEqual(board.reviewPreparation.specificationDefaults,board.reviewPreparation.confirmed);
   assert.ok(board.reviewPreparation.required.includes('specification.prompt'));
+  assert.ok(board.reviewPreparation.required.includes('specification.segmentPrompts'));
+  assert.ok(board.reviewPreparation.required.includes('scriptPath'));
+  assert.equal(board.reviewPreparation.segmentPromptCount,2);
+  assert.equal(board.reviewPreparation.toolName,'video_generate');
   assert.doesNotMatch(board.hint,/只传scriptPath/);
   assert.match(board.markdown,/^!\[分镜示意图\]\(<.*storyboard-v1\.svg>\)$/);
   const svg=await readFile(board.path,'utf8');
@@ -624,6 +628,9 @@ test('新稿缺待确认事项时不回退到同一轮旧稿',()=>fixture(async 
 }));
 
 test('未知项目操作提示与公开操作列表一致，不代替用户确认',()=>fixture(async h=>{
+  const {projectId}=await h.prepare();
+  const status=await h.project.execute({action:' STATUS ',projectId},h.exec);
+  assert.equal(status.projectId,projectId);
   await assert.rejects(h.project.execute({action:'approve'},h.exec),error=>{
     assert.equal(error.code,'INVALID_PROJECT_ACTION');
     for(const action of h.project.parameters.properties.action.enum) assert.ok(error.message.includes(action));
