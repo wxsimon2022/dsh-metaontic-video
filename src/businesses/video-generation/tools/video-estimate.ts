@@ -1,5 +1,5 @@
 /** 脚本审核用的只读双方案试算，不调用模型、不查余额、不读取密钥。 */
-import { normalizeProjectRatio } from '../workflow/project-spec.js';
+import { normalizeProjectRatio, projectRatioOptions } from '../workflow/project-spec.js';
 import { MAX_TOTAL_SECONDS, normalizeResolution, ref } from '../config.js';
 import { resolveModel, isVolcengine, isMetaontic } from '../providers/connection.js';
 import { planVideoSegments, resolveTargetPlan } from '../workflow/planning.js';
@@ -69,7 +69,7 @@ export function estimateTool(config) {
       shotDurations:{type:'array',items:{type:'integer',minimum:4},description:'独立镜头各秒数；与审核及生成一致'},
       duration: { type: 'integer', minimum: 4, maximum: MAX_TOTAL_SECONDS, description: `当前完整脚本的目标总时长，最长${MAX_TOTAL_SECONDS}秒` },
       resolution: { type: 'string', enum: ['480p', '720p', '480P', '720P', '480', '720', '４８０Ｐ', '７２０Ｐ'], description: '用户已确认的视频清晰度。必须写成带引号的字符串，例如 "480p"；写成裸值 480p 会让这次调用直接失败。' },
-      ratio: { type: 'string', enum: ['16:9', '9:16', '16：9', '9：16', '１６：９', '９：１６', '横屏', '横版', '竖屏', '竖版', 'landscape', 'portrait'], description: '脚本画幅，其他画幅暂不可靠试算。同样要写成带引号的字符串，例如 "16:9"。' },
+      ratio: { type: 'string', enum: projectRatioOptions, description: '脚本画幅，其他画幅暂不可靠试算。同样要写成带引号的字符串，例如 "16:9"。' },
       segmentSeconds: { type: 'integer', minimum: 4, maximum: 30, description: '与实际生成一致的续拍分段时长上限' },
       groupRatio: { type: 'number', minimum: 0, maximum: 10, description: '仅在已核对 API密钥分组权限和实际倍率时传入；不得为了显示低价假设0.8' },
     }, required: ['duration', 'resolution'] },

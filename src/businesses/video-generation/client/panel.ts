@@ -143,7 +143,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
     ));
     const eventSource = connection?.binding.eventSource;
     const execution = React.useMemo(() => typeof eventSource?.getSnapshot === 'function' &&
-      typeof eventSource.subscribe === 'function' ? videoExecutionSource(eventSource) : null, [eventSource]);
+      typeof eventSource.subscribe === 'function' ? videoExecutionSource(eventSource,id) : null, [eventSource,id]);
     const useVideoExecutions = selector => selector(React.useSyncExternalStore(
       execution?.subscribe || NO_SUBSCRIPTION, execution?.getSnapshot || NO_SNAPSHOT, NO_SNAPSHOT,
     ));

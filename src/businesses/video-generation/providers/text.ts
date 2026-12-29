@@ -30,6 +30,15 @@ export function stripFence(text: any) {
 }
 
 /** 按作品时长组装专用写作规则，避免重复加载整套多角色指导。 */
+function regionalDirection(idea:string, seconds:number, brief:any) {
+  if (!/文旅|城市形象|地方宣传|宣传片|宣传视频|宣传.{1,12}视频/.test(idea) || (!/历史|地理|文化|特产|风光|旅游|文旅|城市|地方/.test(idea) && brief.subjectType!=='scenery') || brief.creationMode==='free' || brief.revisionFeedback) return '';
+  const themes = ['历史','地理','生态','文化','特产','美食','产业','民俗','旅游'].filter(word=>idea.includes(word));
+  const budget = themes.length>1 && seconds>=themes.length*5 && !/\d+秒.{0,6}(介绍|讲述|展示)|各.{0,4}秒/.test(idea)
+    ? themes.map((theme,i)=>theme+ (Math.round(seconds*(i+1)/themes.length)-Math.round(seconds*i/themes.length))+'秒').join('、') : '';
+  return '地方宣传以可核实的地点、物件与生活细节串联，避免空泛口号。不得编造年代、地理关系、排名或特产归属，缺乏依据的细节留待核实，不写进旁白。'
+    + (budget?'主题时间建议（含首尾，可按用户重点调配，不改变生成分段）：'+budget+'。':'');
+}
+
 export function scriptPrompt(brief: any) {
   const planned = Array.isArray(brief?.plan) && brief.plan.length
     ? brief.plan.map(step => ({ kind: step?.kind === 'extend' ? 'extend' : 'generate', seconds: Number(step?.seconds) }))
@@ -62,12 +71,17 @@ export function scriptPrompt(brief: any) {
   const effectiveWorkType=brief.work_type||(commercial?'COMMERCIAL':undefined);
   const creative = resolveCreativeProfile(brief.creative_profile, {
     durationMs: seconds * 1000, workType: effectiveWorkType, primaryStyle: brief.style_profile, segmentCount: segments,
+    allowSeparateShots: !idea.includes('一镜到底'),
+    hardConstraints: /全(?:片|程)固定|禁止运镜|不运镜/.test(idea) ? ['禁止运镜'] : [],
   });
   const commercialInput=`${idea}\n${brief.productInfo||''}`;
   const productCategory=resolveProductCategory(commercialInput);
   const commercialStrategy=resolveCommercialStrategy(commercialInput,productCategory);
   return [
     SCRIPT_GENERATION_GUIDANCE,
+    creative.selected.cinematography?.includes('fixed') ? '固定机位和移动运镜分配到不同镜头，逐镜标明，固定镜头内不得移动。' : '',
+    brief.creationMode==='free' ? '' : '选定创意后以该方案的核心意象起镜，中段用具体动作或声画变化形成转折，结尾回扣开场。逐项核对首镜、转折、尾镜与所选方案，优先服从原稿和用户硬约束。',
+    regionalDirection(idea, seconds, brief),
     dictionGuide,
     ...(brief.lockedDialogue?.length ? [dictionReview(brief.lockedDialogue.map(line=>line.text).join(' '),seconds)?.summary || ''] : []),
     brief.creationMode==='free'?'仅整理原稿为制作格式。':brief.creationMode==='quick'

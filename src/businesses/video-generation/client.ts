@@ -54,7 +54,7 @@ export function createVideoClient(require) {
       apply(ctx, { settings }) {
         ctx.effect(() => ctx.uiSession.provide({
           hooks: ['videoExecutions'],
-          resolve: (binding) => ({ hooks: { videoExecutions: videoExecutionSource(binding.eventSource) } }),
+          resolve: (binding) => ({ hooks: { videoExecutions: videoExecutionSource(binding.eventSource, binding.sessionId) } }),
         }), 'metaontic-video: actual video execution');
         const t = ctx.locale.bind(NS);
         const suggestion = () => renderProductSuggestion(h, t);

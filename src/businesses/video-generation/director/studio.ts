@@ -53,7 +53,7 @@ function similar(a:string,b:string) {
   const x=grams(a),y=grams(b);
   return [...x].filter(t=>y.has(t)).length>=.7*Math.max(x.size,y.size);
 }
-export function readProposals(script:string,plan:Plan) {
+export function readProposals(script:string,plan:Plan,visuals:string[]=[]) {
   if(plan.count!==3)return;
   const intro=script.split(/^##\s/m)[0];
   const candidates=[...intro.matchAll(/^方案([ABC])[：:][ \t]*(.{1,180})$/gm)].map(m=>({id:m[1],text:m[2].trim()}));
@@ -63,6 +63,14 @@ export function readProposals(script:string,plan:Plan) {
   else for(const [i,a] of candidates.entries()) {
     const parts=a.text.split('→').map(s=>s.trim());
     if(parts.length!==3||parts.some(s=>!s)) warnings.push('方案'+a.id+'缺少明确的首帧、转折或结尾。');
+    if (selected===a.id && parts.length===3 && visuals.length) {
+      const scenes=[visuals[0],visuals.join(' '),visuals[visuals.length-1]];
+      parts.forEach((part,index)=>{
+        const pairs=[...grams(part)].filter(pair=>Array.from(pair).length===2);
+        if (pairs.length && !pairs.some(pair=>scenes[index].includes(pair)))
+          warnings.push('请核对方案'+a.id+'的'+['首帧','转折','结尾'][index]+'与分镜是否一致，未找到相同关键词。');
+      });
+    }
     for(const b of candidates.slice(i+1)) {
       const other=b.text.split('→');
       if(similar(a.text,b.text)||parts.filter((s,j)=>other[j]&&similar(s,other[j])).length>=2)

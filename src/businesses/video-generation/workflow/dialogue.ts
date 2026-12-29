@@ -39,6 +39,8 @@ export async function collectBrief(ctx,exec,data,args) {
     creationMode:args.creationMode??prior.creationMode,
     ratio:args.ratio??prior.ratio??spec?.ratio,
     resolution:args.resolution??prior.resolution??spec?.resolution,
+    productionStrategy:args.productionStrategy??prior.productionStrategy,
+    shotDurations:args.shotDurations??(args.productionStrategy==='continuous_segments'?undefined:prior.shotDurations),
     segmentSeconds:args.segmentSeconds??prior.segmentSeconds??spec?.segmentSeconds,
   };
   const fields=[

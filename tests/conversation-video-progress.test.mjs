@@ -100,3 +100,37 @@ test('a remounted progress card keeps elapsed time and only shows estimated prog
   assert.equal(VideoTaskProgress({...props,startedAt:undefined}),null);
   assert.equal(VideoTaskProgress({...props,block:{kind:'result'}}),null);
 });
+
+test('无插件事件时仅显示本会话实际生成，工具返回立即清除', async () => {
+  const {createLiveProgress,withVideoExecution}=await import('../src/businesses/video-generation/workflow/execution.ts');
+  const live=createLiveProgress();
+  function read(id) {
+    let result;
+    live.handler({method:'GET',headers:{'x-metaontic-session':id}},{
+      setHeader(){},end(body){result=JSON.parse(body);}
+    });
+    return result;
+  }
+  let update;
+  const entries=[{type:'tool/call',data:{name:'video_generate',callId:'a'}}];
+  const store=videoExecutionSource({getSnapshot:()=>entries,subscribe(fn){update=fn;return ()=>{};}},'s',
+    async (_,opts)=>({ok:true,json:()=>read(opts.headers['x-metaontic-session'])}));
+  const exec={agent:{session:{id:'s'}},callId:'a',videoStep:{index:1,total:7,seconds:15},prompt:'secret'};
+  const tool=withVideoExecution({name:'video_generate',execute(_,context){
+    assert.deepEqual(read('s'),[]);
+    return withGenerationProgress(context,async()=>{
+      assert.deepEqual(read('other'),[]);
+      assert.deepEqual(Object.keys(read('s')[0]).sort(),['callId','segment','startedAt','toolName']);
+      const stop=store.subscribe(()=>{});
+      try {
+        await new Promise(resolve=>setImmediate(resolve));
+        assert.ok(store.getSnapshot().has('a'));
+        entries.push({type:'tool/result',data:{message:{toolCallId:'a'}}});
+        update();
+        assert.equal(store.getSnapshot().size,0);
+      } finally {stop();}
+    });
+  }},undefined,undefined,live.update);
+  await tool.execute({},exec);
+  assert.deepEqual(read('s'),[]);
+});

@@ -111,3 +111,10 @@ test('raw labelled single shot and prepared draft compile identically, silent re
   assert.equal(raw.prompt,compile(api.shotDraft({visual})).prompt);
   assert.ok(raw.issues.some(i=>i.code==='SEEDANCE_SILENT_CUE'));
 });
+
+test('复核选定方案首帧与实际分镜的差异',()=>{
+  const audit=api.readProposals('方案A：沙丘→绿洲→湖水\n方案B：露珠→瓜田→夕阳\n方案C：风沙→群山→晚霞\n采用：B',
+    {count:3},['沙丘','瓜田','夕阳']);
+  assert.equal(audit.warnings.length,1);
+  assert.match(audit.warnings[0],/首帧/);
+});

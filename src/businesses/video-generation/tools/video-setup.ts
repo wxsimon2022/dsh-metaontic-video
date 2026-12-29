@@ -144,8 +144,8 @@ export function setupTool(config) {
     },
     // 装 ffmpeg 可能要下载几十 MB，给足时间；装完还要再验证一次。
     timeoutMs: 20 * 60 * 1000,
-    isConcurrencySafe() {
-      return false;
+    isConcurrencySafe(args?:{install?:boolean}) {
+      return args?.install === false;
     },
     async execute(args, exec) {
       const signal = exec?.signal;

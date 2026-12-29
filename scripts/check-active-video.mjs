@@ -37,11 +37,20 @@ async function walk(directory) {
           catch { throw new Error('无法检查压缩会话；请使用宿主 Node 24 或安装了 zstd 的环境运行检查，不得跳过活动任务核对。'); }
         }
       }
+      const pending = new Set();
       for (const line of content.toString('utf8').split('\n')) {
-        if (!line.includes('plugin:metaontic-video/execution')) continue;
-        try { scan(JSON.parse(line)); }
+        if (!/plugin:metaontic-video\/execution|tool\/(call|result)|turn\/end/.test(line)) continue;
+        try {
+          const event = JSON.parse(line);
+          const data = event.data;
+          if (event.type === 'plugin:metaontic-video/execution') scan(event);
+          if (event.type === 'tool/call' && ['video_generate','video_extend'].includes(data?.name)) pending.add(data.callId);
+          if (event.type === 'tool/result') pending.delete(data?.message?.toolCallId ?? data?.callId);
+          if (event.type === 'turn/end') pending.clear();
+        }
         catch { throw new Error(`无法解析视频执行记录：${file}；请先核对任务状态。`); }
       }
+      for (const id of pending) states.set(id, 'start');
     }
   }
 }

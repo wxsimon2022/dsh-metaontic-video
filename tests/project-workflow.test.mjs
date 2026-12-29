@@ -698,6 +698,7 @@ test('民勤 30 秒：脚本或分镜展示后提前停止时各续接一次，�
   stop();assert.equal(reminders.length,0);
   await h.say(script.replace('事项\n无','事项\n请确认配音？'));
   stop();assert.equal(reminders.length,0);
+  call('video_estimate');
   await h.say(draft.script);
   h.stopping({agent,turn:2});
   h.stopping({agent,turn:1,signal:{aborted:true}});
@@ -709,6 +710,7 @@ test('民勤 30 秒：脚本或分镜展示后提前停止时各续接一次，�
   await h.say('![旧图](<storyboard-old.svg>)');
   stop();assert.equal(reminders.length,1);
   await h.say(board.markdown+'\n'+board.link);
+  call('compress');
   stop();stop();
   assert.equal(reminders.length,2);assert.match(reminders[1],/action:review/);
   call('video_project');h.answers.review=null;
@@ -728,5 +730,23 @@ test('a session preview can become an opening frame but cannot override referenc
   await api.saveImageVersion(h.exec,{...image,taskId:'portrait',ratio:'9:16'});
   await assert.rejects(()=>preview(h.spec,'portrait'),/画幅/);
   assert.equal((await api.readProject(projectId,h.exec)).approved,null);
+  assert.equal(h.posts,0);
+}));
+
+test('独立镜头沿用已确认时长进入分镜、审核和制作校验',()=>fixture(async h=>{
+  const strategy={productionStrategy:'independent_shots',shotDurations:[7,8]};
+  const {projectId}=await h.project.execute({action:'prepare',subjectType:'scenery',duration:15,ratio:'16:9',resolution:'480p',...strategy},h.exec);
+  const body=h.storyboard('| 1 | 0–7秒 | 清晨湖面的露珠 |\n| 2 | 7–15秒 | 沙丘的余晖 |');
+  await writeFile(h.script,body);
+  await h.say(body);
+  const args={projectId,scriptPath:h.script};
+  const board=await h.project.execute({...args,action:'storyboard'},h.exec);
+  assert.deepEqual(board.reviewPreparation.confirmed.shotDurations,[7,8]);
+  await h.say(board.markdown+'\n'+board.link);
+  const specification={...h.spec,...board.reviewPreparation.confirmed,segmentPrompts:['清晨湖面的露珠','沙丘的余晖']};
+  const result=await h.project.execute({...args,action:'review',specification},h.exec);
+  assert.equal(result.status,'approved');
+  assert.match(h.answers.lastQuestion.question,/独立镜头.*7 \+ 8 = 15秒/);
+  assert.notEqual((await h.gate({...h.exec,name:'video_generate',arguments:{...specification,projectId}}))?.kind,'deny');
   assert.equal(h.posts,0);
 }));

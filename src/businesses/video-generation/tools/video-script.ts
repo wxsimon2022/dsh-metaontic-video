@@ -81,7 +81,7 @@ export function scriptTool(config: any) {
         return [{ type: 'text', text: `${header.join('\n')}${note}\n\n${String(value?.script || '')}` }];
       },
     },
-    isConcurrencySafe() { return false; },
+    isConcurrencySafe() { return true; },
     async execute(args: any, exec: any) {
       const live = snapshotConfig(config);
       const model = resolveTextModel(live);
@@ -182,7 +182,7 @@ export function scriptTool(config: any) {
         return {
           projectId: project.id,
           scriptPath,
-          directorPlan:design,proposals:readProposals(script,design),direction,qualityCheck:check,dictionNotes:check.dictionNotes,
+          directorPlan:design,proposals:readProposals(script,design,rows.map(row=>row.visual)),direction,qualityCheck:check,dictionNotes:check.dictionNotes,
           directorReview: reviewTakes(rows.map((row,i)=>({id:'第'+(i+1)+'段',visual:row.visual,camera:row.camera,
             seconds:row.duration,sound:row.sfx,spoken:row.dialogue.map(d=>d.line).join('')})),
             project.subjectType==='scenery'||project.choice==='no_characters')?.summary,

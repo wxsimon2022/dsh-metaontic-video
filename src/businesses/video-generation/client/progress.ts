@@ -43,13 +43,73 @@ const activeSteps = new WeakMap<Map<string,number>,Map<string,Step>>();
 const activeNames = new WeakMap<Map<string,number>,Map<string,string>>();
 const running = (block:any) => block && !('kind' in block) && ['start','running'].includes(block.phase);
 
-export function videoExecutionSource(eventSource) {
+export function videoExecutionSource(eventSource, sessionId?:string, request=globalThis.fetch) {
+    // One poll per mounted session, only between a video call and its result.
+    // A call (including pending approval) never proves that generation started.
+    const listeners = new Set<()=>void>();
+    let unsubscribe, timer, controller:AbortController | undefined;
+    let live:any[]=[];
+    const pending = new Set<string>();
+    const notify=()=>{ previous=undefined; listeners.forEach(fn=>fn()); };
+    function stop() {
+        clearTimeout(timer); timer=undefined;
+        controller?.abort();
+        controller=undefined;
+        live=[];
+        previous=undefined;
+    }
+    async function poll() {
+        if (!pending.size || !listeners.size || controller) return;
+        const current=new AbortController();
+        controller=current;
+        const timeout=setTimeout(()=>current.abort(),4500);
+        let records=[];
+        try {
+            const response=await request.call(globalThis,'/metaontic-video/live-progress',{
+                credentials:'same-origin',cache:'no-store',signal:current.signal,
+                headers:{'x-metaontic-session':sessionId},
+            });
+            const rows=response.ok && await response.json();
+            if (Array.isArray(rows)) records=rows.filter(r=>pending.has(r?.callId) &&
+                ['video_generate','video_extend'].includes(r.toolName) && Number.isFinite(r.startedAt));
+        } catch { /* The event stream remains available on older hosts. */ }
+        finally { clearTimeout(timeout); }
+        if (controller!==current) return;
+        controller=undefined;
+        timer=setTimeout(poll,2000);
+        if (JSON.stringify(records)!==JSON.stringify(live)) { live=records; notify(); }
+    }
+    function update() {
+        const view=eventSource.getSnapshot?.();
+        const entries=Array.isArray(view)?view:view?.entries;
+        pending.clear();
+        for(const entry of entries?.values?.() ?? []) {
+            const e=entry?.event ?? entry;
+            if(e?.type==='tool/call' && ['video_generate','video_extend'].includes(e.data?.name))
+                pending.add(e.data.callId);
+            if(e?.type==='tool/result') pending.delete(e.data?.message?.toolCallId ?? e.data?.callId);
+            if(e?.type==='turn/end') pending.clear();
+        }
+        live=live.filter(r=>pending.has(r.callId));
+        if (!pending.size) stop();
+        else if (!controller && !timer) void poll();
+        notify();
+    }
     let previous;
     let snapshot = new Map<string,number>();
     return {
         subscribe(listener) {
             if (!eventSource?.subscribe) return () => {};
-            return eventSource.subscribe(() => { previous=undefined; listener(); });
+            if (!sessionId || !request) return eventSource.subscribe(() => { previous=undefined; listener(); });
+            listeners.add(listener);
+            if (listeners.size===1) {
+                unsubscribe=eventSource.subscribe(update);
+                update();
+            }
+            return ()=>{
+                listeners.delete(listener);
+                if (!listeners.size) { unsubscribe?.(); stop(); }
+            };
         },
         getSnapshot() {
             const window = eventSource?.getSnapshot?.();
@@ -77,11 +137,20 @@ export function videoExecutionSource(eventSource) {
                         steps.delete(callId);
                         names.delete(callId);
                     }
+                } else if (event?.type === 'tool/result') {
+                    const id=event.data?.message?.toolCallId ?? event.data?.callId;
+                    next.delete(id); steps.delete(id); names.delete(id);
                 } else if (event?.type === 'turn/end') {
                     next.clear();
                     steps.clear();
                     names.clear();
                 }
+            }
+            for (const row of live) {
+                if(next.has(row.callId)) continue;
+                next.set(row.callId,row.startedAt);
+                names.set(row.callId,row.toolName);
+                if(row.segment) steps.set(row.callId,row.segment);
             }
             previous=window;
             const oldNames=activeNames.get(snapshot);

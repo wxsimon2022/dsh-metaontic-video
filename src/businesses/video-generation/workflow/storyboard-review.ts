@@ -94,7 +94,7 @@ export function createStoryboardReviewGuard({ log = appendRequestLog } = {}) {
     const data = event?.data || {};
     if (!Number.isInteger(data.turn)) return;
     const state = stateFor(session, data.turn);
-    if (['tool/call', 'turn/end'].includes(event.type) ||
+    if ((event.type==='tool/call' && !['compress','video_estimate'].includes(data.name) && !(data.name==='video_setup' && /"install"\s*:\s*false/.test(data.arguments))) || event.type==='turn/end' ||
         (event.type === 'user/message' && data.source?.kind === 'user')) {
       state.revision++;
       state.pending = undefined;

@@ -12,7 +12,7 @@ import { createScriptTracker } from './workflow/script-tracking.js';
 import { stageTool } from './tools/video-stage.js';
 /** Harness 插件入口：注册工具、动态提示词与可选宿主服务。 */
 import { withActualCost } from './workflow/actual-cost.js';
-import { withVideoExecution } from './workflow/execution.js';
+import { createLiveProgress, withVideoExecution } from './workflow/execution.js';
 import { withResumeLock } from './workflow/resume.js';
 import { jsonSafeTool } from '../../shared/utils/json.js';
 import { submissionTool } from './tools/media-submission.js';
@@ -72,11 +72,15 @@ function applyVideoBusiness(runtime: BusinessRuntime) {
   const rememberVideoResult=async(session,value,exec)=>{
     await Promise.allSettled([deliveryOrder.remember(session,value,exec),rememberSegmentProgress(exec,value)]);
   };
-  const videoExecution = withVideoExecution(withResumeLock(jsonSafeTool(withActualCost(withProjectApproval(generation, config), config)), 'video_generate', config), rememberVideoResult);
+  const live = createLiveProgress();
+  runtime.defer(ctx.inject(['webServer'], (host:any) => host.webServer?.register?.({
+    kind:'exact', path:'/metaontic-video/live-progress', handler:live.handler,
+  })));
+  const videoExecution = withVideoExecution(withResumeLock(jsonSafeTool(withActualCost(withProjectApproval(generation, config), config)), 'video_generate', config), rememberVideoResult, undefined, live.update);
   register({...videoExecution,async execute(args,exec) {
     return videoExecution.execute(await resolveApprovedVideoArgs(config,{...exec,name:'video_generate'},args),exec);
   }});
-  register(withVideoExecution(withResumeLock(jsonSafeTool(withActualCost(withProjectApproval(extension, config), config)), 'video_extend', config), rememberVideoResult));
+  register(withVideoExecution(withResumeLock(jsonSafeTool(withActualCost(withProjectApproval(extension, config), config)), 'video_extend', config), rememberVideoResult, undefined, live.update));
   register(withVideoExecution(jsonSafeTool(withActualCost(taskTool(config), config))));
   register(jsonSafeTool(setupTool(config)));
   // 雪藏功能：默认不注册，不进入对外技能和提示词，仅供内部显式启用。

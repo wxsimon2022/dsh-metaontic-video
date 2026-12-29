@@ -430,3 +430,35 @@ test('复杂短剧统一制作，仅明确分阶段审核的新项目转交',()=
   await assert.rejects(()=>tool.execute({...args,stagedReview:true,duration:181},exec),{code:'INVALID_DURATION'});
   assert.equal((await tool.execute({...args,stagedReview:true,duration:10},exec)).status,'pending');
 }));
+
+test('百秒宣传片沿用真实分段，独立镜头需明确选择并同步估价',()=>withHome(async dir=>{
+  const {tool,exec}=projectFixture(dir);
+  const args={action:'prepare',subjectType:'scenery',duration:100,ratio:'16:9',resolution:'480p'};
+  const result=await tool.execute(args,exec);
+  assert.match(result.planSummary,/15 \+ 15 \+ 14 \+ 14 \+ 14 \+ 14 \+ 14 = 100秒/);
+  const independent={...args,duration:15,shotDurations:[7,8],productionStrategy:'independent_shots'};
+  const prepared=await tool.execute(independent,exec);
+  assert.deepEqual(prepared.planning.steps,[{kind:'generate',seconds:7},{kind:'generate',seconds:8}]);
+  assert.deepEqual(prepared.estimateArguments.shotDurations,[7,8]);
+  assert.equal(prepared.estimateArguments.productionStrategy,'independent_shots');
+  assert.throws(()=>api.buildProjectPlanning(baseConfig,{...args,shotDurations:[7,8]}),/明确选择/);
+}));
+
+test('宣传片能分镜安排固定与航拍，尊重全片机位锁定并复核提案',()=>{
+  const brief={idea:'民勤宣传片，历史地理文化特产',totalSeconds:100,segments:7,
+    creative_profile:{cinematography:['aerial','fixed'],narrative:['montage']}};
+  const prompt=api.scriptPrompt(brief);
+  assert.match(prompt,/不同镜头/);
+  assert.match(prompt,/历史25秒、地理25秒、文化25秒、特产25秒/);
+  assert.throws(()=>api.scriptPrompt({...brief,idea:'全片固定机位'}),/CREATIVE_PROFILE_CONFLICT/);
+});
+
+test('主体和画幅的明确别名统一保存，互相矛盾的画幅仍拒绝',()=>withHome(async dir=>{
+  const {tool,exec}=projectFixture(dir);
+  const args={action:'prepare',duration:15,resolution:'480p',subjectType:'风景',ratio:'横屏 16：9'};
+  const project=await tool.execute(args,exec);
+  assert.equal(project.estimateArguments.ratio,'16:9');
+  const next=await tool.execute({...args,projectId:project.projectId,subjectType:' SCENERY '},exec);
+  assert.equal(next.choice,'not_needed');
+  await assert.rejects(tool.execute({...args,ratio:'竖屏16:9'},exec),{code:'INVALID_RATIO'});
+}));

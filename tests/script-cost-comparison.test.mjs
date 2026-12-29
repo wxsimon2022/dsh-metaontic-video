@@ -130,3 +130,12 @@ test('试算工具声明与执行都接受大写及全角规格', async () => {
   assert.equal(result.resolution,'720p');
  }
 });
+
+test('估价接受比例分隔符和明确方向，未知比例仍拒绝',async()=>{
+ const {tool}=setup(base);
+ for(const ratio of ['9×16','9x16','9/16','竖屏9:16']){
+   assert.ok(tool.parameters.properties.ratio.enum.includes(ratio));
+   assert.equal((await tool.execute({...args,ratio})).ratio,'9:16');
+ }
+ await assert.rejects(tool.execute({...args,ratio:'4/3'}),{code:'INVALID_RATIO'});
+});

@@ -10,16 +10,23 @@ export type ProjectPlanning = {
   ratio: '16:9' | '9:16';
   resolution: '480p' | '720p';
   workType?: string;
+  productionStrategy?: 'independent_shots' | 'continuous_segments';
   segmentSeconds: number;
   model: string;
   steps: ProductionStep[];
   createdAt: string;
 };
 
+const ratioAliases = {
+  '16:9':['16:9','16：9','１６：９','16/9','16x9','16×9','横屏','横版','横屏16:9','16:9横屏','landscape'],
+  '9:16':['9:16','9：16','９：１６','9/16','9x16','9×16','竖屏','竖版','竖屏9:16','9:16竖屏','portrait'],
+};
+export const projectRatioOptions = Object.values(ratioAliases).flat();
+
 export function normalizeProjectRatio(value: any): '16:9' | '9:16' | '' {
-  const text = String(value ?? '').replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xfee0)).trim().toLowerCase().replace(/\s+/g, '');
-  if (['16:9', '16：9', '横屏', '横版', 'landscape'].includes(text)) return '16:9';
-  if (['9:16', '9：16', '竖屏', '竖版', 'portrait'].includes(text)) return '9:16';
+  const text = String(value ?? '').replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xfee0)).trim().toLowerCase().replace(/：/g, ':').replace(/\s+/g, '');
+  if (ratioAliases['16:9'].includes(text)) return '16:9';
+  if (ratioAliases['9:16'].includes(text)) return '9:16';
   return '';
 }
 
@@ -38,7 +45,10 @@ export function buildProjectPlanning(config: any, input: any): ProjectPlanning {
   if (!ratio) throw planningError('请先由用户确认16:9或9:16画幅，再创建制作计划。', 'INVALID_RATIO', 'ratio');
   const resolution = normalizeResolution(input?.resolution) as '480p' | '720p' | '';
   if (!resolution) throw planningError('请先由用户确认480P或720P清晰度，再创建制作计划。', 'INVALID_RESOLUTION', 'resolution');
+  if (input.shotDurations != null && input.productionStrategy !== 'independent_shots')
+    throw planningError('请明确选择独立镜头后再传逐镜时长。','INVALID_INDEPENDENT_SHOT_PLAN','shotDurations');
   const target = resolveTargetPlan(config, {
+    productionStrategy: input.productionStrategy, shotDurations: input.shotDurations,
     duration,
     ...(input?.segmentSeconds == null ? {} : { segmentSeconds: input.segmentSeconds }),
   });
@@ -50,6 +60,7 @@ export function buildProjectPlanning(config: any, input: any): ProjectPlanning {
     ratio,
     resolution,
     ...(workType ? { workType } : {}),
+    ...(input.productionStrategy ? {productionStrategy:input.productionStrategy} : {}),
     segmentSeconds: target.segmentSeconds,
     model: resolveModel(config),
     steps: target.plan.map((step: any) => ({ kind: step.kind as ProductionStep['kind'], seconds: Number(step.seconds) })),
@@ -63,6 +74,7 @@ export function replaceProjectPlanning(project: any, planning: ProjectPlanning) 
   project.planning = planning;
   if (previous && previous.duration === planning.duration && previous.ratio === planning.ratio
     && previous.resolution === planning.resolution && previous.workType === planning.workType
+    && (previous.productionStrategy??'continuous_segments')===(planning.productionStrategy??'continuous_segments')
     && previous.model === planning.model && sameProductionPlan(previous.steps, planning.steps)) return false;
   project.approved = null;
   project.storyboard = null;

@@ -75,6 +75,7 @@ export function resolveCreativeProfile(input: unknown, context: {
   primaryStyle?: string;
   productionStrategy?: string;
   segmentCount?: number;
+  allowSeparateShots?: boolean;
   hasReferences?: boolean;
   hardConstraints?: string[];
   softPreferences?: string[];
@@ -89,7 +90,9 @@ export function resolveCreativeProfile(input: unknown, context: {
     : context.primaryStyle;
   if (styles.length && primaryStyle && styles[0] !== primaryStyle)
     throw Error('CREATIVE_PROFILE_CONFLICT:主视觉风格冲突，style_profile 与 creative_profile.styles 首项必须使用相同的注册 ID；没有共同 ID 时仅提交一处主风格。');
-  if (shots.includes('fixed') && shots.some(id => CINEMATOGRAPHY_PROFILES[id].movement))
+  const separate = context.allowSeparateShots && !shots.includes('single_take') &&
+    (context.segmentCount > 1 || selected.narrative?.includes('montage'));
+  if (!separate && shots.includes('fixed') && shots.some(id => CINEMATOGRAPHY_PROFILES[id].movement))
     throw Error('CREATIVE_PROFILE_CONFLICT:固定机位与移动运镜同时用于同一范围，请明确选其一或分别指定镜头。');
   if (shots.includes('single_take') && (shots.includes('shot_reverse_shot') || selected.narrative?.includes('montage') ||
       context.productionStrategy === 'independent_shots'))
