@@ -1,4 +1,5 @@
 /** 脚本审核用的只读双方案试算，不调用模型、不查余额、不读取密钥。 */
+import { parseVideoDuration } from '../workflow/duration-choice.js';
 import { normalizeProjectRatio, projectRatioOptions } from '../workflow/project-spec.js';
 import { MAX_TOTAL_SECONDS, normalizeResolution, ref } from '../config.js';
 import { resolveModel, isVolcengine, isMetaontic } from '../providers/connection.js';
@@ -16,8 +17,9 @@ const inputError = (message, code = 'TOOL_INPUT_INVALID', diagnosticField = '') 
 });
 
 function compareVideoCosts(config, args) {
-  const duration = args?.duration;
-  if (!Number.isInteger(duration) || duration < 4 || duration > MAX_TOTAL_SECONDS) {
+  const raw = args?.duration;
+  const duration = parseVideoDuration(typeof raw === 'string' ? raw.replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xfee0)) : raw);
+  if (duration === null) {
     throw inputError(`目标时长须为4–${MAX_TOTAL_SECONDS}秒整数；超过${MAX_TOTAL_SECONDS}秒不会自动截短。`, 'INVALID_DURATION', 'duration');
   }
   const resolution = normalizeResolution(args?.resolution);
@@ -27,7 +29,7 @@ function compareVideoCosts(config, args) {
   const model = resolveModel(config);
   const rates = RATES.find(([prefix]) => model.startsWith(prefix));
   if (!rates) throw inputError(`尚无${model}的可靠价目，不能套用其他模型报价。`, 'MODEL_PRICE_UNKNOWN', 'model');
-  const planned = resolveTargetPlan(config, args);
+  const planned = resolveTargetPlan(config, { ...args, duration });
   if (planned.total !== duration) throw inputError('该时长超出当前分段方案能力，请先调整分段计划。', 'PLAN_CAPACITY_EXCEEDED', 'duration');
   // 手填 API密钥的分组权限未知，默认按1；仅明确确认的倍率可覆盖。
   const groupRatio = args?.groupRatio ?? (isVolcengine(config) || isMetaontic(config) ? 1 : ref(config, 'estimateGroupRatio', 0.8));
@@ -63,7 +65,7 @@ function compareVideoCosts(config, args) {
 export function estimateTool(config) {
   return {
     name: 'video_estimate',
-    description: '脚本审核前必须调用的只读双方案费用试算：火山官方方案与当前MetaOnticVideo插件方案。duration为完整目标时长，resolution须用户已确认；首段按无视频输入，后续续拍按有视频输入计价并计入上一段完整视频时长；参考图不算视频输入。显式independent_shots按shotDurations逐镜无视频输入计费。必须在脚本末尾展示逐段档位、输入/输出秒数、单价及金额，不能只给合计。不会生成视频、扣费、查余额或修改配置。未知模型/画幅拒绝猜价。每次改稿涉及时长、清晰度、模型或分段须重算。',
+    description: '脚本审核前必须调用的只读双方案费用试算：火山官方方案与当前MetaOnticVideo插件方案。普通项目请等待 prepare 返回后直接传入 estimateArguments，勿与 prepare 并行。duration为完整目标时长（整数秒，例如30），resolution须用户已确认；首段按无视频输入，后续续拍按有视频输入计价并计入上一段完整视频时长；参考图不算视频输入。显式independent_shots按shotDurations逐镜无视频输入计费。必须在脚本末尾展示逐段档位、输入/输出秒数、单价及金额，不能只给合计。不会生成视频、扣费、查余额或修改配置。未知模型/画幅拒绝猜价。每次改稿涉及时长、清晰度、模型或分段须重算。',
     parameters: { type: 'object', properties: {
       productionStrategy:{type:'string',enum:['continuous_segments','independent_shots']},
       shotDurations:{type:'array',items:{type:'integer',minimum:4},description:'独立镜头各秒数；与审核及生成一致'},

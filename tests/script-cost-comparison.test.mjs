@@ -139,3 +139,16 @@ test('估价接受比例分隔符和明确方向，未知比例仍拒绝',async(
  }
  await assert.rejects(tool.execute({...args,ratio:'4/3'}),{code:'INVALID_RATIO'});
 });
+
+test('普通项目在 prepare 后估价，明确的秒数和画幅写法不改变分段及金额', async()=>{
+ const {tool,prompt}=setup(base);
+ assert.match(await prompt(),/估价参数直接使用 estimateArguments，不与 prepare 并行/);
+ const expected=await tool.execute(args);
+ for(const duration of ['30',' 30 秒','30s','３０秒']){
+   assert.deepEqual(await tool.execute({...args,duration,ratio:'横屏（16:9）'}),expected);
+ }
+ for(const duration of ['30–45秒','15+15','30.5秒','181秒',undefined]){
+   await assert.rejects(tool.execute({...args,duration}),{code:'INVALID_DURATION'});
+ }
+ await assert.rejects(tool.execute({...args,ratio:'竖屏（16:9）'}),{code:'INVALID_RATIO'});
+});
