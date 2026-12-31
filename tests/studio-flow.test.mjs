@@ -117,3 +117,40 @@ test('历史项目与独立画布不因更新重新显示，原数据保留', t 
   assert.equal(studio.supportsProjectCanvas({canvasEligible:true}),false);
   assert.equal(studio.supportsProjectCanvas({projectId:'new',canvasEligible:true}),true);
 });
+
+test('工作台仅保留同审核方案可验证的历史文件，文件被覆盖后移出对比', async t=>{
+  const root=await mkdtemp(join(tmpdir(),'成片对比 '));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const project={id:randomUUID(),owner:'a'};
+  const files=['a','b','c'].map(id=>join(root,id+'.mp4'));
+  for (const file of files) await writeFile(file,'clip');
+  const save=(videoPath,plan='approved')=>recordOutcome(root,project,plan,{status:'succeeded',videoPath});
+  await save(files[0]);
+  await save(files[1]);
+  assert.deepEqual((await readOutcome(root,project,'approved')).versions,[files[0]]);
+  await writeFile(files[0],'replacement');
+  assert.equal((await readOutcome(root,project,'approved')).versions,undefined);
+  await save(files[2],'new');
+  assert.equal((await readOutcome(root,project,'new')).versions,undefined);
+});
+
+test('工作台费用只统计对应的已成功任务，去重并区分未结算与零元', async t=>{
+  const root=await mkdtemp(join(tmpdir(),'工作台 费用 '));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const project={id:randomUUID(),owner:'a',planning:{steps:[{},{},{},{}]}};
+  const segments=['one','one','two'].map(taskId=>({taskId,status:'succeeded',videoUrl:'https://example.invalid'}));
+  const save=tasks=>recordOutcome(root,project,'p',{paused:true,remainingSeconds:10,segments,
+    actualCost:{source:'relay_settlement',currency:'CNY',tasks}});
+  const read=()=>readOutcome(root,project,'p');
+  await save([{taskId:'one',status:'settled',quota:12,amount:0.12},{taskId:'foreign',status:'settled',quota:400,amount:4}]);
+  const result=await read();
+  assert.equal(result.total,4);
+  assert.equal(result.billed.cny,0.12);
+  assert.equal(result.billed.pending,1);
+  assert.equal(result.billed.lines.length,2);
+  assert.equal(result.billed.lines[1].cny,null);
+  await save([]);
+  assert.equal((await read()).billed.cny,null);
+  await save([{taskId:'one',status:'settled',quota:0,amount:0}]);
+  assert.equal((await read()).billed.cny,0);
+});

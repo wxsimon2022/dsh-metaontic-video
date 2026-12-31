@@ -3,13 +3,28 @@ import { loadCanvas, hasCanvas } from '../../canvas/canvas-store.js';
 import { activities } from '../../canvas/workbench.js';
 import { localMediaUrl, remoteMediaUrl } from './media-preview.js';
 
+export function taskPresentation(row:any,t:any) {
+  const {phase,completed,total,error} = row.progress || {};
+  const uncertain = ['submission_unknown','unknown'].includes(phase);
+  const status = uncertain ? 'unknown' : phase==='delivery_pending' || phase==='task_pending' ? 'pending' : row.status || 'unknown';
+  const label = ['submission_unknown','unknown','task_pending','delivery_pending','reference_review','segment_review',
+    'segment_approved','partial','complete','generated','failed'].includes(phase) ? t('workbenchVideo_'+phase) : '';
+  const problem = String(error || '').toUpperCase();
+  const tip = uncertain ? 'wsVerify' : phase==='task_pending' ? 'wsQuery' :
+    phase==='delivery_pending' || problem.includes('FFMPEG') ? 'wsDelivery' :
+    /AUTH|CONFIG_MISSING/.test(problem) ? 'wsAuth' : status==='failed' ? 'wsFailure' : '';
+  return {status, action: status==='completed'?'stView':'wsDetails',
+    detail:[['complete','failed','unknown','task_pending'].includes(phase)?'':label, Number.isInteger(completed) && total>=completed && total>0 ? t('stSegments')+' '+completed+' / '+total : '',
+      /^[A-Z][A-Z0-9_]{1,60}$/.test(problem)?problem:'',tip && t(tip)].filter(Boolean).join(' · ')};
+}
+
 export function studioPages({React,h,t}:any) {
   const button = (label,click,primary=false,extra={}) => h('button',{type:'button',className:'mov-wb-button'+(primary?' mov-ws-primary':''),onClick:click,...extra},t(label));
   const url = path => localMediaUrl(path,document.baseURI) || remoteMediaUrl(path);
   function preview(data) {
     const video = data.clips?.[0]?.url || data.exports?.[0]?.localPath;
     const image = data.results?.[0]?.image?.url || data.asset?.url;
-    return video ? h('video',{controls:true,preload:'metadata',src:url(video)}) : image ? h('img',{src:url(image),loading:'lazy',alt:''}) : null;
+    return video ? h('video',{controls:true,preload:'none',src:url(video)}) : image ? h('img',{src:url(image),loading:'lazy',alt:''}) : null;
   }
   function diagram(project) {
     const nodes=project.nodes.slice(0,50);
@@ -49,8 +64,13 @@ export function studioPages({React,h,t}:any) {
             !target && button('stArchive',()=>manage(id,'archive'))));
       })), projects);
   }
-  function Assets({works,cwd,add,upload,busy,revision,outputs,canvases}:any) {
+  function Assets({works,cwd,add,upload,busy,revision,outputs,canvases,select,openBoard,requestWorkbench}:any) {
     const [tags,tag,failed]=useStudioValue(React,JSON.stringify([cwd,'assetTags']),{});
+    const [choices,choose,choiceFailed]=useStudioValue(React,JSON.stringify([cwd,'workChoices']),{});
+    const [shown,show]=React.useState({});
+    const [comparison,compare]=React.useState({});
+    const [notice,notify]=React.useState('');
+    const [limit,setLimit]=React.useState(24);
     const tagKey=item=>JSON.stringify([item.runId || null,item.id || item.localPath || item.url]);
     const [page,change] = React.useState({items:[],cursor:'',busy:false,error:''});
     const [filter,setFilter] = React.useState('');
@@ -75,74 +95,140 @@ export function studioPages({React,h,t}:any) {
       if (cwd && !works) void load();
       return ()=>control.current?.abort();
     },[cwd,revision]);
-    const generated = canvases.flatMap(({project})=>project.nodes.flatMap(({data})=>[
-      ...(data.results || []).map(r=>({name:r.image.name || project.name,kind:'image',runId:r.image.runId,id:r.image.assetId,url:r.image.url})),
-      ...(data.clips || []).map(r=>({name:project.name+' · '+(data.title||r.completedAt||r.id),kind:'video',generated:true,url:r.url})),
-      ...(data.exports || []).filter(r=>r.localPath).map(r=>({name:project.name,kind:'video',generated:true,localPath:r.localPath})),
-    ]));
-    const items = [...page.items,...outputs,...generated].filter(a=>!works||a.kind==='video').filter(a=>(!filter || a.kind===filter || tags[tagKey(a)]===filter ||
-      (filter==='finished' && a.kind==='video' && (a.output || a.generated))) &&
-      String(a.name || a.localPath).toLowerCase().includes(search.toLowerCase()));
-    const seen = new Set<string>();
+    const references = new Map<string,Set<string>>();
+    const generated = canvases.flatMap(({id,project})=>project.nodes.flatMap(({id:nodeId,data})=>{
+      const link = image => {
+        if (!image) return;
+        for (const key of [image.assetId,image.runId,image.url].filter(Boolean)) {
+          if (!references.has(key)) references.set(key,new Set());
+          references.get(key).add(project.name+' · '+(data.title || nodeId));
+        }
+      };
+      link(data.asset);
+      link(data.config?.reference);
+      data.results?.forEach(result=>{link(result.config?.reference);result.config?.castImages?.forEach(link);});
+      data.clips?.forEach(clip=>clip.config?.images?.forEach(input=>link(input.image)));
+      data.config?.castImages?.forEach(link);
+      data.video?.images?.forEach(input=>link(input.image));
+      const source={board:id,origin:project.name,group:JSON.stringify(['node',id,nodeId]),name:project.name+' · '+(data.title||project.name)};
+      return [
+        ...(data.results||[]).map(r=>({...source,name:r.image.name||project.name,kind:'image',runId:r.image.runId||r.id,
+          id:r.image.assetId,url:r.image.url,prompt:r.config?.prompt,generated:true})),
+        ...(data.clips||[]).map(r=>({...source,kind:'video',generated:true,url:r.url,runId:r.id,prompt:r.config?.prompt,estimate:r.estimateCny})),
+        ...(data.exports||[]).filter(r=>r.localPath).map(r=>({...source,kind:'video',generated:true,localPath:r.localPath,runId:r.id})),
+      ];
+    }));
+    const groups = new Map<string,any[]>();
+    for (const item of [...page.items,...outputs,...generated]) {
+      const src=url(item.localPath || item.url);
+      if (!src || (filter && item.kind!==filter && tags[tagKey(item)]!==filter &&
+          !(filter==='finished' && item.kind==='video' && (item.output||item.generated)))) continue;
+      if (!String(item.name || item.localPath || '').toLowerCase().includes(search.trim().toLowerCase())) continue;
+      const key=works ? JSON.stringify([item.group,item.kind]) : src;
+      if (!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push({...item,src});
+    }
+    const items=Array.from(groups);
+    const renderMedia=item=>item.kind==='video'
+      ? h('video',{key:item.src,controls:true,preload:'none',src:item.src})
+      : h('img',{key:item.src,src:item.src,alt:item.name||'',loading:'lazy',referrerPolicy:'no-referrer'});
+    const reveal=async item=>{
+      try {
+        await requestWorkbench({action:'reveal',kind:item.projectKind,id:item.projectId,sessionId:item.sessionId,video:item.localPath});
+        notify('');
+      } catch { notify(t('wsRevealFailed')); }
+    };
     return h('section',{className:'mov-st-page'},
       h('div',{className:'mov-st-actions'},h('h2',null,t(works?'stWorks':'stMaterials')),
         h('input',{type:'search',value:search,placeholder:t('stSearch'),className:'mov-ws-select',onChange:e=>setSearch(e.target.value)}),
-        !works && h('select',{className:'mov-ws-select','aria-label':t('stFilter'),value:filter,onChange:e=>setFilter(e.target.value)},
-          ['', 'image','video','scene','prop','finished'].map(k=>h('option',{key:k,value:k},t('stType_'+k)))),
+        h('select',{className:'mov-ws-select','aria-label':t('stFilter'),value:filter,onChange:e=>setFilter(e.target.value)},
+          (works?['','image','video']:['', 'image','video','scene','prop','finished']).map(k=>h('option',{key:k,value:k},t('stType_'+k)))),
         h('input',{hidden:true,type:'file',multiple:true,ref:input,accept:'.png,.jpg,.jpeg,.gif,.webp,.mp4,.mov,.webm',
           onChange:e=>{ upload(Array.from(e.target.files)); e.target.value=''; }}),
         !works && button('stUpload',()=>input.current.click(),true,{disabled:busy || !cwd})),
       !cwd && h('p',null,t('workspaceSelect')),
       failed && h('p',{role:'alert'},t('stFailed')),
       page.error && h('p',{role:'alert'},page.error,button('panelPreviewRetry',()=>load())),
-      h('div',{className:'mov-st-cards'},items.map(item=>{
-        const src = url(item.localPath || item.url);
-        if (!src || seen.has(src)) return null;
-        seen.add(src);
-        return h('article',{key:src},
-          item.kind==='video' ? h('video',{controls:true,src,preload:'metadata'}) : h('img',{src,alt:'',loading:'lazy',referrerPolicy:'no-referrer'}),
+      choiceFailed && h('p',{role:'alert'},t('stFailed')),
+      notice && h('p',{role:'alert'},notice),
+      h('div',{className:'mov-st-cards'},items.slice(0,limit).map(([key,versions])=>{
+        const identity=v=>v.runId || v.localPath || v.id;
+        const selected=shown[key] || choices[key];
+        const item=versions.find(v=>(identity(v)||v.src)===selected) || versions[0];
+        const {src}=item;
+        const usedBy=[...new Set(versions.flatMap(v=>[v.id,v.runId,v.url,v.localPath].flatMap(id=>[...(references.get(id)||[])])))];
+        const others=versions.filter(v=>v.src!==src);
+        const other=others.find(v=>v.src===comparison[key]);
+        return h('article',{key},
+          renderMedia(item),
           h('strong',null,item.name || item.localPath),
+          works && versions.length>1 && h('div',{className:'mov-st-actions'},
+            h('select',{className:'mov-ws-select','aria-label':t('wsVersion'),value:src,
+              onChange:e=>{const v=versions.find(v=>v.src===e.target.value);show({...shown,[key]:identity(v)||v.src});}},
+              versions.map((v,i)=>h('option',{key:i,value:v.src},t('wsVersion')+' '+(versions.length-i)+(identity(v) && choices[key]===identity(v)?' ✓':'')))),
+            h('select',{className:'mov-ws-select','aria-label':t('wsCompare'),value:other?.src||'',
+              onChange:e=>compare({...comparison,[key]:e.target.value})},h('option',{value:''},t('wsCompare')),
+              others.map(v=>h('option',{key:v.src,value:v.src},t('wsVersion')+' '+(versions.length-versions.indexOf(v)))))),
+          other && renderMedia(other),
+          works && identity(item) && button(choices[key]===identity(item)?'wsChosen':'wsChoose',
+            ()=>choose(old=>({...old,[key]:old[key]===identity(item)?null:identity(item)})),false,{'aria-pressed':choices[key]===identity(item)}),
+          item.prompt && h('details',null,h('summary',null,t('wsPrompt')),h('p',null,item.prompt)),
+          Number.isFinite(item.estimate) && h('small',null,t('wsEstimate')+' ¥'+item.estimate.toFixed(4)),
+          !works && versions.length>1 && h('small',null,t('wsSame')+' '+versions.length),
+          !works && !!usedBy.length && h('small',null,t('wsUsed')+' '+usedBy.join('、')),
+          h('footer',null,item.sourceId && button('wsSource',()=>select(item.sourceId)),
+            item.board && !openBoard && h('small',null,t('wsSource')+' · '+item.origin),
+            item.board && openBoard && button('wsSource',()=>openBoard(item.board)),
+            item.projectId && requestWorkbench && button('wsReveal',()=>reveal(item))),
           item.kind==='image' && h('select',{className:'mov-ws-select','aria-label':t('st_category'),value:tags[tagKey(item)]||'',
             onChange:e=>{const value=e.target.value;tag(old=>({...old,[tagKey(item)]:value}));}},
             ['','scene','prop'].map(k=>h('option',{key:k,value:k},t(k?'stType_'+k:'st_category')))),
           h('footer',null,button('stUse',()=>add(item),true),works && h('a',{download:'',href:src,className:'mov-wb-button',target:'_blank',rel:'noreferrer'},t('stDownloadClip')),h('a',{href:src,target:'_blank',rel:'noreferrer',className:'mov-wb-button'},t('stView'))));
       })),
-      (busy || page.busy) ? h('p',{role:'status'},t('loading')) : page.cursor ? button('projectLibraryLoadMore',()=>load(page.cursor)) :
+      (busy || page.busy) ? h('p',{role:'status'},t('loading')) : items.length>limit ? button('projectLibraryLoadMore',()=>setLimit(n=>n+24)) : page.cursor ? button('projectLibraryLoadMore',()=>load(page.cursor)) :
         !items.length && !page.error && h('p',{className:'mov-st-empty'},t('stNoAssets')));
   }
 
-  function Tasks({roles,showRoles,rows,canvases,open,select,refresh}:any) {
+  function Tasks({loading,failed,roles,showRoles,rows,canvases,open,select,refresh}:any) {
     const [filter,setFilter] = React.useState('');
-    const items = rows.filter(row=>row.progress || row.status==='review' || row.video).map(row=>({
-      name:row.title, status:row.status, detail:row.progress?.error || row.progress?.phase,
-      media:row.video && h('video',{controls:true,preload:'metadata',src:url(row.video)}), go:()=>select(row.id),
+    const [limit, setLimit] = React.useState(24);
+    const choose = value => { setFilter(value); setLimit(24); };
+    const items = rows.filter(row=>row.progress || ['review','failed','pending'].includes(row.status) || row.video).map(row=>({
+      key:'project:'+row.id, name:row.title || t('panelUntitled'), ...taskPresentation(row,t),
+      media:row.video && h('video',{controls:true,preload:'none',src:url(row.video)}), go:()=>select(row.id),
     }));
     for (const role of roles) {
       const pending = role.data.pending;
       const last = role.data.results?.find(result=>result.billing==='channel');
-      if (pending || last) items.push({name:role.data.character.profile.name, status:pending ? pending.run?.state || 'running' : 'completed',
-        detail:pending?.run?.message || t('stGenerate'), media:!pending && preview({results:[last]}),go:showRoles});
+      if (pending || last) items.push({key:'role:'+role.id,name:role.data.character.profile.name, status:pending ? pending.run?.state || 'running' : 'completed',
+        detail:pending?.run?.message || (pending?t('stGenerate'):''), media:!pending && preview({results:[last]}),go:showRoles});
     }
     for (const { id,project } of canvases) {
+      const nodes = new Map<string,any>(project.nodes.map(node=>[node.id,node]));
       for (const activity of activities(project)) {
-        const node = project.nodes.find(n=>n.id===activity.id);
-        items.push({name:project.name+' · '+activity.label, status:activity.state==='complete'?'completed':activity.state,
+        const node = nodes.get(activity.id);
+        items.push({key:JSON.stringify(['canvas',id,activity.id]),name:project.name+' · '+activity.label, status:activity.state==='complete'?'completed':activity.state,
           detail:activity.detail,media:activity.state==='complete' && preview(node.data),go:open ? ()=>open(id) : undefined});
       }
     }
-    const visible = items.filter(item=>!filter || item.status===filter);
+    const priority = {unknown:0,failed:1,review:2,pending:3,running:4};
+    const visible = items.filter(item=>!filter || item.status===filter)
+      .sort((a,b)=>(priority[a.status]??5)-(priority[b.status]??5));
     return h('section',{className:'mov-st-page'},
       h('div',{className:'mov-st-actions'},h('h2',null,t('stRecords')),
-        h('select',{className:'mov-ws-select','aria-label':t('stFilter'),value:filter,onChange:e=>setFilter(e.target.value)},
+        h('select',{className:'mov-ws-select','aria-label':t('stFilter'),value:filter,onChange:e=>choose(e.target.value)},
           h('option',{value:''},t('stType_')),[...new Set<string>(['running','review','failed','completed',...items.map(item=>item.status)])].map(k=>h('option',{key:k,value:k},t('projectLibraryStatus_'+k)))),
-        button('stRefresh',refresh)),h('p',null,t('stTaskHint')),
-      h('div',{className:'mov-st-metrics'},['running','review','failed','completed'].map(key=>
-        h('button',{key,'aria-pressed':filter===key,'data-state':key,onClick:()=>setFilter(filter===key?'':key)},
+        button('stRefresh',refresh,false,{disabled:loading})),h('p',null,t('stTaskHint')),
+      failed && h('p',{role:'alert'},t('projectLibraryError'),button('panelPreviewRetry',refresh)),
+      loading && !items.length && h('p',{role:'status'},t('loading')),
+      h('div',{className:'mov-st-metrics'},['running','pending','unknown','review','failed','completed'].map(key=>
+        h('button',{key,'aria-pressed':filter===key,'data-state':key,onClick:()=>choose(filter===key?'':key)},
           t('projectLibraryStatus_'+key),h('strong',null,items.filter(item=>item.status===key).length)))),
-      !visible.length && h('div',{className:'mov-st-empty'},t('stNoTasks')),
-      visible.map((item,i)=>h('article',{key:i,className:'mov-st-task'},item.media,
-        h('div',null,h('strong',null,item.name),h('p',null,t('projectLibraryStatus_'+item.status),' ',item.detail)),
-        item.go && button('stView',item.go))));
+      !loading && !failed && !visible.length && h('div',{className:'mov-st-empty'},t('stNoTasks')),
+      visible.slice(0,limit).map(item=>h('article',{key:item.key,className:'mov-st-task'},item.media,
+        h('div',null,h('strong',null,item.name),h('p',null,t('projectLibraryStatus_'+item.status),item.detail?' · '+item.detail:'')),
+        item.go && button(item.action || 'stView',item.go))),
+      visible.length>limit && button('projectLibraryLoadMore',()=>setLimit(n=>n+24)));
   }
   return {Boards,Assets,Tasks};
 }

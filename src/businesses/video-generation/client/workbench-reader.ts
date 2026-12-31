@@ -1,6 +1,6 @@
 import { WORKBENCH_READ_PATH } from '../../../shared/constants/workbench.js';
 
-export async function requestWorkbench(input: object, signal: AbortSignal) {
+export async function requestWorkbench(input: object, signal?: AbortSignal) {
   const response = await fetch(new URL(WORKBENCH_READ_PATH, document.baseURI), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

@@ -1,8 +1,10 @@
+import { saveCheckpoint } from '../../shared/utils/checkpoint.js';
+import { checkpointWarning } from './checkpoint.js';
 import { imageInputs, maxImageInputs } from './image-inputs.js';
 import { registerCanvasEndpoint } from './endpoint.js';
 import { canvasSpec } from '../image-spec.js';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile, rename, stat } from 'node:fs/promises';
+import { mkdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { dshHome } from '../../shared/paths/index.js';
 import { DATA_DIR, SEEDREAM_MODELS } from '../../shared/constants/plugin.js';
@@ -52,11 +54,7 @@ export function createCanvasImageService(ctx, liveConfig) {
 
   async function process(run: Record, config, body?) {
     active.add(run.id);
-    async function save() {
-      const temp = file(run.id) + '.' + randomUUID() + '.tmp';
-      await writeFile(temp, JSON.stringify(run), { flag:'wx', mode:0o600 });
-      await rename(temp, file(run.id));
-    }
+    const save = () => saveCheckpoint(file(run.id), run);
     try {
       await generateSeedreamImage(config, body, undefined, run.taskId, {
         scope:run.id,
@@ -69,7 +67,9 @@ export function createCanvasImageService(ctx, liveConfig) {
         },
       });
     } catch (error) {
-      if (run.state !== 'complete') {
+      if (run.state === 'complete') {
+        checkpointWarning(ctx, 'image')();
+      } else {
         run.submissionId = error.submissionId || run.submissionId;
         run.state = error.terminal || (error.status >= 400 && error.status < 500 && error.status !== 408 && !run.taskId) ? 'failed' : 'unknown';
         if (error.code === 'provider_auth') {
@@ -204,8 +204,8 @@ export function createCanvasImageService(ctx, liveConfig) {
             const requestPath = /\/v1$/i.test(resolveBaseUrl(snapshot)) ? '/tasks/doubao' : '/v1/tasks/doubao';
             const run: Record = { id:input.id, state:'running', connection:submissionIdentity(snapshot),
               submissionId:submissionRecordId(snapshot, requestPath, body) };
-            await writeFile(file(run.id), JSON.stringify(run), { mode:0o600, flag:'wx' });
-            void process(run, snapshot, body).catch(() => {});
+            await saveCheckpoint(file(run.id), run, 'create');
+            void process(run, snapshot, body).catch(checkpointWarning(ctx, 'image'));
             return reply({ state:run.state });
           } finally { accepting.delete(input.id); }
         }
@@ -233,7 +233,7 @@ export function createCanvasImageService(ctx, liveConfig) {
             if (active.has(run.id)) return reply({ id:run.id, state:'running' });
             run.state = 'running';
             run.message = undefined;
-            void process(run, snapshot).catch(() => {});
+            void process(run, snapshot).catch(checkpointWarning(ctx, 'image'));
           }
           const { id, taskId, image, completedAt } = run;
           return reply({ id, taskId, image, completedAt, state:active.has(id) ? 'running' : run.state === 'running' ? 'unknown' : run.state,

@@ -61,3 +61,22 @@ test('retention is per repository and release deletion failure preserves its tag
  await assert.rejects(applyCleanup({plan:bad,github:{slug:'owner/repo',listReleases:async()=>[],remove:async path=>{calls.push(path);throw Error('failed');}},local:{deleteTag:()=>assert.fail('local tag must remain')},log:()=>{}}));
  assert.ok(!calls.some(p=>p.includes('/git/refs/tags/')));
 });
+
+test('a process exiting during the liveness check cannot release a replacement lock', async t => {
+ const {writeFileSync, unlinkSync}=await import('node:fs');
+ const dir=await mkdtemp(join(tmpdir(),'lock handoff '));
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ const file=join(dir,'task.lock');
+ const old={host:hostname(),pid:1234567,token:'old'};
+ const replacement=JSON.stringify({host:hostname(),pid:process.pid,token:'new'});
+ await writeFile(file,JSON.stringify(old));
+ t.mock.method(process,'kill',(pid,signal)=>{
+  assert.equal(pid,old.pid);
+  assert.equal(signal,0);
+  unlinkSync(file);
+  writeFileSync(file,replacement,{flag:'wx'});
+  throw Object.assign(Error('exited'),{code:'ESRCH'});
+ });
+ await assert.rejects(api.acquireFileLock(file,{recoverDead:true}),/LOCK_RECOVERY_UNSAFE/);
+ assert.equal(await readFile(file,'utf8'),replacement);
+});

@@ -28,7 +28,7 @@ export function submissionTool(liveConfig) {
       if (args?.action !== 'reconcile') throw Object.assign(new Error('未知操作。'), {
         code: 'TOOL_INPUT_INVALID', diagnosticField: 'action',
       });
-      return reconcileSubmission(config, args.submissionId, String(args?.taskId || '').trim(), args?.confirmedNotCreated);
+      return reconcileSubmission(config, args.submissionId, args.taskId, args?.confirmedNotCreated);
     },
   };
 }

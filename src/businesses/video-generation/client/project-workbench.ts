@@ -27,7 +27,7 @@ export function workbenchConversationMessages(chat: any) {
 type SavedFeedback = { sessionId: string; projectId: string; artifactId: string; note: string };
 
 export function createProjectWorkbench({ React, h, t, MediaPreview, VideoProgressDock, suggestion }: any) {
-  function Workbench({ sessionId, useChat, useInput, useSession, inputActions, modelDirectory, loadEarlier, useVideoExecutions, previewTitle, updatedAt, savedProject, openConversation }: any) {
+  function Workbench({ sessionId, useChat, useInput, useSession, inputActions, modelDirectory, loadEarlier, useVideoExecutions, previewTitle, updatedAt, savedProject, openConversation, refreshFailed }: any) {
     const chat = useChat(snapshot => snapshot);
     const draft = useInput?.(snapshot => snapshot?.draft) || '';
     const phase = useInput?.(snapshot => snapshot?.phase);
@@ -42,6 +42,8 @@ export function createProjectWorkbench({ React, h, t, MediaPreview, VideoProgres
     const [tab, setTab] = React.useState('overview');
     const [revisionNote, setRevisionNote] = React.useState('');
     const [script, setScript] = React.useState('');
+    const [scriptState,setScriptState] = React.useState('idle');
+    const [scriptAttempt,retryScript] = React.useState(0);
     const [feedback, setFeedback] = React.useState('');
     const [feedbackText, setFeedbackText] = React.useState('');
     const [feedbackChoice, setFeedbackChoice] = React.useState('needs_changes');
@@ -70,7 +72,7 @@ export function createProjectWorkbench({ React, h, t, MediaPreview, VideoProgres
         else setFeedback(t('workbenchModelChanged'));
       } catch { setFeedback(t('workbenchModelChangeFailed')); }
     };
-    const canWrite = nativeInput && !['adjudicating', 'submitting', 'sending'].includes(phase);
+    const canWrite = !refreshFailed && nativeInput && !['adjudicating', 'submitting', 'sending'].includes(phase);
     const messages = React.useMemo(() => workbenchConversationMessages(chat), [chat]);
     React.useEffect(() => {
       const target = studioRef.current;
@@ -95,15 +97,17 @@ export function createProjectWorkbench({ React, h, t, MediaPreview, VideoProgres
     React.useEffect(() => {
       setScript('');
       const url = localMediaUrl(scriptPath, document.baseURI);
-      if (!url) return;
+      if (!url) { setScriptState(scriptPath?'failed':'idle'); return; }
+      setScriptState('loading');
       const controller = new AbortController();
       fetch(url, { signal: controller.signal }).then(async response => {
-        if (!response.ok || !/^(?:text\/|application\/octet-stream)/i.test(response.headers.get('content-type') || '')) return;
+        if (!response.ok || !/^(?:text\/|application\/octet-stream)/i.test(response.headers.get('content-type') || '')) throw Error('preview');
         const content = await response.text();
-        if (!controller.signal.aborted) setScript(content.slice(0, 80000));
-      }).catch(() => {});
+        if (!content.trim()) throw Error('empty');
+        if (!controller.signal.aborted) { setScript(content.slice(0,80000)); setScriptState('ready'); }
+      }).catch(() => { if (!controller.signal.aborted) setScriptState('failed'); });
       return () => controller.abort();
-    }, [scriptPath]);
+    }, [scriptPath,scriptAttempt,production?.storyboard]);
     const storyboard = (!film || film.productionId === production?.id) && production?.storyboardPath && localMediaUrl(production.storyboardPath, document.baseURI);
     const resume = video?.resume && ['reference_review', 'task_pending', 'delivery_pending', 'segment_review', 'segment_approved'].includes(video.phase);
     const material = selectedStage ? previews[selectedStage.stage] : script;
@@ -131,7 +135,7 @@ export function createProjectWorkbench({ React, h, t, MediaPreview, VideoProgres
     const submitFeedback = async event => {
       event.preventDefault();
       const item = feedbackMedia.find(row => (row.localPath || row.url) === feedbackArtifact);
-      if (!item || !sessionId || !video?.projectId || feedbackInFlight.current) return;
+      if (refreshFailed || !item || !sessionId || !video?.projectId || feedbackInFlight.current) return;
       const submitted = { sessionId, projectId:video.projectId, artifactId:feedbackArtifact, note:feedbackText || feedbackChoice };
       const comment = feedbackText;
       feedbackInFlight.current = true;
@@ -151,7 +155,7 @@ export function createProjectWorkbench({ React, h, t, MediaPreview, VideoProgres
         setSavingFeedback(false);
       }
     };
-    const feedbackPanel = feedbackMedia.length ? h('form',{className:'mov-wb-feedback',onSubmit:submitFeedback},
+    const feedbackPanel = !refreshFailed && feedbackMedia.length ? h('form',{className:'mov-wb-feedback',onSubmit:submitFeedback},
       h('h3',null,t('workbenchFeedbackTitle')),
       h('label',null,t('workbenchFeedbackVideo'),h('select',{value:feedbackArtifact,onChange:event=>setFeedbackArtifact(event.target.value)},feedbackMedia.map((item,index)=>h('option',{key:item.taskId+':'+index,value:item.localPath||item.url},item.label||t('workbenchVideo'))))),
       h('label',null,t('workbenchFeedbackChoice'),h('select',{value:feedbackChoice,onChange:event=>setFeedbackChoice(event.target.value)},
@@ -199,14 +203,42 @@ export function createProjectWorkbench({ React, h, t, MediaPreview, VideoProgres
       : null;
     const videoStatus = video ? h('section', null,
       h('h3', null, t('workbenchGeneration')),
+      ['task_pending','delivery_pending','submission_unknown','unknown','failed'].includes(video.phase) &&
+        h('p',{className:'mov-wb-muted'},t(video.phase==='task_pending'?'wsQuery':video.phase==='delivery_pending'?'wsDelivery':video.phase==='failed'?'wsFailure':'wsVerify')),
       h('div', { className:'mov-wb-meta' },
         h('span', null, t('workbenchVideo_' + video.phase)),
         video.completed > 0 ? h('span', null, t('workbenchCompleted', { count:video.completed })) : null,
         video.remaining > 0 ? h('span', null, t('workbenchRemaining', { seconds:video.remaining })) : null),
+      production?.originalPrompt && h('details',null,h('summary',null,t('wsPrompt')),h('p',null,production.originalPrompt)),
       video.phase==='segment_review' ? segmentAction
         : canWrite && resume ? action('workbenchContinueVideo', t('workbenchVideoDraft', { tool:video.tool, resume:JSON.stringify(video.resume) })) : null) : null;
+    const billed=production?.billed;
+    const money=line=>Number.isFinite(line.cny)?'¥'+line.cny.toFixed(4):Number.isFinite(line.quota)?line.quota+' '+t('wsQuota'):t('wsUnsettled');
+    const costs=production && (Number.isFinite(production.estimate) || Array.isArray(billed?.lines)) ?
+      h('section',{className:'mov-ws-costs'},
+        h('h3',null,t('wsCosts')),
+        Number.isFinite(production.estimate) && h('p',null,t('wsEstimate')+' ¥'+production.estimate.toFixed(4)),
+        Array.isArray(billed?.lines) && h('details',null,
+          h('summary',null,t('wsSubtotal')+' '+money(billed)+(billed.pending?' · '+t('wsUnsettled')+' '+billed.pending:'')),
+          h('ul',{className:'mov-wb-rowlist'},billed.lines.map((line,i)=>h('li',{key:i},t('stSegments')+' '+line.index,h('strong',null,money(line)))))),
+        h('small',{className:'mov-wb-muted'},t('wsCostScope'))) : null;
+    const flow=steps.filter(step=>step.stage!=='video' && (film || ['script','shots'].includes(step.stage)));
+    const videoStep=steps.find(step=>step.stage==='video');
+    if (videoStep) {
+      const phase=sourceVideo?.phase;
+      const generated=['complete','generated','delivery_pending'].includes(phase);
+      flow.push({...videoStep,tab:'generate',state:generated?'done':videoStep.state});
+      flow.push({stage:'delivery',tab:'video',state:phase==='complete'?'done':generated?'current':'waiting'});
+    }
+    const next=flow.find(s=>s.state==='stale') || flow.find(s=>s.state==='failed') ||
+      (sourceVideo && flow.find(s=>['video','delivery'].includes(s.stage) && s.state==='current')) || flow.find(s=>s.state==='current');
     const overview = hasContent ? h('section', null,
       h('h3', null, t('workbenchTab_overview')),
+      h('div',{className:'mov-ws-flow'},flow.map(step=>h('button',{type:'button',key:step.stage,
+        className:'mov-wb-button','data-state':step.state,'aria-current':step===next?'step':undefined,
+        onClick:()=>selectTab(step.tab)},t('workbenchStudio_'+step.tab),h('small',null,t('workbenchStep_'+step.state))))),
+      next && h('p',{className:'mov-wb-muted'},t('wsNext')+' '+t('workbenchStudio_'+next.tab)+' · '+t('workbenchStep_'+next.state)),
+      costs,
       h('ul', { className:'mov-wb-rowlist' },
         film ? h('li', null, h('span', null, t('workbenchRevision', { revision:film.revision })),
           h('small', null, film.action ? t('workbenchAction_' + film.action) : '', film.stage ? ' · ' + stage(film.stage) : '')) : null,
@@ -214,8 +246,10 @@ export function createProjectWorkbench({ React, h, t, MediaPreview, VideoProgres
         video ? h('li', null, h('span', null, t('workbenchGeneration')), h('small', null, t('workbenchVideo_' + video.phase))) : null),
       h('div', { className:'mov-wb-actions' },
         segmentAction,
-        video?.phase!=='segment_review' && canWrite && filmActive ? action('workbenchContinue', t('workbenchFilmDraft', { id:film.id })) : null,
-        video?.phase!=='segment_review' && canWrite && production ? action('workbenchContinueProduction', t('workbenchProductionDraft', { id:production.id })) : null))
+        video && !['segment_review','complete'].includes(video.phase) && button('wsDetails',()=>selectTab('video')),
+
+        (!video || ['complete','generated'].includes(video.phase)) && filmActive && canWrite ? action('workbenchContinue', t('workbenchFilmDraft', { id:film.id })) : null,
+        (!video || ['complete','generated'].includes(video.phase)) && canWrite && production ? action('workbenchContinueProduction', t('workbenchProductionDraft', { id:production.id })) : null))
       : existing ? empty('workbenchNoContent', 'workbenchNoContentHint')
       : h('section', { className:'mov-wb-empty' },
         workbenchIcon(h, 'file'), h('h3', null, t('panelNewProject')), h('p', { className:'mov-wb-muted' }, t('workbenchStartHint')),
@@ -225,7 +259,9 @@ export function createProjectWorkbench({ React, h, t, MediaPreview, VideoProgres
         material ? button('workbenchCopy', () => copyMaterial()) : canWrite && selectedStage
           ? action('workbenchRead', t('workbenchReadDraft', { id:film.id, stage:selectedStage.stage, label:revisionTarget })) : null),
       material ? h('div', { className:'mov-wb-doc' }, ...renderWorkbenchMarkdown(h, material))
-        : h('p', { className:'mov-wb-muted' }, t('workbenchMaterialUnavailable')));
+        : !selectedStage && scriptState==='failed' ? h('p',{role:'alert'},t('wsScriptFailed'),' ',
+          button('panelPreviewRetry',()=>retryScript(n=>n+1)))
+        : h('p', { className:'mov-wb-muted' }, t(scriptState==='loading'?'loading':'workbenchMaterialUnavailable')));
     const storyboardPanel = h('section', { className:'mov-wb-storyboard' },
       h('header', { className:'mov-wb-cardhead' },
         h('div', { className:'mov-wb-actions' }, h('h3', null, t('workbenchStage_shots')),
@@ -341,6 +377,7 @@ export function createProjectWorkbench({ React, h, t, MediaPreview, VideoProgres
           summary ? h('span', { className:'mov-wb-state', 'data-phase':sourceVideo?.phase || '' }, summary) : null,
           inspectable && !inspectorOpen ? h('button', { type:'button', className:'mov-wb-button mov-wb-inspector-toggle',
             title:t('workbenchInspectorOpen'), 'aria-label':t('workbenchInspectorOpen'), onClick:() => setInspectorChoice(true) }, workbenchIcon(h, 'inspector')) : null)),
+      refreshFailed && h('p',{role:'alert'},t('projectLibraryError')),
       feedback ? h('p', { role:'status', className:'mov-wb-hint' }, feedback) : null,
       h(VideoProgressDock, { useChat, useVideoExecutions, projectId:savedProject ? production?.id || '' : undefined }),
       h('section', { className:'mov-wb-chat', 'aria-label':t('workbenchChatTitle') },

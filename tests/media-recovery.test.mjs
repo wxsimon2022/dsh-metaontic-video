@@ -68,7 +68,9 @@ const mocks = {
 globalThis.__mediaMocks = mocks;
 const hooks = registerHooks({
   resolve(specifier, context, next) {
-    if (!specifier.startsWith('.') || !context.parentURL?.includes('/src/businesses/')) return next(specifier, context);
+    if (!specifier.startsWith('.')) return next(specifier, context);
+    if (context.parentURL?.includes('/src/shared/utils/')) return next(specifier.replace(/\.js$/, '.ts'), context);
+    if (!context.parentURL?.includes('/src/businesses/')) return next(specifier, context);
     const name = specifier.split('/').at(-1);
     if (specifier.includes('/integrations/') || !Object.hasOwn(mocks, name)) return next(specifier.replace(/\.js$/, '.ts'), context);
     const source = 'export const {' + Object.keys(mocks[name]).join(',') + '} = globalThis.__mediaMocks[' + JSON.stringify(name) + ']';

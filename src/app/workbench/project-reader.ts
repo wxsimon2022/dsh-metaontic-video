@@ -1,3 +1,5 @@
+import { estimateSegmentCosts } from '../../businesses/video-generation/tools/video-estimate.js';
+import { readPauseFile, resumeDirOf } from '../../businesses/video-generation/workflow/resume.js';
 import { readOutcome } from '../../businesses/video-generation/workflow/studio-outcome.js';
 import { readSegmentProgress } from '../../businesses/video-generation/workflow/segment-review.js';
 import { readFile, readdir, lstat } from 'node:fs/promises';
@@ -148,6 +150,7 @@ export async function listWorkbenchProjects(root: string, sessionIds: string[], 
       if (result) {
         row.status = result.status;
         row.video = result.video;
+        if (result.versions) row.versions = result.versions;
         row.seconds = result.seconds || row.seconds;
         row.updatedAt = Math.max(row.updatedAt, result.updatedAt);
         row.progress = { completed:result.completed, total:result.total, phase:result.phase, error:result.error };
@@ -179,13 +182,42 @@ export async function listWorkbenchProjects(root: string, sessionIds: string[], 
   return projects.sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
 }
 
-async function summarizeProduction(data: any, config: any, sessionId: string, source?: any) {
+function projectEstimate(data:any) {
+  const plan=data.planning;
+  if (!plan?.model || !plan.ratio || !plan.resolution || !Array.isArray(plan.steps) || !plan.steps.length ||
+      plan.steps.some(s=>!Number.isFinite(s?.seconds) || s.seconds<=0) ||
+      data.approved?.name!=='video_generate' || data.approved?.resumeDir || data.approved?.specification?.videoUrl) return;
+  try {
+    const estimate=estimateSegmentCosts({model:plan.model},plan,plan.steps);
+    if (Number.isFinite(estimate.cny)) return estimate.cny;
+  } catch { /* Unsupported models and input durations have no reliable price. */ }
+}
+
+async function summarizeProduction(root:string, data: any, config: any, sessionId: string, source?: any) {
   const board = data.storyboard;
   const { current } = await currentProductionApproval(config, data, source);
+  const result=current && data.approved ? await readOutcome(root,data,approvedPlanReference(data),true) : null;
+  let recovery;
+  if (result?.resume && ['reference_review','task_pending','delivery_pending'].includes(result.phase)) {
+    try {
+      const resume=resumeDirOf(result.resume);
+      const saved=await readPauseFile(resume);
+      if (saved.options?.projectId===data.id && saved.toolName===data.approved.name &&
+          ['video_generate','video_extend'].includes(saved.toolName)) {
+        recovery={resume,tool:saved.toolName};
+      }
+    } catch { /* No action for a missing or malformed checkpoint. */ }
+  }
+  const estimate=current ? projectEstimate(data) : undefined;
   return {
     id: data.id,
     status: current ? 'approved' : 'draft',
     seconds: data.duration,
+    ...(estimate!=null?{estimate}:{}),
+    ...(result && typeof data.approved?.specification?.prompt==='string'
+      ? {originalPrompt:data.approved.specification.prompt.slice(0,80000)} : {}),
+    ...(result?.billed?{billed:result.billed}:{}),
+    ...(result?{outcome:{...recovery,taskId:result.taskId,phase:result.phase,completed:result.completed,total:result.total,video:result.video}}:{}),
     segmentProgress: await readSegmentProgress(data,{agent:{session:{id:sessionId}}}),
     ...(board?.projectId === data.id && Number.isInteger(board.version) ? {
       storyboard: board.version, storyboardPath: board.path, scriptPath: board.scriptPath,
@@ -199,7 +231,7 @@ export async function readWorkbenchProject(root: string, sessionId: string, kind
   if (kind === 'production') {
     const saved = productionRecord(await readRecord(productionFile(root, id)), id, owner);
     if (!saved || saved.data.filmSource) return null;
-    return { film: null, production: await summarizeProduction(saved.data, config, sessionId) };
+    return { film: null, production: await summarizeProduction(root, saved.data, config, sessionId) };
   }
 
   const file = filmFile(root, owner, id);
@@ -230,7 +262,7 @@ export async function readWorkbenchProject(root: string, sessionId: string, kind
     if (target?.data.filmSource?.path === file) {
       try {
         assertCompiledProduction(target.data, state, current.specification);
-        production = await summarizeProduction(target.data, config, sessionId, state);
+        production = await summarizeProduction(root, target.data, config, sessionId, state);
       } catch { /* A partial or mismatched binding is not a current production. */ }
     }
   }
@@ -252,6 +284,15 @@ export async function readWorkbenchProject(root: string, sessionId: string, kind
 
 const validSession = (id: unknown): id is string => typeof id === 'string' && id.length > 0 && id.length <= 256;
 
+// Accept only a path re-read from this owner's current catalog. Never launch
+// a user-supplied command or rely on shell quoting for filenames.
+export function revealCommand(file:string, platform=process.platform) {
+  if (platform==='darwin' && /^\/(?!\/)/.test(file)) return ['/usr/bin/open','-R',file];
+  if (platform==='win32' && /^[A-Za-z]:[\\/]/.test(file))
+    return [path.win32.join(process.env.SystemRoot || 'C:\\Windows','explorer.exe'),'/select,',path.win32.normalize(file)];
+  return null;
+}
+
 /** Exact Connection routes are dispatched only for the authenticated owner peer. */
 export function registerWorkbenchReader(ctx: any, config: any) {
   const fetchRouter = ctx.get?.('connection')?.fetch;
@@ -270,6 +311,21 @@ export function registerWorkbenchReader(ctx: any, config: any) {
         const input = JSON.parse(body);
         if (input?.action === 'list' && Array.isArray(input.sessionIds) && input.sessionIds.length <= 8192 && input.sessionIds.every(validSession)) {
           return Response.json(await listWorkbenchProjects(root, input.sessionIds, request.signal, catalogCache), { headers });
+        }
+        if (input?.action==='reveal' && validSession(input.sessionId) && typeof input.video==='string' &&
+            WORKBENCH_PROJECT_ID.test(input.id) && ['film','production'].includes(input.kind)) {
+          const rows=await listWorkbenchProjects(root,[input.sessionId],request.signal,catalogCache);
+          const row=rows.find(row=>row.id===input.id && row.kind===input.kind);
+          const file=[row?.video,...(row?.versions||[])].find(file=>file && file===input.video);
+          const command=file && revealCommand(file);
+          if (!command) return Response.json({ok:false},{status:404,headers});
+          const {spawn}=await import('node:child_process');
+          await new Promise<void>((resolve,reject)=>{
+            const child=spawn(command[0],command.slice(1),{stdio:'ignore',windowsHide:true,shell:false});
+            child.once('error',reject);
+            child.once('exit',code=>code===0 || (process.platform==='win32' && code===1)?resolve():reject(Error('reveal')));
+          });
+          return Response.json({ok:true},{headers});
         }
         if (input?.action === 'read' && validSession(input.sessionId) && typeof input.id === 'string' &&
             WORKBENCH_PROJECT_ID.test(input.id) && ['film', 'production'].includes(input.kind)) {

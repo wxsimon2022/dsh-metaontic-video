@@ -7,10 +7,10 @@ import { test } from 'node:test';
 import { build } from 'esbuild';
 
 const { outputFiles } = await build({
-  stdin: { contents: "export * from './src/app/workbench/project-reader.ts';", resolveDir: process.cwd() },
+  stdin: { contents: "export * from './src/app/workbench/project-reader.ts';export {approvedPlanReference,productionFingerprint} from './src/businesses/video-generation/workflow/project.ts';export {recordOutcome} from './src/businesses/video-generation/workflow/studio-outcome.ts';", resolveDir: process.cwd() },
   bundle: true, platform: 'node', format: 'esm', write: false,
 });
-const { listWorkbenchProjects, readWorkbenchProject, registerWorkbenchReader } = await import(
+const { approvedPlanReference, productionFingerprint, recordOutcome, listWorkbenchProjects, readWorkbenchProject, registerWorkbenchReader } = await import(
   'data:text/javascript;base64,' + Buffer.from(outputFiles[0].text).toString('base64'));
 const ownerOf = id => createHash('sha256').update(id).digest('hex');
 async function writeRecord(root, parts, data) {
@@ -133,4 +133,50 @@ test('workbench saves the full supported feedback comment through the host route
   const saved = await response.json();
   assert.equal(saved.userComment,comment);
   assert.equal(saved.issueDescriptions[0].length,1000);
+});
+
+test('workbench shows current approved estimates and billed segments without leaking a stale recovery target', async t=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'workbench-cost-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const id=randomUUID(), session='owner', name='video_generate';
+  const config={model:'doubao-seedance-2-0-fast',connectionMode:'metaontic'};
+  const scriptPath=path.join(root,'script.md');
+  await writeFile(scriptPath,'approved');
+  const specification={projectId:id,prompt:'清晨的湖面',duration:15,resolution:'720p',ratio:'16:9'};
+  const project={version:1,id,owner:ownerOf(session),duration:15,
+    planning:{model:config.model,resolution:'720p',ratio:'16:9',steps:[{kind:'generate',seconds:15}]},
+    approved:{name,scriptPath,scriptHash:ownerOf('approved'),specification,
+      fingerprint:productionFingerprint(config,name,specification)}};
+  await writeRecord(root,['projects',id+'.json'],project);
+  const videoPath=path.join(root,'clip.mp4');
+  await writeFile(videoPath,'content');
+  await recordOutcome(root,project,approvedPlanReference(project),{status:'succeeded',videoPath,
+    segments:[{index:1,status:'succeeded',taskId:'task',localPath:videoPath}],
+    actualCost:{source:'relay_settlement',currency:'CNY',tasks:[{taskId:'task',status:'settled',quota:123,amount:1.25}]}});
+  const read=async()=> (await readWorkbenchProject(root,session,'production',id,config)).production;
+  const result=await read();
+  assert.ok(result.estimate>0);
+  assert.equal(result.billed.cny,1.25);
+  assert.equal(result.outcome.video,videoPath);
+  assert.equal(result.originalPrompt,specification.prompt);
+  await writeFile(scriptPath,'modified');
+  const stale=await read();
+  assert.equal(stale.billed,undefined);
+  assert.equal(stale.estimate,undefined);
+  assert.equal(stale.outcome,undefined);
+  assert.equal(stale.originalPrompt,undefined);
+});
+
+test('reveal rejects an arbitrary client-supplied local path',async t=>{
+  const dir=await mkdtemp(path.join(os.tmpdir(),'reveal-'));
+  const old=process.env.DSH_HOME;
+  process.env.DSH_HOME=dir;
+  t.after(async()=>{if(old===undefined)delete process.env.DSH_HOME;else process.env.DSH_HOME=old;await rm(dir,{recursive:true,force:true});});
+  const file=path.join(dir,'other.mp4');
+  await writeFile(file,'private');
+  const route=registerWorkbenchReader({get:()=>({fetch:{register:x=>x}})},{});
+  const response=await route.fetch(new Request('http://localhost/workbench',{method:'POST',body:JSON.stringify({
+    action:'reveal',sessionId:'other',id:randomUUID(),kind:'production',video:file,
+  })}));
+  assert.equal(response.status,404);
 });

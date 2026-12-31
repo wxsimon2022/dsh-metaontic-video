@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { saveCheckpoint } from '../../shared/utils/checkpoint.js';
+import { mkdir, readFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { probeMedia } from '../media/assets/ffmpeg.js';
 import { mergeClips } from '../video-generation/media/merge.js';
@@ -17,17 +17,10 @@ export async function measureClip(file:string, config:any) {
 }
 
 // Only registered clip IDs are accepted. Paths and output names are host-owned.
-export function createVideoExports(root:string, output:()=>string, config:any, download:(id:string)=>Promise<string>) {
+export function createVideoExports(root:string, output:()=>string, config:any, download:(id:string)=>Promise<string>, onSaveError:()=>void) {
   const jobs=new Map<string,ExportRun>();
   const folder=path.join(root,'canvas-exports');
   const file=(id:string)=>path.join(folder,id+'.json');
-  async function save(run:ExportRun) {
-    const temp=file(run.id)+'.'+randomUUID();
-    try {
-      await writeFile(temp,JSON.stringify(run),{mode:0o600,flag:'wx'});
-      await rename(temp,file(run.id));
-    } finally { await rm(temp,{force:true}).catch(()=>{}); }
-  }
   async function work(run:ExportRun, out:string) {
     const files:string[]=[];
     const temp=out+'.partial.mp4';
@@ -53,7 +46,7 @@ export function createVideoExports(root:string, output:()=>string, config:any, d
         : '合并或校验失败，请检查 FFmpeg、磁盘空间及输出目录。原片已保留。';
     } finally {
       await rm(temp,{force:true}).catch(()=>{});
-      try { await save(run); } finally { jobs.delete(run.id); }
+      try { await saveCheckpoint(file(run.id), run); } finally { jobs.delete(run.id); }
     }
   }
   return async (action:string,id:string,clips?:string[])=>{
@@ -78,12 +71,12 @@ export function createVideoExports(root:string, output:()=>string, config:any, d
     jobs.set(id,run);
     try {
       await mkdir(folder,{recursive:true,mode:0o700});
-      await writeFile(file(id),JSON.stringify(run),{mode:0o600,flag:'wx'});
+      await saveCheckpoint(file(id), run, 'create');
     } catch {
       jobs.delete(id);
       return Response.json({rejected:true,message:'无法创建导出任务，请核对记录或目录权限。'},{status:409});
     }
-    void work(run,path.join(output(),'exports','canvas-'+id+'.mp4')).catch(()=>{});
+    void work(run,path.join(output(),'exports','canvas-'+id+'.mp4')).catch(onSaveError);
     return Response.json(run);
   };
 }

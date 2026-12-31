@@ -142,14 +142,18 @@ export function repairUpdateLockfile(moduleUrl, log: (message: string) => void =
  * profile 根和下面两层目录里的所有 pnpm-lock.yaml。
  * 安装器会把新版本装进 staging 一类的子目录，那边也会留下同样的坏记录，所以一起扫。
  */
-export function locateLockfiles(dir: string, depth = 2): string[] {
+function listEntries(dir: string) {
+  return readdirSync(dir, { withFileTypes: true });
+}
+
+export function locateLockfiles(dir: string, depth = 2, list = listEntries): string[] {
   const found: string[] = [];
   const walk = (current: string, level: number) => {
     const candidate = path.join(current, LOCKFILE);
     try { if (existsSync(candidate)) found.push(candidate); } catch {}
     if (level <= 0) return;
     let entries = [];
-    try { entries = readdirSync(current, { withFileTypes: true }); } catch { return; }
+    try { entries = list(current); } catch { return; }
     for (const entry of entries) {
       if (!entry.isDirectory() || entry.name === 'node_modules') continue;
       walk(path.join(current, entry.name), level - 1);
@@ -164,35 +168,49 @@ export function locateLockfiles(dir: string, depth = 2): string[] {
  * 宿主换 profile（或某些版本装新插件）时会先建 `.<名字>.staging-*` 这类临时目录，
  * 那里往往是整份 profile 的副本，同样会带着本插件那条坏记录，所以一起扫。
  */
-export function locateStagingLockfiles(profileDir: string): string[] {
+export function locateStagingLockfiles(profileDir: string, list = listEntries): string[] {
   const parent = path.dirname(profileDir);
   let entries = [];
-  try { entries = readdirSync(parent, { withFileTypes: true }); } catch { return []; }
+  try { entries = list(parent); } catch { return []; }
   const found: string[] = [];
   for (const entry of entries) {
     if (!entry.isDirectory() || !/staging/i.test(entry.name)) continue;
     const dir = path.join(parent, entry.name);
     if (dir === profileDir) continue;
-    found.push(...locateLockfiles(dir, 1));
+    found.push(...locateLockfiles(dir, 1, list));
   }
   return found;
 }
 
 /** 要看住的全部锁文件：profile 根及下面两层，加上同级的 staging 目录。 */
-export function updateLockfilesToWatch(profileDir: string): string[] {
-  return [...new Set([...locateLockfiles(profileDir), ...locateStagingLockfiles(profileDir)])];
+export function updateLockfilesToWatch(profileDir: string, list = listEntries): string[] {
+  return [...new Set([...locateLockfiles(profileDir, 2, list), ...locateStagingLockfiles(profileDir, list)])];
 }
 
 /** 加载时检查一次，之后每 2 秒看一次（只 stat；锁文件一变就立刻清，用户不用守着秒表）。 */
 export function startUpdateLockfileRepair(moduleUrl: string, intervalMs = 2000, log?: (message: string) => void) {
   let stopped = false;
+  // Keep the two-second file checks. Only reuse directory listings while
+  // directory metadata is unchanged, with a periodic refresh on coarse clocks.
+  const listings = new Map<string, { stamp: string; entries: ReturnType<typeof listEntries> }>();
+  let rounds = 0;
+  function list(dir: string) {
+    const info = statSync(dir);
+    const stamp = [info.ino, info.mtimeMs, info.ctimeMs].join(':');
+    const cached = listings.get(dir);
+    if (cached?.stamp === stamp) return cached.entries;
+    const entries = listEntries(dir);
+    listings.set(dir, {stamp, entries});
+    return entries;
+  }
   const stamps = new Map<string, { stamp: string; attempts: number; settled: boolean }>();
   const check = () => {
     if (stopped) return;
     try {
       const dir = locateProfileDir(moduleUrl);
       if (!existsSync(path.join(dir, 'package.json'))) return;
-      const lockfiles = updateLockfilesToWatch(dir);
+      if (++rounds % 10 === 0) listings.clear();
+      const lockfiles = updateLockfilesToWatch(dir, list);
       const current = new Set(lockfiles);
       for (const tracked of stamps.keys()) if (!current.has(tracked)) stamps.delete(tracked);
       for (const lockfile of lockfiles) {
@@ -206,7 +224,8 @@ export function startUpdateLockfileRepair(moduleUrl: string, intervalMs = 2000, 
         stamps.set(lockfile, { stamp, attempts: attempts + 1, settled: status === 'clean' || status === 'repaired' });
       }
     } catch {
-      // 检查失败不影响插件其他功能
+      // Do not include local paths or lockfile contents in diagnostics.
+      log?.('安装锁文件检查未完成，将在下次检查时重试。');
     }
   };
   check();

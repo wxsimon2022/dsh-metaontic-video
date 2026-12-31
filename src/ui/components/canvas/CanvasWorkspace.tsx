@@ -1,3 +1,4 @@
+import { pollingIds, pollingNode, sameRun, startPolling } from './task-polling.js';
 import {shotNumbers,preferredCut} from '../../../businesses/canvas/shot-guide.js';
 import {insertOnWire,insertionKind} from '../../../businesses/canvas/insert-node.js';
 import {diagramEdges,diagramLayout} from '../../../businesses/canvas/diagram.js';
@@ -378,36 +379,33 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
   },[models,model]);
 
   function applyRun(nodeId: string, run: CanvasRun) {
-    const node = current.current.nodes.find(item => item.id === nodeId);
+    const node = pollingNode(current.current.nodes, nodeId);
     const pending = node?.data.pending;
     if (!pending || pending.id !== run.id) return;
     if (run.state === 'complete' && run.image) {
       patch(nodeId, { pending:undefined, displayVersion:undefined,
         results:[{id:run.id,image:run.image,config:pending.config,taskId:run.taskId,completedAt:run.completedAt,billing:'channel'},
           ...(node.data.results || []).filter(version => version.id !== run.id)] }, run.id);
-    } else if (JSON.stringify(pending.run) !== JSON.stringify(run)) {
+    } else if (!sameRun(pending.run, run)) {
       patch(nodeId, { pending:{ ...pending, run } }, run.id);
     }
   }
 
+  const imageIds = useMemo(() => pollingIds(project.nodes, 'image'), [project.nodes]);
   useEffect(() => {
     let open = true;
-    async function poll() {
-      await Promise.all(current.current.nodes.map(async node => {
-        const pending = node.data.pending;
-        if (!pending || ['failed','unknown'].includes(pending.run?.state) || updating.current.has(pending.id)) return;
-        updating.current.add(pending.id);
-        try {
-          const run = await request('status', { id:pending.id });
-          if (open) applyRun(node.id, run);
-        } catch { if (open) setError('无法查询图片任务，画布会继续检查。'); }
-        finally { updating.current.delete(pending.id); }
-      }));
-    }
-    void poll();
-    const timer = window.setInterval(poll, 2000);
-    return () => { open = false; window.clearInterval(timer); };
-  }, [request]);
+    const stop = startPolling(imageIds, 2000, async id => {
+      const pending = pollingNode(current.current.nodes, id)?.data.pending;
+      if (!pending || (pending.run && pending.run.state !== 'running') || updating.current.has(pending.id)) return;
+      updating.current.add(pending.id);
+      try {
+        const run = await request('status', { id:pending.id });
+        if (open) applyRun(id, run);
+      } catch { if (open) setError('无法查询图片任务，画布会继续检查。'); }
+      finally { updating.current.delete(pending.id); }
+    });
+    return () => { open = false; stop?.(); };
+  }, [request, JSON.stringify(imageIds)]);
 
   const center = () => {
     const rect = surface.current!.getBoundingClientRect();
@@ -649,7 +647,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
   }
 
   async function resume(id: string) {
-    const pending = current.current.nodes.find(node => node.id === id)?.data.pending;
+    const pending = pollingNode(current.current.nodes, id)?.data.pending;
     if (!pending || updating.current.has(pending.id)) return;
     updating.current.add(pending.id);
     try { applyRun(id, await request('resume', {id:pending.id})); }

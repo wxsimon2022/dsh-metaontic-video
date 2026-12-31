@@ -43,7 +43,7 @@ function looksLikeImageUrl(url) {
   return IMAGE_EXTENSIONS.some((ext) => url.split('?')[0].toLowerCase().endsWith(ext));
 }
 
-export function extractTaskId(payload) {
+function taskEnvelopes(payload) {
   // Prefer explicit task fields even inside a provider envelope. Request IDs identify traces.
   const envelopes = [payload];
   for (let depth = 0, level = [payload]; depth < 4; depth++) {
@@ -51,6 +51,21 @@ export function extractTaskId(payload) {
       .flatMap(key => item?.[key] ?? []).filter(value => value && typeof value === 'object'));
     envelopes.push(...level);
   }
+  return envelopes;
+}
+
+/** A lookup must not link the first matching ID if another envelope contradicts it.
+ * Explicit task fields take precedence over generic request/trace IDs. */
+export function matchesTaskLookup(payload, expected: string) {
+  const envelopes = taskEnvelopes(payload);
+  const explicit = envelopes.flatMap(item => [item?.task_id, item?.taskId]).filter(id => id != null);
+  const ids = explicit.length ? explicit : envelopes.map(item => item?.id).filter(id => id != null);
+  if (!ids.length) return Boolean(extractStatus(payload));
+  return ids.every(id => (typeof id === 'string' || Number.isSafeInteger(id)) && String(id).trim() === expected);
+}
+
+export function extractTaskId(payload) {
+  const envelopes = taskEnvelopes(payload);
   for (const keys of [['task_id', 'taskId'], ['id']]) {
     for (const item of envelopes) {
       for (const key of keys) {

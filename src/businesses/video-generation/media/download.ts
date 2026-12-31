@@ -22,12 +22,12 @@ export async function downloadFile(url: string, destPath: string, { signal }: Ru
   try {
     const response = await fetch(url, { signal: requestSignal });
     if (!response.ok) {
-      throw Object.assign(new Error(`下载分段失败（HTTP ${response.status}）：${url}`), {
+      throw Object.assign(new Error(`下载分段失败（HTTP ${response.status}）`), {
         code: 'download_failed',
       });
     }
     if (!response.body) {
-      throw Object.assign(new Error(`下载分段失败：响应没有内容（${url}）。`), {
+      throw Object.assign(new Error(`下载分段失败：响应没有内容。`), {
         code: 'download_failed',
       });
     }
@@ -39,7 +39,7 @@ export async function downloadFile(url: string, destPath: string, { signal }: Ru
     await rm(partial, { force: true }).catch(() => {});
     if (error?.code === 'download_failed') throw error;
     if (signal?.aborted) throw abortError();
-    throw Object.assign(new Error(`下载分段失败：${error?.message || error}（${url}）`), {
+    throw Object.assign(new Error(`下载分段失败：${timeout.aborted ? '下载超时' : '网络连接或本地写入异常'}`), {
       code: 'download_failed',
     });
   }

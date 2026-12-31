@@ -1,9 +1,10 @@
+import { saveCheckpoint } from '../../shared/utils/checkpoint.js';
+import { checkpointWarning } from './checkpoint.js';
 import { MAX_VIDEO_SECONDS } from '../../shared/constants/limits.js';
 import { fetchActualCost } from '../video-generation/workflow/actual-cost.js';
 import { createPlanner } from './ai-planner.js';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { publishFile as rename } from '../../shared/utils/atomic-rename.js';
+import { mkdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { createVersionGuard } from '../../platform/installation/update-policy.js';
 import { DATA_DIR, VIDEO_MODEL_OPTIONS } from '../../shared/constants/plugin.js';
@@ -61,7 +62,7 @@ export function createCanvasVideoService(ctx,liveConfig) {
     return downloads.get(id)!;
   }
   const planner=createPlanner(ctx,liveConfig);
-  const exportVideo=createVideoExports(root,outputFolder,liveConfig,localClip);
+  const exportVideo=createVideoExports(root,outputFolder,liveConfig,localClip,checkpointWarning(ctx, 'export'));
   const guard=createVersionGuard();
   const expire=()=>{ for (const [id,item] of offers) if (item.expires<=Date.now()) offers.delete(id); };
   const timer=setInterval(expire,30000);
@@ -82,13 +83,7 @@ export function createCanvasVideoService(ctx,liveConfig) {
     throw Error('invalid reference');
   }
 
-  async function save(run:Checkpoint) {
-    const temp=file(run.id)+'.'+randomUUID();
-    try {
-      await writeFile(temp,JSON.stringify(run),{flag:'wx',mode:0o600});
-      await rename(temp,file(run.id));
-    } finally { await rm(temp,{force:true}).catch(()=>{}); }
-  }
+  const save = (run: Checkpoint) => saveCheckpoint(file(run.id), run);
 
   // A resumed task can only poll. A paid request always needs an unconsumed, confirmed offer.
   async function work(run:Checkpoint, config:Offer['config'], body?:Offer['body']) {
@@ -113,7 +108,7 @@ export function createCanvasVideoService(ctx,liveConfig) {
         run.message=result.status==='cancelled' ? '渠道已取消任务。' : '视频生成失败，请核对渠道任务记录和素材。';
       } else throw Error('query interrupted');
       await save(run);
-      await finishKnownTask(config,run.taskId).catch(()=>{});
+      await finishKnownTask(config,run.taskId).catch(checkpointWarning(ctx, 'submission'));
     } catch (error) {
       const refused=!run.taskId && (error.code==='request_too_large' || (error.status>=400 && error.status<500 && error.status!==408));
       run.state=refused?'failed':'unknown';
@@ -226,8 +221,8 @@ export function createCanvasVideoService(ctx,liveConfig) {
           try {
             await mkdir(dir,{recursive:true,mode:0o700});
             const run:Checkpoint={id,state:'running',identity:submissionIdentity(config),submission:submissionRecordId(config,resolveSubmitPath(config),body)};
-            await writeFile(file(id),JSON.stringify(run),{flag:'wx',mode:0o600});
-            void work(run,config,body).catch(()=>{});
+            await saveCheckpoint(file(id), run, 'create');
+            void work(run,config,body).catch(checkpointWarning(ctx, 'video'));
             return reply({id,state:'running'});
           } finally { accepting.delete(id); }
         }
@@ -253,7 +248,7 @@ export function createCanvasVideoService(ctx,liveConfig) {
             if (record?.scope===id && record.identity===run.identity) run.taskId=record.taskId;
             if (!record && !active.has(id)) return reply({id,state:'failed',message:'没有有效的提交记录，请核对后重新确认。'});
           }
-          if (run.taskId) void work(run,config).catch(()=>{});
+          if (run.taskId) void work(run,config).catch(checkpointWarning(ctx, 'video'));
           else return reply({id,state:'unknown',message:'请用 media_submission 核对提交记录 '+run.submission});
         }
         const {taskId,url,completedAt,message}=run;

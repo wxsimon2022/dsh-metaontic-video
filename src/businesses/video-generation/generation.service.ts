@@ -76,11 +76,11 @@ function applyVideoBusiness(runtime: BusinessRuntime) {
   runtime.defer(ctx.inject(['webServer'], (host:any) => host.webServer?.register?.({
     kind:'exact', path:'/metaontic-video/live-progress', handler:live.handler,
   })));
-  const videoExecution = withVideoExecution(withResumeLock(jsonSafeTool(withActualCost(withProjectApproval(generation, config), config)), 'video_generate', config), rememberVideoResult, undefined, live.update);
+  const videoExecution = withVideoExecution(withResumeLock(jsonSafeTool(withProjectApproval(withActualCost(generation, config), config)), 'video_generate', config), rememberVideoResult, undefined, live.update);
   register({...videoExecution,async execute(args,exec) {
     return videoExecution.execute(await resolveApprovedVideoArgs(config,{...exec,name:'video_generate'},args),exec);
   }});
-  register(withVideoExecution(withResumeLock(jsonSafeTool(withActualCost(withProjectApproval(extension, config), config)), 'video_extend', config), rememberVideoResult, undefined, live.update));
+  register(withVideoExecution(withResumeLock(jsonSafeTool(withProjectApproval(withActualCost(extension, config), config)), 'video_extend', config), rememberVideoResult, undefined, live.update));
   register(withVideoExecution(jsonSafeTool(withActualCost(taskTool(config), config))));
   register(jsonSafeTool(setupTool(config)));
   // 雪藏功能：默认不注册，不进入对外技能和提示词，仅供内部显式启用。

@@ -45,7 +45,20 @@ export async function recoverFileLock(file:string,guardFile=`${file}.recovery`) 
   const check=await inspectFileLock(file);
   if(check.status==='unlocked')return {status:'unlocked',recoverable:false};
   if(!check.recoverable)throw Error('LOCK_RECOVERY_UNSAFE:锁仍活跃或无法确认所属进程，保留原锁。');
-  await unlink(file);return {status:'recovered',recoverable:false};
+  // The previous owner can release and exit between readFile and kill(pid, 0).
+  // The recovery guard serializes reclaimers, but does not block a new owner.
+  // Compare the entire record so legacy locks without a token remain recoverable.
+  let current;
+  try { current = JSON.parse(await readFile(file, 'utf8')); }
+  catch (error) {
+    if (error.code === 'ENOENT') return {status:'unlocked',recoverable:false};
+    throw error;
+  }
+  if (JSON.stringify(current) !== JSON.stringify(check.record)) {
+    throw Error('LOCK_RECOVERY_UNSAFE:锁已更换，保留新进程的锁。');
+  }
+  await unlink(file);
+  return {status:'recovered',recoverable:false};
  }finally{await removeOwned(guardFile,token);}
 }
 export async function acquireFileLock(file:string,{recoverDead=false,metadata={}}: {recoverDead?:boolean;metadata?:Record<string,unknown>}={}) {

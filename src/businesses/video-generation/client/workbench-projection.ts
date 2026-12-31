@@ -137,13 +137,20 @@ export function collectProjectWorkbench(chat: any, targetProjectId?: string) {
 export function projectFromRecords(saved: any, chat: any) {
   const target = saved.production?.id || '';
   const { video } = target ? collectProjectWorkbench(chat, target) : { video: null };
+  const outcome=saved.production?.outcome;
+  const artifact=outcome?.video;
+  const sameFile=artifact && video?.media?.find(item=>item.kind==='video' && item.localPath===artifact);
   const prompts = new Map<string, string>((Array.isArray(saved.prompts) ? saved.prompts : [])
     .filter(row => typeof row?.shot_id === 'string' && typeof row?.prompt === 'string')
     .map(row => [row.shot_id, row.prompt]));
   return {
     film: saved.film,
     production: saved.production,
-    video: saved.production?.segmentProgress || video,
+    video: saved.production?.segmentProgress || (outcome ? {
+      projectId:target, resume:outcome.resume, tool:outcome.tool, phase:outcome.phase, completed:outcome.completed,
+      media:artifact ? [{kind:'video',localPath:artifact,taskId:outcome.taskId || sameFile?.taskId}]
+        : outcome.resume && outcome.resume===video?.resume ? video.media : [],
+    } : video),
     previews: saved.previews || {},
     shots: (Array.isArray(saved.shots) ? workbenchShots(saved.shots) : [])
       .map(shot => ({ ...shot, prompt: prompts.get(shot.id) || '' })),

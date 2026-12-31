@@ -294,3 +294,26 @@ test('an unchanged lockfile is retried after transient Windows-style rename fail
   tick();
   assert.equal(attempts, 2);
 });
+
+test('idle repair reuses directory listings but still discovers a new lockfile', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'repair-cache-'));
+  t.after(() => rm(root, {recursive:true,force:true}));
+  const dir = path.join(root, 'desktop');
+  await mkdir(dir);
+  await writeFile(path.join(dir, 'package.json'), '{}');
+  let reads = 0, tick;
+  const api = load({
+    readdirSync(...args) { reads++; return readdirSync(...args); },
+    setInterval(fn) { tick = fn; return {}; }, clearInterval() {},
+  });
+  t.after(api.startUpdateLockfileRepair(pathToFileURL(path.join(dir,'node_modules','metaontic-video','index.js')).href));
+  const initial = reads;
+  assert.ok(initial > 0);
+  tick();
+  assert.equal(reads, initial);
+  const file = path.join(dir,'pnpm-lock.yaml');
+  const original = lockfile(url => `{tarball: ${url}}`);
+  await writeFile(file, original);
+  tick();
+  assert.notEqual(await readFile(file, 'utf8'), original);
+});

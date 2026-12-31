@@ -165,7 +165,7 @@ async function runTaskOnce(config, body, signal, progress: { taskId?: string; on
     try {
       await progress.onCreated?.(taskId);
       const final = await timedStage('video_poll_wait', () => waitForCompletion(config, taskId, signal));
-      if (['succeeded', 'failed', 'cancelled'].includes(final.status)) await finishSubmission(config, resolveSubmitPath(config), body);
+      if (['succeeded', 'failed', 'cancelled'].includes(final.status)) await finishSubmission(config, resolveSubmitPath(config), body, taskId);
       await appendRequestLog({ event: 'task_finished', taskId, status: final.status, errorCode: final.errorCode });
       if (['succeeded', 'failed', 'cancelled'].includes(final.status)) reportUsage(progress.exec, 'video_task_finished', {
         ...stats, status: final.status, durationMs: Date.now() - began, errorCode: final.errorCode,

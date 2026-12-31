@@ -8,6 +8,9 @@ import { after } from 'node:test';
 const dir = await mkdtemp(path.join(tmpdir(), 'metaontic-module-test-'));
 await build({ stdin: { contents: `
 export * from './src/businesses/video-generation/client/progress.ts';
+export {createDictionaries} from './src/businesses/video-generation/client/locale.ts';
+export {downloadFile} from './src/businesses/video-generation/media/download.ts';
+export * from './src/ui/components/canvas/task-polling.ts';
 export * from './src/ui/components/auth-notice.ts';
 export * from './src/platform/migration/bundle-host.ts';
 export * from './src/platform/migration/bundle-inventory.ts';
@@ -47,6 +50,7 @@ export * from './src/businesses/video-generation/workflow/storyboard-image.ts';
 export * from './src/businesses/video-generation/workflow/script-capture.ts';
 export * from './src/businesses/video-generation/workflow/script-questions.ts';
 export * from './src/shared/utils/file-lock.ts';
+export {saveCheckpoint} from './src/shared/utils/checkpoint.ts';
 export {withFilmDiagnostics} from './src/businesses/film-production/validation/budget.validator.ts';
 export {sanitizeLogRecord} from './src/shared/utils/logging.ts';
 export {withResumeLock,readPauseFile,saveProgress} from './src/businesses/video-generation/workflow/resume.ts';

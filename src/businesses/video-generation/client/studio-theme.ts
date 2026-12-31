@@ -1,6 +1,16 @@
 import summit from './summit.jpg';
 
 export const STUDIO_CSS = `
+.mov-panel .mov-st-page :is(article,summary,p,strong,small){overflow-wrap:anywhere}
+.mov-panel .mov-st-page summary{cursor:pointer}
+.mov-panel .mov-st-page details p{white-space:pre-wrap;max-height:12em;overflow:auto}
+.mov-panel .mov-st-page footer:empty{display:none}
+.mov-panel .mov-st-page .mov-wb-button:not(.mov-ws-primary),.mov-panel .mov-project-library .mov-st-actions .mov-ws-secondary{color:var(--home-text);background:var(--home-surface)}
+.mov-panel .mov-st-page .mov-st-cards .mov-wb-button[aria-pressed=true]{color:var(--home-brand-text);background:var(--home-brand-soft);border-color:var(--home-brand)}
+.mov-panel .mov-project-library .mov-project-item>label{padding:8px 12px;cursor:pointer}
+.mov-panel .mov-project-library .mov-st-project-actions{padding-right:40px}
+.mov-panel .mov-st-page .mov-st-task p{line-height:1.6}
+.mov-panel .mov-st-page .mov-st-task video{max-width:100%}
 .mov-panel[data-rail=collapsed] .mov-panel-grid{grid-template-columns:minmax(0,1fr)}
 .mov-panel[data-layout=workspace] .mov-panel-toolbar{height:58px;padding-inline:max(2.4cqw,var(--mov-host-inset,0px)) 2.4cqw}
 .mov-panel[data-layout=project] .mov-panel-toolbar{padding-left:max(16px,var(--mov-host-inset,0px))}

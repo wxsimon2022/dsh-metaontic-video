@@ -1,4 +1,13 @@
 export const STYLE = `
+.mov-workbench .mov-ws-flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr));gap:8px;margin:14px 0}
+.mov-workbench .mov-ws-flow button.mov-wb-button{color:var(--wb-text);display:grid;gap:4px;height:auto;padding:10px 6px;white-space:normal;overflow-wrap:anywhere}
+.mov-workbench .mov-ws-flow button[aria-current=step]{border-color:var(--wb-primary);font-weight:600}
+.mov-workbench .mov-ws-flow small{color:var(--wb-muted)}
+.mov-workbench .mov-ws-flow :is([data-state=failed],[data-state=stale]) small{color:var(--wb-error)}
+.mov-workbench .mov-ws-costs{margin:14px 0;padding:12px;border:1px solid var(--wb-line);border-radius:10px}
+.mov-workbench .mov-ws-costs summary{cursor:pointer}
+.mov-workbench .mov-wb-content details p{white-space:pre-wrap;overflow-wrap:anywhere;max-height:15em;overflow:auto}
+@container(max-width:540px){.mov-workbench .mov-wb-center-head{flex-wrap:wrap}.mov-workbench .mov-wb-center-head h2{flex:1 0 100%}}
 .mov-workbench{height:100%;min-height:0;overflow:auto;padding:var(--wb-content-padding);container-type:inline-size;background:var(--wb-bg);scrollbar-gutter:stable}
 .mov-workbench[data-workbench-mode=sidebar]{height:auto;min-height:100%;overflow:visible}
 .mov-wb-actions,.mov-wb-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}

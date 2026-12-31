@@ -28,7 +28,7 @@ const GUIDE_URL = 'https://ai.mybfs.cn';
 /** 用真实面板依赖和隔离的本地存储渲染，避免不同测试共享工作区与草稿。 */
 function harness({ mode, writes, choice = null, idea = '清晨湖面', locale = 'zh', props = {}, logo = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40"/></svg>' } = {}) {
   const context = vm.createContext({ AbortController });
-  vm.runInContext(sourceOf('businesses/video-generation/client/locale'), context);
+  vm.runInContext(sourceOf('businesses/video-generation/client/locale-studio', 'businesses/video-generation/client/locale-workspace', 'businesses/video-generation/client/locale-settings', 'businesses/video-generation/client/locale'), context);
   const createSidebarPanel = loadPanel(choice, idea, mode, writes);
   const dictionaries = context.createDictionaries();
   const t = (key, args = {}) => String(dictionaries[locale][key] ?? key)
@@ -190,7 +190,7 @@ test('工作台集合会清理已确认的普通模式会话，缺投影的旧�
 
 test('项目预览只订阅选中会话，取消或打开失败释放宿主引用', async () => {
   const context = vm.createContext({ AbortController });
-  vm.runInContext(sourceOf('businesses/video-generation/client/workbench-theme', 'businesses/video-generation/client/workbench-sessions', 'businesses/video-generation/client/project-library', 'businesses/video-generation/client/commerce-workbench', 'businesses/video-generation/client/workspace-choice', 'businesses/video-generation/client/panel'), context);
+  vm.runInContext(sourceOf('businesses/video-generation/client/workbench-theme', 'businesses/video-generation/client/workbench-sessions', 'businesses/video-generation/client/project-library', 'businesses/video-generation/client/commerce-workbench', 'businesses/video-generation/client/workspace-choice', 'businesses/video-generation/client/panel-sessions', 'businesses/video-generation/client/panel'), context);
   const chat = {}, sent = [];
   const input = { state:{ getSnapshot:() => ({ draft:'', phase:'idle' }), subscribe:() => () => {} }, submit:() => sent.push('sent') };
   const binding = { ctx:{ get(name) { return name === 'conversation' ? { input:{ for(scope) { assert.equal(scope, binding.ctx); return input; } } } : undefined; } } };
@@ -391,7 +391,7 @@ test('未配置密钥时主入口引导设置，不启动付费创作', () => {
 
 test('最近项目按本地日期分组，未知日期放在更早', () => {
   const context = vm.createContext({});
-  vm.runInContext(sourceOf('businesses/video-generation/client/panel'), context);
+  vm.runInContext(sourceOf('businesses/video-generation/client/panel-sessions', 'businesses/video-generation/client/panel'), context);
   const now = new Date(2026, 11, 2, 10).getTime();
   const rows = [
     { id: 'today', updatedAt: new Date(2026, 11, 2, 1).getTime() },
@@ -489,7 +489,7 @@ test('feedback optimization uses the saved comment and an in-flight click never 
 
 test('最近项目按会话归组，历史完整、同名不同会话独立、旧会话不合并', () => {
   const context = vm.createContext({});
-  vm.runInContext(sourceOf('businesses/video-generation/client/panel'),context);
+  vm.runInContext(sourceOf('businesses/video-generation/client/panel-sessions', 'businesses/video-generation/client/panel'),context);
   const rows = [
     { id:'production:old', sessionId:'a', title:'同名', updatedAt:1 },
     { id:'production:b', sessionId:'b', title:'同名', updatedAt:2 },

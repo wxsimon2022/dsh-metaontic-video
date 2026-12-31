@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test, after } from 'node:test';
 import { build } from 'esbuild';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -19,7 +20,7 @@ export {estimateUsage} from './src/businesses/video-generation/workflow/costs.ts
 export {preflightGate,estimateArgsFor} from './src/businesses/video-generation/workflow/approval.ts';
 export {pickResumeOptions} from './src/businesses/video-generation/workflow/resume.ts';
 export {configTool} from './src/businesses/video-generation/tools/video-config.ts';
-export {finishKnownTask,guardedSubmit,reconcileSubmission,submissionIdentity} from './src/businesses/video-generation/providers/submissions.ts';
+export {finishSubmission,finishKnownTask,guardedSubmit,reconcileSubmission,submissionIdentity} from './src/businesses/video-generation/providers/submissions.ts';
 `,resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',outfile:path.join(temp,'plugin.mjs')});
 const api=await import(pathToFileURL(path.join(temp,'plugin.mjs')));
 after(()=>rm(temp,{recursive:true,force:true}));
@@ -133,7 +134,7 @@ test('uncertain image submission blocks duplicate POST and can link original tas
  await assert.rejects(api.reconcileSubmission(h.config,submissionId,'image-9',true),/同时/);
  globalThis.fetch=async()=>Response.json({error:{message:'not found'}},{status:404});
  await assert.rejects(api.reconcileSubmission(h.config,submissionId,'image-9',false),e=>e.requestPhase==='query'&&e.message.includes('防重记录'));
- for(const response of [{},{task_id:'image-10',status:'running'}]){
+ for(const response of [{},{id:10,status:'running'},{id:'image-10',status:'running'},{data:{id:'image-10',status:'running'}},{task_id:'image-10',status:'running'}]){
   globalThis.fetch=async()=>Response.json(response);
   await assert.rejects(api.reconcileSubmission(h.config,submissionId,'image-9',false),{code:'provider_bad_response'});
  }
@@ -746,4 +747,84 @@ test('角色图和转换缺风格时不先询问付费，不从角色类型猜�
  }
  assert.equal((await gate({operation:'create_character',subjectKind:'person',style:'水彩'})).kind,'deny');
  assert.equal(h.calls.length,0);
+}));
+
+test('media_submission only unlocks an uncertain record after explicit confirmation with taskId omitted',()=>fixture(async h=>{
+ const tool=h.tools.get('media_submission');
+ globalThis.fetch=async()=>{throw Error('offline');};
+ const err=await api.guardedSubmit(h.config,'/tasks',h.body).catch(e=>e);
+ assert.equal(err.code,'submission_unknown');
+ const args={action:'reconcile',submissionId:err.submissionId};
+ await assert.rejects(tool.execute(args),{code:'TOOL_INPUT_INVALID'});
+ await assert.rejects(tool.execute({...args,taskId:'',confirmedNotCreated:true}),{code:'TOOL_INPUT_INVALID'});
+ assert.equal((await tool.execute({...args,confirmedNotCreated:true})).status,'unlocked');
+}));
+
+test('late completion of a prior task cannot release a newer claim',()=>fixture(async h=>{
+ let posts=0;
+ globalThis.fetch=async()=>Response.json({task_id:'run-'+(++posts)});
+ const args=[h.config,'/tasks',h.body];
+ assert.equal((await api.guardedSubmit(...args)).task_id,'run-1');
+ await api.finishSubmission(...args,'run-1');
+ assert.equal((await api.guardedSubmit(...args)).task_id,'run-2');
+ await Promise.all([api.finishSubmission(...args,'run-1'),api.finishKnownTask(h.config,'run-1')]);
+ assert.equal((await api.guardedSubmit(...args)).task_id,'run-2');
+ assert.equal(posts,2);
+}));
+
+test('a pending channel lookup excludes simultaneous unlock and new submissions',()=>fixture(async h=>{
+ const args=[h.config,'/tasks',h.body];
+ globalThis.fetch=async()=>{throw Error('offline');};
+ const {submissionId}=await api.guardedSubmit(...args).catch(e=>e);
+ const started=Promise.withResolvers(), response=Promise.withResolvers();
+ globalThis.fetch=async()=>{started.resolve();return response.promise;};
+ const link=api.reconcileSubmission(h.config,submissionId,'original',false);
+ await started.promise;
+ try {
+  await assert.rejects(api.reconcileSubmission(h.config,submissionId,undefined,true),{code:'submission_unknown'});
+  await assert.rejects(api.guardedSubmit(...args),{code:'submission_unknown'});
+ } finally {
+  response.resolve(Response.json({data:{id:'original',status:'running'}}));
+ }
+ assert.equal((await link).status,'linked');
+ assert.equal((await api.guardedSubmit(...args)).task_id,'original');
+}));
+
+test('process exit during POST releases only the dead lock, never the submission claim',()=>fixture(async h=>{
+ const args=[h.config,'/tasks',{model:'interrupted'}];
+ const child=spawnSync(process.execPath,['--input-type=module','-e',`
+   import {guardedSubmit} from ${JSON.stringify(pathToFileURL(path.join(temp,'plugin.mjs')).href)};
+   globalThis.fetch=async()=>process.exit(33);
+   await guardedSubmit(...${JSON.stringify(args)});
+ `],{encoding:'utf8',timeout:10000});
+ assert.equal(child.status,33,child.stderr);
+ await assert.rejects(api.guardedSubmit(...args),{code:'submission_unknown'});
+ assert.equal(h.calls.length,0);
+}));
+
+test('a canvas claim cannot be reused by an unscoped tool or another node',()=>fixture(async h=>{
+ const args=[h.config,'/tasks',{model:'scoped'},undefined];
+ let posts=0;
+ globalThis.fetch=async()=>Response.json({task_id:'owned-'+(++posts)});
+ await api.guardedSubmit(...args,'canvas-node');
+ await assert.rejects(api.guardedSubmit(...args),{code:'submission_unknown'});
+ await assert.rejects(api.guardedSubmit(...args,'another-node'),{code:'submission_unknown'});
+ assert.equal((await api.guardedSubmit(...args,'canvas-node')).task_id,'owned-1');
+ assert.equal(posts,1);
+}));
+
+test('reconciliation rejects conflicting explicit IDs while allowing separate request IDs',()=>fixture(async h=>{
+ globalThis.fetch=async()=>{throw Error('offline');};
+ const {submissionId}=await api.guardedSubmit(h.config,'/tasks',{model:'conflict'}).catch(e=>e);
+ const link=()=>api.reconcileSubmission(h.config,submissionId,'paid',false);
+ for(const result of [
+  {task_id:'paid',data:{taskId:'other'}},
+  {id:'paid',data:{task_id:123},status:'running'},
+  {result:{task:{id:123}},status:'running'},
+ ]) {
+  globalThis.fetch=async()=>Response.json(result);
+  await assert.rejects(link(),{code:'provider_bad_response'});
+ }
+ globalThis.fetch=async()=>Response.json({id:'trace',data:{task_id:'paid',status:'running'}});
+ assert.equal((await link()).status,'linked');
 }));

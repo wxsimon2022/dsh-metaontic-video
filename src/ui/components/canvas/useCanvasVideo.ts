@@ -1,5 +1,6 @@
+import { pollingIds, pollingNode, sameRun, startPolling } from './task-polling.js';
 import { canvasId } from '../../../businesses/canvas/canvas-id.js';
-import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { videoRequest, type CanvasProject } from '../../../businesses/canvas/canvas-store.js';
 import { videoConfig, applyVideoRun, taskLocked } from '../../../businesses/canvas/video-flow.js';
 import type { CanvasNodeData, VideoInput, VideoRun, ExportRun } from '../../../businesses/canvas/types.js';
@@ -17,10 +18,10 @@ export function useCanvasVideo(current:MutableRefObject<CanvasProject>,
   const busy=useRef(new Set<string>());
   const opening=useRef(false);
   const mounted=useRef(false);
-  const find=(id:string)=>current.current.nodes.find(node=>node.id===id)?.data;
+  const find=(id:string)=>pollingNode(current.current.nodes, id)?.data;
   function apply(node:string,run:VideoRun) {
     const data=find(node);
-    if (!data || data.videoPending?.id!==run.id || JSON.stringify(data.videoPending.run)===JSON.stringify(run)) return;
+    if (!data || data.videoPending?.id!==run.id || sameRun(data.videoPending.run,run)) return;
     patch(node,applyVideoRun(data,run));
   }
   async function query(node:string, resume=false) {
@@ -31,6 +32,10 @@ export function useCanvasVideo(current:MutableRefObject<CanvasProject>,
       const run=await request(resume?'resume':'status',{id:pending.id});
       if (mounted.current) apply(node,run);
     } catch {
+      if (!resume && (!pending.run || pending.run.state === 'running')) {
+        if (mounted.current) apply(node,{...pending.run,id:pending.id,state:'running',message:'暂时无法查询，正在继续核对原视频任务。'});
+        return;
+      }
       if (mounted.current) apply(node,{...pending.run,id:pending.id,state:'unknown',message:'查询中断，请查原任务。'});
     } finally { busy.current.delete(pending.id); }
   }
@@ -61,17 +66,16 @@ export function useCanvasVideo(current:MutableRefObject<CanvasProject>,
   }
   useEffect(()=>{
     mounted.current=true;
-    const poll=()=>{
-      for(const node of current.current.nodes) {
-        if (node.data.exportRun?.state==='running') void exportClips(node.id);
-        const pending=node.data.videoPending;
-        if (pending && (!pending.run || pending.run.state==='running')) void query(node.id);
-      }
-    };
-    poll();
-    const timer=window.setInterval(poll,3500);
-    return ()=>{ mounted.current=false; window.clearInterval(timer); };
-  },[request]);
+    return ()=>{ mounted.current=false; };
+  },[]);
+  const nodes = current.current.nodes;
+  const videoIds = useMemo(() => pollingIds(nodes, 'video'), [nodes]);
+  useEffect(() => startPolling(videoIds, 3500, id => {
+    const data = find(id);
+    if (data?.exportRun?.state === 'running') void exportClips(id);
+    const pending = data?.videoPending;
+    if (pending && (!pending.run || pending.run.state === 'running')) void query(id);
+  }), [request, JSON.stringify(videoIds)]);
   async function reload() {
     try {
       const response=await request('models');

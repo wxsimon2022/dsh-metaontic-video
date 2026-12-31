@@ -23,83 +23,12 @@ const EMPTY_CURRENT_SESSION = {};
 const NO_SUBSCRIPTION = () => () => {};
 const NO_SNAPSHOT = () => undefined;
 import { createProjectLibrary, PROJECT_LIBRARY_CSS } from './project-library.js';
-import type { WorkbenchProjectRow } from '../../../shared/constants/workbench.js';
-import { isVideoWorkbenchSession } from './workbench-sessions.js';
+import { workbenchSessions, projectsByConversation, groupRecentProjects, connectWorkbenchSession, type PanelProject } from './panel-sessions.js';
+export { workbenchSessions, projectsByConversation, groupRecentProjects, connectWorkbenchSession };
 import { createCommerceWorkbench, readCommerceProducts, writeCommerceProducts } from './commerce-workbench.js';
 
 const EMPTY_ELIGIBLE = new Set<string>();
 function localStorageOrNull() { try { return typeof window !== 'undefined' ? window.localStorage : null; } catch { return null; } }
-export function workbenchSessions(snapshot: any, eligible: ReadonlySet<string>) {
-  return (snapshot?.ids || []).flatMap(id => {
-    const row = snapshot.byId?.[id];
-    if (!eligible.has(id) || !isVideoWorkbenchSession(row)) return [];
-    return [{ id, title: row.displayTitle || row.title || '', updatedAt: row.updatedAt, running: row.running === true }];
-  });
-}
-
-type PanelProject = Pick<WorkbenchProjectRow, 'id' | 'title' | 'updatedAt' | 'workType' | 'status' | 'seconds' | 'video' | 'progress' | 'cover' | 'createdAt' | 'canvasEligible'> & {
-  sessionId?: string;
-  projectId?: string;
-  kind?: string;
-  running: boolean;
-};
-
-// Only collapse navigation entries. The project library and detail reads keep the original IDs.
-export function projectsByConversation(rows: PanelProject[]) {
-  const groups = new Map<string, PanelProject[]>();
-  for (const row of [...rows].sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0))) {
-    const key = row.sessionId || row.id;
-    const group = groups.get(key);
-    if (group) group.push(row);
-    else groups.set(key, [row]);
-  }
-  return groups;
-}
-
-function projectDay(timestamp: number) {
-  const date = new Date(timestamp);
-  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
-}
-
-export function groupRecentProjects<T extends { updatedAt: number }>(rows: T[], now = Date.now()) {
-  const groups = [
-    { label: 'panelGroupToday', rows: [] as T[] },
-    { label: 'panelGroupYesterday', rows: [] as T[] },
-    { label: 'panelGroupWeek', rows: [] as T[] },
-    { label: 'panelGroupEarlier', rows: [] as T[] },
-  ];
-  const today = projectDay(now);
-  for (const row of rows) {
-    const age = row.updatedAt > 0 ? today - projectDay(row.updatedAt) : NaN;
-    groups[age <= 0 ? 0 : age === 1 ? 1 : age < 7 ? 2 : 3].rows.push(row);
-  }
-  return groups.filter(group => group.rows.length);
-}
-
-/** Open just the selected conversation and release it when the selection changes. */
-export async function connectWorkbenchSession(sessions: any, conversation: any, id: string, signal: AbortSignal) {
-  const reference = sessions.retain(id, { source: 'metaonticVideoWorkbench', signal });
-  try {
-    const binding = await reference.ready;
-    signal.throwIfAborted();
-    const chat = conversation.binding(binding).target('chat');
-    const sessionContext = binding?.ctx;
-    const sessionConversation = sessionContext?.get?.('conversation');
-    const input = typeof sessionConversation?.input?.for === 'function'
-      ? sessionConversation.input.for(sessionContext) : null;
-    let modelDirectory = null;
-    try {
-      const resolver = sessionContext?.get?.('modelDirectories');
-      modelDirectory = resolver?.directoryFor?.(id) || null;
-      if (modelDirectory) await modelDirectory.load();
-    } catch { /* Model selection is optional; never block the in-workbench conversation. */ }
-    return { binding, chat, input, modelDirectory, release: () => reference.release() };
-  } catch (error) {
-    reference.release();
-    throw error;
-  }
-}
-
 // Temporarily hide editor entry points while keeping existing media and tasks readable.
 const SHOW_CANVAS_ENTRY = false;
 
@@ -125,7 +54,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
     ]);
   }
 
-  function Preview({ connection, id, title, updatedAt, savedProject, openConversation }: any) {
+  function Preview({ connection, id, title, updatedAt, savedProject, openConversation, refreshFailed }: any) {
     const useChat = selector => selector(React.useSyncExternalStore(
       connection ? listener => connection.chat.subscribe(listener) : NO_SUBSCRIPTION,
       connection ? () => connection.chat.getSnapshot() : NO_SNAPSHOT, NO_SNAPSHOT,
@@ -148,7 +77,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       execution?.subscribe || NO_SUBSCRIPTION, execution?.getSnapshot || NO_SNAPSHOT, NO_SNAPSHOT,
     ));
     return h(ProjectWorkbench, {
-      sessionId: id, savedProject, useChat, useInput, inputActions:input, modelDirectory:connection?.modelDirectory, useSession, useVideoExecutions, previewTitle: title, updatedAt, openConversation,
+      sessionId: id, savedProject, refreshFailed, useChat, useInput, inputActions:input, modelDirectory:connection?.modelDirectory, useSession, useVideoExecutions, previewTitle: title, updatedAt, openConversation,
       loadEarlier: typeof session?.loadOlder === 'function' && typeof session.consumeOlder === 'function'
         ? async () => { await session.loadOlder({ deferConsumption: true }); await session.consumeOlder(); } : undefined,
     });
@@ -307,6 +236,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       if(value.length>4000) { setUploadError(t('panelFull'));return; }
       setIdea(value);setUploadError('');ideaInput.current?.focus();
     }
+    const [refreshTick, refreshCatalog] = React.useState(0);
     const [attempt, setAttempt] = React.useState(0);
     const [loaded, setLoaded] = React.useState(null);
     const eligible = React.useSyncExternalStore(
@@ -333,18 +263,40 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
         setCatalogPhase([403, 404, 405].includes(error?.status) ? 'legacy' : 'error');
       });
       return () => controller.abort();
-    }, [requestWorkbench, sessionSnapshot.phase, scope, attempt]);
+    }, [requestWorkbench, sessionSnapshot.phase, scope, attempt, refreshTick]);
+    // Refresh persisted outcomes independently of chat activity. Never rebind a session.
+    React.useEffect(() => {
+      if (!['ready','error'].includes(catalogPhase) || !['tasks','projects','project','works'].includes(view)) return;
+      const pending = catalog?.some(row => row.status === 'pending' || sessionSnapshot.byId?.[row.sessionId]?.running);
+      if (!pending && view !== 'tasks' && view !== 'project') return;
+      const refresh = () => { if (!document.hidden) refreshCatalog(n => n + 1); };
+      const timer = window.setInterval(refresh, pending && catalogPhase==='ready' ? 5000 : 15000);
+      document.addEventListener('visibilitychange', refresh);
+      return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
+    }, [view, catalogPhase, catalog, scope, sessionSnapshot]);
+    React.useEffect(() => {
+      if (view !== 'projects') return;
+      const shortcut = event => {
+        if (event.key !== '/' || event.ctrlKey || event.altKey || event.metaKey || event.isComposing ||
+            event.target?.closest?.('textarea,input,select,[contenteditable]')) return;
+        const root = event.target?.closest?.('.mov-panel');
+        const search = root?.querySelector('.mov-project-library input[type=search]');
+        if (search) { event.preventDefault(); search.focus(); }
+      };
+      document.addEventListener('keydown', shortcut);
+      return () => document.removeEventListener('keydown', shortcut);
+    }, [view]);
     const legacyRows = workbenchSessions(sessionSnapshot, eligible);
     const rawRows: PanelProject[] = catalog ? catalog.filter(row => sessionSnapshot.byId?.[row.sessionId]).map(row => {
       const session = sessionSnapshot.byId[row.sessionId];
       return { ...row, id:row.kind + ':' + row.id, projectId:row.id, running:session.running === true,
         title:row.title || session.displayTitle || session.title || '' };
     }) : legacyRows;
-    const rows = rawRows.map(row=>({...row,title:meta[row.id]?.name || row.title}));
+    const rows = rawRows.map(row=>({...row,pinned:!!meta[row.id]?.pinned,title:meta[row.id]?.name || row.title}));
     const live = rows.filter(row=>!meta[row.id]?.archive);
     const conversations = projectsByConversation(live);
     const [roleRevision,refreshRoles] = React.useState(0);
-    const roles:CharacterEntry[] = React.useMemo(()=>{ try { return listCharacters(); } catch { return []; } },[view,area,roleRevision]);
+    const roles:CharacterEntry[] = React.useMemo(()=>{ try { return listCharacters(); } catch { return []; } },[view,area,roleRevision,refreshTick]);
     React.useEffect(()=>{
       const pending = roles.filter(entry=>entry.data.pending && !['unknown','failed'].includes(entry.data.pending.run?.state));
       if (!pending.length) return;
@@ -363,12 +315,15 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
     const boards = React.useMemo(()=>{
       if (!['pickCanvas','target','tasks','assets','works','projects'].includes(view)) return [];
       try { return independentCanvases(currentCwd); } catch { return []; }
-    },[view,area,attempt,meta]);
+    },[view,area,attempt,meta,refreshTick]);
     const canvases = React.useMemo(()=>['tasks','assets','works'].includes(view) ?
       [...boards,...canvasRecords(live.filter(row=>sessionSnapshot.byId?.[row.sessionId]?.cwd===currentCwd))] : [],
       [boards,view,catalog,sessionSnapshot]);
-    const outputs = live.filter(row=>row.video && sessionSnapshot.byId?.[row.sessionId]?.cwd===currentCwd)
-      .map(row=>({localPath:row.video,name:row.title,kind:'video',output:true}));
+    const outputs = live.filter(row=>sessionSnapshot.byId?.[row.sessionId]?.cwd===currentCwd)
+      .flatMap(row=>[row.video,...(row.versions||[])].filter(Boolean).map(localPath=>({
+        sourceId:row.id,group:'project:'+row.id,localPath,name:row.title,kind:'video',output:true,
+        projectId:row.projectId,sessionId:row.sessionId,projectKind:row.kind,
+      })));
     const manage = (id:string,field:string,title='') => {
       const value = field==='name' ? window.prompt(t('stRename'),title)?.trim().slice(0,100) : !meta[id]?.[field];
       if (field==='name' && !value) return;
@@ -390,11 +345,12 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       void requestWorkbench({ action:'read', sessionId:active.sessionId, kind:active.kind, id:active.projectId }, controller.signal)
         .then(value => {
           if (!controller.signal.aborted) setDetail({ id:active.id, value });
-        }, () => {
-          if (!controller.signal.aborted) setDetail({ id:active.id, error:true });
+        }, error => {
+          if (!controller.signal.aborted) setDetail(old=>![403,404].includes(error?.status) && old?.id===active.id && old.value
+            ? {...old,refreshFailed:true} : {id:active.id,error:true});
         });
       return () => controller.abort();
-    }, [requestWorkbench, active?.id, active?.updatedAt, active?.sessionId && sessionSnapshot.byId?.[active.sessionId]?.updatedAt, attempt]);
+    }, [requestWorkbench, active?.id, active?.updatedAt, active?.sessionId && sessionSnapshot.byId?.[active.sessionId]?.updatedAt, attempt, refreshTick]);
     React.useEffect(() => {
       if (!active || typeof sessions?.retain !== 'function' || typeof conversation?.binding !== 'function') return;
       const controller = new AbortController();
@@ -618,7 +574,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
     const addAsset = item => {
       const localPath = item.localPath || item.url;
       if (!localPath || refs.length>=20) return setUploadError(t('studioLimit'));
-      if (!refs.some(r=>r.localPath===localPath)) setRefs(old=>[...old,{...item,localPath,cwd:currentCwd,workspaceId}]);
+      if (!refs.some(r=>r.localPath===localPath)) setRefs(old=>[...old,{name:item.name,kind:item.kind,id:item.id,url:item.url,runId:item.runId,localPath,cwd:currentCwd,workspaceId}]);
       navigate('home');
     };
     function projectActions(row:any,compact=false) {
@@ -627,6 +583,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
         row.video && h('a',{className:'mov-wb-button',href:localMediaUrl(row.video,document.baseURI),target:'_blank',rel:'noreferrer'},t('stPlay')),
         !meta[row.id]?.archive && CanvasPage && supportsProjectCanvas(row) && button('studioCanvas',()=>openCanvas(row)),
         !meta[row.id]?.archive && button(meta[row.id]?.star?'stUnstar':'stStar',()=>manage(row.id,'star')),
+        !compact && !meta[row.id]?.archive && button(meta[row.id]?.pinned?'wsUnpin':'wsPin',()=>manage(row.id,'pinned')),
         !compact && button('stRename',()=>manage(row.id,'name',row.title)),
         !compact && button(meta[row.id]?.archive?'stRestore':'stArchive',()=>manage(row.id,'archive')));
     }
@@ -729,7 +686,11 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       backToRoles:view === 'target' ? () => navigate('roles') : undefined,
       canvasAction:picking ? (row:PanelProject) => t(view === 'target' ? 'roleAdd' : hasCanvas(row.id) ? 'canvasOpen' : 'canvasCreate') : undefined,
       rows:picking ? live.filter(supportsProjectCanvas) : rows.filter(row=>filter==='archive'?meta[row.id]?.archive:!meta[row.id]?.archive && (filter!=='star'||meta[row.id]?.star)),
-      projectActions:picking ? undefined : projectActions, filter, setFilter, search, setSearch, selected,
+      archiveMany:picking ? undefined : (ids:string[]) => setMeta(old => {
+        const next={...old};
+        for (const id of ids) next[id]={...old[id],archive:filter!=='archive'};
+        return next;
+      }), projectActions:picking ? undefined : projectActions, filter, setFilter, search, setSearch, selected,
       library:picking ? canvasLibrary : library, setLibrary:picking ? setCanvasLibrary : setLibrary,
       selectProject:picking ? (id:string) => { const row = rows.find(item => item.id === id && supportsProjectCanvas(item)); if (row) openCanvas(row); } : selectProject,
       openConversation:(sessionId:string) => openWorkbenchSession?.(sessionId), showCreate,
@@ -742,7 +703,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
     const page = active
       ? canPreview
         ? h(Preview, { key:active.id, id:active.sessionId || active.id, connection:viewing?.connection,
-          savedProject:stored?.value, title:active.title, updatedAt:active.updatedAt,
+          refreshFailed:stored?.refreshFailed,savedProject:stored?.value, title:active.title, updatedAt:active.updatedAt,
           openConversation:() => openWorkbenchSession?.(active.sessionId || active.id) })
         : empty(previewError ? 'alert' : 'file', active.title || t('panelUntitled'),
           t(previewError ? 'panelPreviewUnavailable' : 'panelPreviewLoading'), [
@@ -750,10 +711,10 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
           ])
       : view === 'roles' ? h(StudioRoles, { upload:uploadAssets, revision:roleRevision, onChange:()=>refreshRoles(n=>n+1), query:roleQuery, setQuery:setRoleQuery,
           choose:CanvasPage ? (entry:CharacterEntry) => { navigate('target'); chooseRole(entry); } : undefined })
-      : (view==='assets'||view==='works') ? h(Assets,{key:area+view,works:view==='works',cwd:currentCwd,add:addAsset,outputs,canvases,busy:uploading,revision:assetRevision,
+      : (view==='assets'||view==='works') ? h(Assets,{key:area+view,works:view==='works',select:selectProject,requestWorkbench,openBoard:CanvasPage?openBoard:undefined,cwd:currentCwd,add:addAsset,outputs,canvases,busy:uploading,revision:assetRevision,
           upload:async files=>{setUploading(true);setUploadError('');try {await uploadAssets(files);setAssetRevision(n=>n+1);}
             catch {setUploadError(t('stAssetError'));}finally {setUploading(false);}}})
-      : view==='tasks' ? h(Tasks,{roles,showRoles:()=>navigate('roles'),rows:live,canvases,open:CanvasPage ? openBoard : undefined,select:selectProject,refresh:()=>setAttempt(n=>n+1)})
+      : view==='tasks' ? h(Tasks,{loading:catalogPhase==='loading',failed:catalogPhase==='error',roles,showRoles:()=>navigate('roles'),rows:live,canvases,open:CanvasPage ? openBoard : undefined,select:selectProject,refresh:()=>refreshCatalog(n=>n+1)})
       : picking ? h(Boards,{boards:boards.filter(item=>!meta[item.id]?.archive),open:openBoard,create:createBoard,manage,target:view==='target',projects})
       : view==='projects' ? h(React.Fragment,null,projects,CanvasPage && filter==='archive' && archivedBoards.map(({id,project})=>h('button',{key:id,className:'mov-wb-button',onClick:()=>manage(id,'archive')},t('stRestore'),' · ',project.name)))
       : view === 'commerce' ? commerceRoute === 'home' ? h(CommerceHome, { products:commerceProducts, projects:commerceRows.sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)), selectedProduct:commerceProductId,

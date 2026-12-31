@@ -7,8 +7,10 @@ export function filterProjectLibrary(rows: any[], search: string, { type, status
   const query = search.trim().toLocaleLowerCase();
   const timestamp = (project: any) => sort === 'created' ? project.createdAt : project.updatedAt;
   return rows.filter(project => (!type || project.workType === type) && (!status || project.status === status) &&
-    project.title.toLocaleLowerCase().includes(query))
+    query.split(/\s+/).every(word => [project.title, project.projectId, project.workType, project.status]
+      .some(value => String(value || '').toLocaleLowerCase().includes(word))))
     .sort((a, b) => {
+      if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
       const left = timestamp(a) || 0, right = timestamp(b) || 0;
       if (!left || !right) return right - left || a.title.localeCompare(b.title);
       return (sort === 'oldest' ? left - right : right - left) || a.title.localeCompare(b.title);
@@ -31,7 +33,7 @@ export function createProjectLibrary({ h, t }: any) {
         onError:event => { event.currentTarget.hidden = true; } }) : null);
   }
 
-  function ProjectItem({ row, active, selectProject, openConversation, canvasAction, projectActions }: any) {
+  function ProjectItem({ row, active, selectProject, openConversation, canvasAction, projectActions, check, checked }: any) {
     const date = new Date(row.updatedAt);
     const time = row.updatedAt > 0 && Number.isFinite(date.getTime())
       ? h('time', { dateTime:date.toISOString() }, dateFormat.format(date)) : null;
@@ -46,13 +48,13 @@ export function createProjectLibrary({ h, t }: any) {
         canvasAction && h('span', { className:'mov-ws-status' }, canvasAction(row)),
         h('span', { className:'mov-project-meta' }, row.workType ? h('span', null, workType(row.workType)) : null, time,
           row.status ? h('span', { className:'mov-ws-status', 'data-status':row.status }, stateTitle(row.status)) : null))),
-      projectActions?.(row),
+      check ? h('label',{className:'mov-st-actions'},h('input',{type:'checkbox',checked,onChange:check,'aria-label':title(row)}),t('wsSelect')) : projectActions?.(row),
       !canvasAction && h('button', { type:'button', className:'mov-project-actions mov-wb-button mov-ws-icon-button mov-panel-open',
         title:t('panelOpenConversation'), 'aria-label':t('panelOpenConversation'), onClick:() => openConversation(row.sessionId || row.id) }, icon('next')));
   }
 
   return function ProjectLibrary({ rows, search, setSearch, library, setLibrary, selected, selectProject,
-    openConversation, showCreate, failed, loading, retry, heading, description, backToRoles, canvasAction, projectActions, filter, setFilter }: any) {
+    openConversation, showCreate, failed, loading, retry, heading, description, backToRoles, canvasAction, projectActions, filter, setFilter, archiveMany }: any) {
     const options = (key: string) => [...new Set<string>(rows.map(row => row[key]).filter(Boolean))];
     const types = options('workType').sort((a,b) => workType(a).localeCompare(workType(b)));
     const statuses = options('status').sort((a,b) => stateTitle(a).localeCompare(stateTitle(b)));
@@ -64,8 +66,9 @@ export function createProjectLibrary({ h, t }: any) {
       status:statuses.includes(library.status) ? library.status : '',
     };
     const filtered = filterProjectLibrary(rows, search, effective);
+    const checked = library.bulk ? filtered.filter(row => library.checked?.includes(row.id)).map(row=>row.id) : [];
     const searching = Boolean(search.trim() || effective.type || effective.status);
-    const change = (next: object, reset = true) => setLibrary(prev => ({ ...prev, ...(reset ? { limit:PAGE_SIZE } : {}), ...next }));
+    const change = (next: object, reset = true) => setLibrary(prev => ({ ...prev, ...(reset ? { limit:PAGE_SIZE, checked:[] } : {}), ...next }));
     const clear = () => { setSearch(''); change({ type:'', status:'' }); };
     const control = (label: string, value: string, items: Array<[string, string]>, update: (value: string) => void) =>
       h('label', { className:'mov-project-select' }, h('span', null, label),
@@ -82,8 +85,12 @@ export function createProjectLibrary({ h, t }: any) {
         h('button', { type:'button', className:'mov-wb-button mov-ws-primary', 'data-primary':'', onClick:showCreate },
           icon('plus'), t('panelNewCreation'))),
       projectActions && h('div',{className:'mov-st-actions'},['all','star','archive'].map(key=>h('button',{
-        type:'button',className:'mov-wb-button'+(filter===key?' mov-ws-primary':''),key,'aria-pressed':filter===key,onClick:()=>{setFilter(key);clear();}
-      },t('stFilter_'+key))),h('small',null,t('stLocal'))),
+        type:'button',className:'mov-wb-button'+(filter===key?' mov-ws-primary':''),key,'aria-pressed':filter===key,onClick:()=>{setFilter(key);clear();change({bulk:false});}
+      },t('stFilter_'+key))),h('small',null,t('stLocal')),
+        archiveMany && rows.length>0 && action(t(library.bulk?'wsCancel':'wsBatch'),()=>change({bulk:!library.bulk,checked:[]},false)),
+        library.bulk && checked.length>0 && action(t(filter==='archive'?'stRestore':'stArchive')+' ('+checked.length+')',()=>{
+          archiveMany(checked); change({bulk:false});
+        })),
       rows.length ? h('div', { className:'mov-project-toolbar' },
         types.length || statuses.length ? h('div', { className:'mov-project-filters' },
           types.length ? control(t('projectLibraryType'), effective.type, [['', t('projectLibraryAllTypes')], ...types.map(id => [id, workType(id)] as [string, string])],
@@ -92,7 +99,7 @@ export function createProjectLibrary({ h, t }: any) {
             status => change({ status })) : null) : null,
         h('div', { className:'mov-project-tools' },
           h('label', { className:'mov-ws-search' }, icon('search'),
-            h('input', { type:'search', value:search, 'aria-label':t('panelSearchProjects'), placeholder:t('panelSearchProjects'),
+            h('input', { type:'search', value:search, 'aria-label':t('panelSearchProjects'), placeholder:t('panelSearchProjects'), 'aria-keyshortcuts':'/', onKeyDown:e=>{if(e.key==='Escape'){setSearch('');change({});}},
               onChange:event => { setSearch(event.target.value); change({}); } })),
           control(t('projectLibrarySort'), effective.sort, [
             ['updated', t('projectLibraryUpdated')],
@@ -109,7 +116,9 @@ export function createProjectLibrary({ h, t }: any) {
       loading && !rows.length ? h('div', { className:'mov-ws-empty', role:'status' },
         h('span', { className:'mov-panel-spinner', 'aria-hidden':true }), t('projectLibraryLoading'))
         : filtered.length ? h('ul', { className:'mov-project-results', 'data-mode':library.mode },
-          filtered.slice(0, effective.limit).map(row => h(ProjectItem, { key:row.id, row, active:selected === row.id, selectProject, openConversation, canvasAction, projectActions })))
+          filtered.slice(0, effective.limit).map(row => h(ProjectItem, { key:row.id, row, checked:checked.includes(row.id),
+            check:library.bulk && archiveMany ? ()=>setLibrary(prev=>({...prev,checked:prev.checked?.includes(row.id)
+              ? prev.checked.filter(id=>id!==row.id) : [...(prev.checked||[]),row.id]})) : undefined, active:selected === row.id, selectProject, openConversation, canvasAction, projectActions })))
           : searching ? empty('search', t('panelNoMatch'), t('projectLibraryNoMatchDetail'), action(t('projectLibraryClear'), clear))
             : !failed ? empty('folder', t('panelNoProjects'), t('projectLibraryEmptyDetail'), action(t('panelNewCreation'), showCreate)) : null,
       filtered.length > effective.limit ? h('footer', { className:'mov-project-load' },

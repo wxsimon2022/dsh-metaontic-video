@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildSync } from 'esbuild';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { createDictionaries } from '../src/businesses/video-generation/client/locale.ts';
+import { api } from './module-test-api.mjs';
 
 const { outputFiles } = buildSync({
   entryPoints:['src/businesses/video-generation/client/panel.ts'],
@@ -12,7 +12,7 @@ const { outputFiles } = buildSync({
 });
 const { createSidebarPanel } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 
-for (const [lang, dictionary] of Object.entries(createDictionaries())) {
+for (const [lang, dictionary] of Object.entries(api.createDictionaries())) {
   test('video studio renders localized controls and a real empty state (' + lang + ')', () => {
     const render = CanvasPage => {
       const { VideoPanel } = createSidebarPanel({

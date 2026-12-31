@@ -50,7 +50,7 @@ async function generateSeedreamImageCore(liveConfig, body, signal, existingTaskI
       const task = await readTask(taskPath);
       const status = extractStatus(task) || '';
       if (FAILED_STATES.has(status)) {
-        if (body) await finishSubmission(config, `${prefix}/tasks/doubao`, body);
+        if (body) await finishSubmission(config, `${prefix}/tasks/doubao`, body, taskId);
         else await finishKnownTask(config, taskId);
         throw Object.assign(new Error(`图片生成失败：${task?.fail_reason || task?.error?.message || status}`), { terminal: true, code: 'provider_failed', requestPhase: 'query' });
       }
@@ -63,7 +63,7 @@ async function generateSeedreamImageCore(liveConfig, body, signal, existingTaskI
     await progress.onCompleted?.(completed);
     // 有业务断点时，先保存图片结果再释放防重；独立工具保留记录，重复调用只查询原任务。
     if (progress.onCompleted) {
-      if (body) await finishSubmission(config, `${prefix}/tasks/doubao`, body);
+      if (body) await finishSubmission(config, `${prefix}/tasks/doubao`, body, taskId);
       else await finishKnownTask(config, taskId);
     }
     return completed;
