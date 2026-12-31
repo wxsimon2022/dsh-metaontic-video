@@ -462,3 +462,15 @@ test('主体和画幅的明确别名统一保存，互相矛盾的画幅仍拒�
   assert.equal(next.choice,'not_needed');
   await assert.rejects(tool.execute({...args,ratio:'竖屏16:9'},exec),{code:'INVALID_RATIO'});
 }));
+
+test('四个明确标号的镜头可精确归入一个生成段，不能跨段拆镜', () => {
+  for (const title of ['镜头编号', '分镜号', '镜次', 'Shot No.', '镜号']) {
+    const script = ['| '+title+' | 画面 | 时长 |','|---|---|---|',
+      ...[1.1,2.2,3.3,3.4].map((s,i)=>'| '+(i+1)+' | 画面'+i+' | '+s+'秒 |')].join('\n');
+    const {rows} = api.validateStoryboardPlan(script,[{seconds:10}]);
+    assert.equal(rows.length,1);
+    assert.match(rows[0].visual,/画面0.*画面1.*画面2.*画面3/);
+    assert.throws(()=>api.validateStoryboardPlan(script,[{seconds:5},{seconds:5}]),{diagnosticReason:'ROW_COUNT'});
+    assert.throws(()=>api.validateStoryboardPlan(script.replace(title,'生成段'),[{seconds:10}]),{diagnosticReason:'ROW_COUNT'});
+  }
+});

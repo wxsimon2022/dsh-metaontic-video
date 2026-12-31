@@ -136,3 +136,10 @@ test('一次报告所有超限的创作配置，重复 ID 不占多个名额', (
   assert.throws(()=>api.resolveCreativeProfile({narrative:'linear',Narrative:'interview'}),/INVALID_CREATIVE_SELECTION/);
   assert.deepEqual(api.resolveCreativeProfile({ narrative: ['linear', ' LINEAR ', 'linear'] }).selected.narrative, ['linear']);
 });
+
+test('创作选项兼容空格和连字符，仍拒绝未知值与冲突', () => {
+  assert.deepEqual(api.resolveCreativeProfile({genres:['Short-Drama','short drama'], narrative:'First Person'}),
+    api.resolveCreativeProfile({genres:'short_drama', narrative:'first_person'}));
+  assert.throws(()=>api.resolveCreativeProfile({genres:'unknown-type'}),/INVALID_CREATIVE_SELECTION/);
+  assert.throws(()=>api.resolveCreativeProfile({cinematography:'single-take',narrative:'montage'}),/CREATIVE_PROFILE_CONFLICT/);
+});

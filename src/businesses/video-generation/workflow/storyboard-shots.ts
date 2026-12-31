@@ -123,7 +123,7 @@ function groupShots(rows: any[], plan: Array<{seconds:number}>) {
     }
     if (!shots.length || Math.abs(elapsed - step.seconds) > 1e-6) return rows;
     grouped.push(shots.length === 1 ? shots[0] : {
-      ...shots[0], duration: elapsed, camera: shots[0].camera,
+      ...shots[0], duration: Number(step.seconds), camera: shots[0].camera,
       visual: shots.map((shot,i) => `镜头${i+1}：${shot.duration}秒 ${shot.camera} ${shot.visual}`).join('；'),
       dialogue: shots.flatMap(shot => shot.dialogue), sfx: shots.map(shot => shot.sfx).filter(Boolean).join('；'),
     });
@@ -137,7 +137,7 @@ export function validateStoryboardPlan(script: string, plan: Array<{ kind?: stri
   const errors = [...table.errors];
   const expectedRows = Array.isArray(plan) ? plan : [];
   if (!errors.length && expectedRows.length && table.rows.length > expectedRows.length
-      && table.header.some(value => /^(镜号|镜头号?|分镜编号|shot)$/i.test(value))) {
+      && table.header.some(value => /^(?:镜号|镜次|(?:镜头|分镜)(?:编号|序号|号)?|shot(?:\s*(?:no\.?|number|#))?)$/i.test(value))) {
     table.rows = groupShots(table.rows, expectedRows);
   }
   if (table.rows.length !== expectedRows.length) {

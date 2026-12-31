@@ -36,7 +36,12 @@ function canonicalDimensionKey(key:string) {
 function canonicalOptionId(dimension:Dimension, value:unknown) {
   if (typeof value !== 'string') return value;
   const text=value.trim();
-  return Object.keys(REGISTRY[dimension]).find(id=>id.toLowerCase()===text.toLowerCase()) ?? text;
+  const ids = Object.keys(REGISTRY[dimension]);
+  const lower = text.toLowerCase();
+  const canonical = lower.replace(/[ -]+/g, '_');
+  return ids.find(id => id.toLowerCase() === lower)
+    ?? ids.find(id => id.toLowerCase() === canonical)
+    ?? text;
 }
 
 function selections(input: unknown): Selection {
