@@ -34,3 +34,20 @@ for (const [lang, dictionary] of Object.entries(api.createDictionaries())) {
     assert.ok(!render(undefined).includes('>' + dictionary.studioCanvas + '<'));
   });
 }
+
+test('template recommendations respect frequency, recency, reset and workspace history bounds',async()=>{
+  const bundle=buildSync({entryPoints:['src/businesses/video-generation/client/template-memory.ts'],bundle:true,format:'esm',write:false});
+  const {rememberTemplate:add,recommendedTemplates:rank}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+  let state=add({},'city');
+  assert.deepEqual(rank(state).frequent,[]);
+  for(const id of ['vlog','city','vlog']) state=add(state,id);
+  assert.deepEqual(rank(state).order.slice(0,2),['vlog','city']);
+  assert.equal(new Set(rank(state).order).size,8);
+  assert.equal(rank(add(state,'city')).order[0],'city');
+  for(let i=0;i<20;i++) state=add(state,'product');
+  assert.equal(state.history.length,20);
+  assert.deepEqual(rank(state).frequent,['product']);
+  assert.deepEqual(rank({history:['unknown','unknown']}).frequent,[]);
+  assert.deepEqual(add({enabled:false,history:[]},'city'),{enabled:false,history:[]});
+  assert.equal(rank({history:[]}).order[0],'drama');
+});

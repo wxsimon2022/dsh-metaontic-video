@@ -1,3 +1,4 @@
+import { rememberTemplate, recommendedTemplates } from './template-memory.js';
 import { normalizeCredential } from '../../media/providers/credential.js';
 import { createHostHeaderRef } from '../../../ui/host-header.js';
 import { studioLayout, LAYOUT_CSS, DESIGN_CSS } from './studio-layout.js';
@@ -5,7 +6,7 @@ import { imageRequest } from '../../canvas/canvas-store.js';
 import { coverage, presets, canvasBrief } from '../director/coverage.js';
 import { pronunciation } from '../../canvas/production.js';
 import { finishLibraryImage, voiceDirection } from '../../canvas/characters.js';
-import { supportsProjectCanvas, independentCanvases, StudioRoleError, mentioned, newBoard, replaceTemplate, roleReference, roleReferences, useStudioValue, workspaceTarget } from './studio-state.js';
+import { supportsProjectCanvas, independentCanvases, StudioRoleError, mentioned, newBoard, replaceTemplate, roleReference, roleReferences, readLocal, studioKey, useStudioValue, workspaceTarget } from './studio-state.js';
 import { studioPages, canvasRecords } from './studio-pages.js';
 import { composerTools } from './studio-composer.js';
 import { STUDIO_TOOLS_CSS } from './studio-theme.js';
@@ -223,6 +224,11 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
     const searchToggle = React.useRef(null);
     const [search, setSearch] = React.useState('');
     const [idea, setIdea, draftFailed] = useStudioValue(React,area+'idea','');
+    const memoryKey=area+'templateMemory';
+    const memoryWorkspace=workspaceId;
+    const [memory,setMemory,memoryFailed]=useStudioValue(React,memoryKey,{enabled:true,history:[]});
+    const personalize=Boolean(workspaceId || currentCwd) && mode!=='image' && mode!=='canvas';
+    const {frequent,order}=recommendedTemplates(personalize?memory:{});
     const templateText=(id:string)=>'【'+t('panelTemplate')+' · '+t('panelQuick_'+id)+'】'+t('panelIdeaSeed_'+id);
     const selectedTemplate=presets.find(id=>idea.split('\n').some(line=>line.startsWith(templateText(id))));
     const subject=selectedTemplate?replaceTemplate(idea,[templateText(selectedTemplate)],'',true):idea.trim();
@@ -421,7 +427,15 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
         });
         const prompt = [mode==='video' && t('stVideoSeed'),mode==='image'?subject:idea.trim(),reading, settings.filter(Boolean).join(' · '),...profiles,
           ...refs.map(ref=>'@'+JSON.stringify(ref.localPath))].filter(Boolean).join('\n');
-        await startNativeConversation(prompt,mode==='image'?'image-creator':'video-director');
+        const started=await startNativeConversation(prompt,mode==='image'?'image-creator':'video-director');
+        if (started!==false && personalize && selectedTemplate && memoryWorkspace===workspaceId && memory.enabled!==false) {
+          // Opening the conversation may already have unmounted the workbench.
+          const latest=readLocal(memoryKey,{}).value ?? memory;
+          const next=rememberTemplate(latest,selectedTemplate);
+          try { localStorage.setItem(studioKey+memoryKey,JSON.stringify({value:next})); }
+          catch { /* The mounted hook retries and reports persistence failures. */ }
+          setMemory(next);
+        }
       }
       catch (error) {
         if (error instanceof StudioRoleError) setUploadError(t(error.key)+' @'+error.message);
@@ -638,12 +652,17 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       uploading || uploadError ? h('p', { key:'upload', role:'status', className:uploadError ? 'mov-panel-start-error' : '' },
         uploading ? t('studioUploading') : uploadError) : null,
       h('section', { key:'templates', className:'mov-studio-templates', 'aria-label':t('panelQuickCreation') }, [
-        ...(mode==='image'?[]:more?[...presets,'scenery','free']:presets.slice(0,4)).map(id=>h('button',{key:id,type:'button',
+        ...(mode==='image'?[]:more?[...order,'scenery','free']:order.slice(0,4)).map(id=>h('button',{key:id,type:'button',
           className:'mov-wb-button','aria-pressed':selectedTemplate===id,title:t('panelIdeaSeed_'+id),
-          onClick:()=>choosePreset(id)},icon(icons[id]),t('panelQuick_'+id))),
+          onClick:()=>choosePreset(id)},icon(icons[id]),frequent.some(key=>key===id)?t('panelFrequent')+t('panelQuick_'+id):t('panelQuick_'+id))),
         mode!=='image' && h('button', { key:'more', type:'button', className:'mov-wb-button', 'aria-expanded':more, onClick:() => setMore(!more) },
           icon('grid'), t(more ? 'studioLess' : 'studioMore'), icon(more ? 'up' : 'next')),
       ]),
+      personalize && more && h('div',{key:'memory',className:'mov-cmd-row',style:{flexWrap:'wrap'}},
+        h('label',null,h('input',{type:'checkbox',checked:memory.enabled!==false,
+          onChange:e=>setMemory({enabled:e.currentTarget.checked,history:[]})}),t('panelMemory')),
+        h('button',{type:'button',className:'mov-wb-button',onClick:()=>setMemory({enabled:memory.enabled!==false,history:[]})},t('panelForget'))),
+      personalize && memoryFailed && h('p',{key:'memoryError',role:'status'},t('panelMemoryError')),
       selectedTemplate && preview.length>0 && mode!=='image' && h('details',{key:'beats',open:true,style:{fontSize:13,lineHeight:1.65}},
         h('summary',{style:{cursor:'pointer'}},t('panelPreview')+' · '+t('panelQuick_'+selectedTemplate)+' · '+previewSeconds+'s'+(spec.duration?'':' · '+t('panelExample'))),
         h('ol',null,preview.map(row=>
