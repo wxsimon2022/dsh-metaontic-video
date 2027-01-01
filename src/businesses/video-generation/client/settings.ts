@@ -56,7 +56,7 @@ function makePage({ form, t, manager }) {
                 headers:{'X-Mov-Settings':'1'}, signal:controller.signal,
               });
               const label = response.ok && (await response.json())?.deviceLabel;
-              if (active) setDeviceLabel(typeof label === 'string' && /^(?:dsh-)?[a-f0-9]{12}$/.test(label) ? label : null);
+              if (active) setDeviceLabel(typeof label === 'string' && /^dsh-[a-f0-9]{12}$/.test(label) ? label : null);
             } catch { if (active) setDeviceLabel(null); }
             finally { clearTimeout(timer); }
           })();
@@ -482,7 +482,7 @@ function makePage({ form, t, manager }) {
 .mov-page .mov-version-card .mov-card-title { font-size:14px; line-height:1.4; }
 .mov-page .mov-version-identity { display:flex; flex-flow:row wrap; align-items:center; gap:4px 12px; min-width:0; }
 .mov-page .mov-device-label { display:flex; align-items:center; flex-wrap:wrap; gap:4px 7px; font-size:12px; }
-.mov-page .mov-device-label code { font:inherit; font-family:ui-monospace,monospace; user-select:all; -webkit-user-select:all; }
+.mov-page .mov-device-label code { min-width:0; max-width:100%; overflow-wrap:anywhere; white-space:normal; font:inherit; font-family:ui-monospace,monospace; user-select:all; -webkit-user-select:all; }
 .mov-page .mov-device-label button { min-width:3.5em; font:inherit; color:${TOKENS.accent || TOKENS.primaryFill}; padding:2px; background:none; border:0; cursor:pointer; }
 .mov-page .mov-device-label button:hover { text-decoration:underline; }
 .mov-page .mov-version-card .mov-current-version { flex:0 1 auto; min-height:24px; padding:2px 8px; border-radius:999px; background:var(--dsw-alias-interactive-bg-hover, #f0f0f2); }

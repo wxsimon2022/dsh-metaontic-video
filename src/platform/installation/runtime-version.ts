@@ -69,7 +69,7 @@ export function registerDeviceLabel(ctx: any, readLabel: () => Promise<string | 
         return res.end('{}');
       }
       const deviceLabel = await readLabel().catch(() => null);
-      if (!deviceLabel || !/^(?:dsh-)?[a-f0-9]{12}$/.test(deviceLabel)) { res.statusCode = 503; return res.end('{}'); }
+      if (!deviceLabel || !/^dsh-[a-f0-9]{12}$/.test(deviceLabel)) { res.statusCode = 503; return res.end('{}'); }
       res.end(JSON.stringify({deviceLabel}));
     }});
   });

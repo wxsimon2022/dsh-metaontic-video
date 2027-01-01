@@ -171,7 +171,7 @@ test('重置插件仅清空设置，新旧设备ID和两个本地身份文件保
       await mkdir(dir,{recursive:true});
       if (legacy) await writeFile(files[0],JSON.stringify({installationId:'42acda42-69d1-49d9-b60a-955ba8da12b4'}));
       const label = await api.analyticsDeviceLabel();
-      assert.match(label, legacy ? /^[a-f0-9]{12}$/ : /^dsh-[a-f0-9]{12}$/);
+      assert.match(label, /^dsh-[a-f0-9]{12}$/);
       const readBoth = () => Promise.all(files.map(file=>readFile(file,'utf8')));
       const before = await readBoth();
       const h = setup(false,{state:{metaonticApiKey:'test-key'}});

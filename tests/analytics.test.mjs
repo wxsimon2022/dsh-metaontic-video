@@ -65,7 +65,7 @@ test('身份文件坏掉或对不上时按主文件为准并自愈，两边都�
   await writeFile(identityPath(root, 'analytics-anchor.json'), JSON.stringify({ installationId: good }));
   await writeFile(identityPath(root), 'not json at all');
   assert.equal(await api.analyticsIdentity(), good);
-  assert.equal(await api.analyticsDeviceLabel(),createHash('sha256').update(good).digest('hex').slice(0,12));
+  assert.equal(await api.analyticsDeviceLabel(),'dsh-'+createHash('sha256').update(good).digest('hex').slice(0,12));
   assert.equal((await readIdentityFile(identityPath(root))).installationId, good);
   // 两个文件对不上（备份还原 / 手改）：主文件为准，锚点被对齐。
   const clash = path.join(root, '冲突 宿主');

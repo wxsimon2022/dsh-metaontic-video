@@ -60,7 +60,7 @@ export async function analyticsIdentity() {
       }
       const existing = present[0] || present[1];
       const id = existing?.id || randomUUID();
-      // Only new installations get a prefix. Preserve the format if either copy survives.
+      // Keep the on-disk marker for compatibility with older plugin versions.
       const prefixed = !existing || present.some(record => record?.id === id && record.prefixed);
       const stored = {installationId:id, ...(prefixed ? {labelPrefix:'dsh-'} : {})};
       for (const [index, file] of files.entries()) {
@@ -71,7 +71,6 @@ export async function analyticsIdentity() {
           await rename(temporary, file);
         } finally { await unlink(temporary).catch(() => {}); }
       }
-      if (prefixed) (state.prefixedIds ||= new Set()).add(id);
       return id;
     } finally { await release?.(); }
   })().catch(() => { state.identities.delete(dir); return null; }));
@@ -81,8 +80,7 @@ export async function analyticsIdentity() {
 export async function analyticsDeviceLabel() {
   const id = await analyticsIdentity();
   if (!id) return null;
-  const original = createHash('sha256').update(id.toLowerCase()).digest('hex').slice(0,12);
-  return processState().prefixedIds?.has(id) ? 'dsh-' + original : original;
+  return 'dsh-' + createHash('sha256').update(id.toLowerCase()).digest('hex').slice(0, 12);
 }
 
 /** 先独占落盘再排队：结果未知也不重报，跨进程/更新/普通重装复用标记。 */
