@@ -1,3 +1,4 @@
+import { imageUrl } from '../../canvas/image-url.js';
 import { videoRequest } from '../../canvas/canvas-store.js';
 import { mentioned, roleReference } from './studio-state.js';
 import { localMediaUrl, remoteMediaUrl } from './media-preview.js';
@@ -40,7 +41,7 @@ export function composerTools({React, h, t}:any) {
 
   function References({refs,remove}:any) {
     return refs.length ? h('div',{className:'mov-st-refs'}, refs.map((ref,i) => {
-      const url = localMediaUrl(ref.localPath,document.baseURI) || remoteMediaUrl(ref.url);
+      const url = ref.runId ? imageUrl(ref) : localMediaUrl(ref.localPath,document.baseURI) || remoteMediaUrl(ref.url);
       return h('div',{key:i},
         url && (ref.kind==='video' || /\.(webm|mp4|mov)$/i.test(ref.name)
           ? h('video',{src:url,controls:true,preload:'metadata'}) : h('img',{src:url,alt:ref.name})),

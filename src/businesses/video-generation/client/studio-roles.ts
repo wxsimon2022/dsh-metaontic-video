@@ -1,3 +1,4 @@
+import { imageUrl } from '../../canvas/image-url.js';
 import { finishLibraryImage, listCharacters, newCharacter, removeCharacter, type CharacterEntry } from '../../canvas/characters.js';
 import type { CanvasNodeData } from '../../canvas/types.js';
 import { imageRequest } from '../../canvas/canvas-store.js';
@@ -48,7 +49,7 @@ export function createStudioRoles({ React, h, t }: any) {
         const waiting = job && job.run?.state!=='failed';
         return h('article', { key:entry.id },
           h('button', { className:'mov-role-card', disabled:waiting, onClick:() => edit(entry.data), title:t('roleProfile') },
-            h('span', null, Array.from(name)[0], image && h('img', { src:image.url, alt:'', loading:'lazy',
+            h('span', null, Array.from(name)[0], image && h('img', { src:imageUrl(image), alt:'', loading:'lazy',
               referrerPolicy:'no-referrer', onError:event => { event.currentTarget.hidden = true; } })),
             h('strong', null, name), h('small', null, role || t('roleUnknown')),
             h('small',null,t('stSet'),' ',characterSet(entry.data).count,'/',essentials.length)),

@@ -1,3 +1,4 @@
+import { imageUrl } from '../../../businesses/canvas/image-url.js';
 import { useEffect, useRef, useState } from 'react';
 import type { ImageRef } from '../../../businesses/canvas/types.js';
 
@@ -5,8 +6,8 @@ export function MediaImage({ image, large = false }: { image: ImageRef; large?: 
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   return <span className={large ? 'mov-canvas-media mov-canvas-media-large' : 'mov-canvas-media'}>
-    {!ready && <span role="status">{failed ? '图片无法加载' : '正在加载图片…'}</span>}
-    {!failed && <img src={image.url} alt={image.name} draggable={false} loading={large ? 'eager' : 'lazy'}
+    {!ready && <span role="status">{failed ? '图片无法加载，请重新上传原图' : '正在加载图片…'}</span>}
+    {!failed && <img src={imageUrl(image)} alt={image.name} draggable={false} loading={large ? 'eager' : 'lazy'}
       onLoad={() => setReady(true)} onError={() => setFailed(true)} />}
   </span>;
 }
@@ -18,7 +19,7 @@ export function ImagePreview({ image, preview }: { image: ImageRef; preview: (im
 }
 
 export function ImageDownload({ image }: { image: ImageRef }) {
-  return <a href={image.url} target="_blank" rel="noreferrer" download={image.name}>下载／打开原图</a>;
+  return <a href={imageUrl(image)} target="_blank" rel="noreferrer" download={image.name}>下载／打开原图</a>;
 }
 
 export type PreviewItem=ImageRef & {video?:boolean};
@@ -63,7 +64,7 @@ export function MediaDialog({image,items,close}:{image:PreviewItem;items:Preview
         <button title="恢复适应窗口" onClick={()=>setZoom(1)}>{Math.round(zoom*100)}%</button>
         <button aria-label="放大图片" disabled={zoom>=4} onClick={()=>scale(.25)}>＋</button>
       </>}
-      <a href={item.url} target="_blank" rel="noreferrer" download>打开原件</a>
+      <a href={item.video ? item.url : imageUrl(item)} target="_blank" rel="noreferrer" download>打开原件</a>
       <button disabled={gallery.length<2} onClick={()=>step(1)}>下一个 →</button>
     </footer>
   </dialog>;

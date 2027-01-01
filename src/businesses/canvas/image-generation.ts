@@ -9,7 +9,7 @@ import path from 'node:path';
 import { dshHome } from '../../shared/paths/index.js';
 import { DATA_DIR, SEEDREAM_MODELS } from '../../shared/constants/plugin.js';
 import { assertConfigured, imageConfig, isVolcengine, resolveApiKey, resolveBaseUrl } from '../media/providers/connection.js';
-import { relayRequest } from '../media/providers/transport.js';
+import { canvasOriginal } from './image-original.js';
 import { checkConnections } from '../media/providers/connection-check.js';
 import { generateSeedreamImage } from '../image-generation/providers/seedream.js';
 import { submissionIdentity, submissionRecordId, readSubmission } from '../media/providers/submissions.js';
@@ -79,6 +79,11 @@ export function createCanvasImageService(ctx, liveConfig) {
           run.state = 'complete';
           run.completedAt = new Date().toISOString();
           await save();
+          try { await canvasOriginal(root,run.id,run,config); }
+          catch {
+            run.message='图片已生成，本地保存失败。请检查磁盘空间或手动保存原图，勿重复生成。';
+            await save();
+          }
         },
       });
     } catch (error) {
@@ -114,6 +119,10 @@ export function createCanvasImageService(ctx, liveConfig) {
   expiry.unref();
   return {
     dispose() { clearInterval(expiry); offers.clear(); },
+    async readImage(id:string) {
+      if (!validId(id)) throw Error('图片编号无效');
+      return canvasOriginal(root,id,await load(id),liveConfig);
+    },
     async fetch(request: Request) {
       const reply = (data, status = 200) => Response.json(data, { status, headers:{ 'Cache-Control':'no-store' } });
       try {
@@ -181,18 +190,11 @@ export function createCanvasImageService(ctx, liveConfig) {
                 const url=source.image?.url;
                 if (source.state!=='complete' || !url) throw Error();
                 originalImages.push(url);
-                if (source.taskId && source.connection===submissionIdentity(snapshot) && new URL(url).searchParams.has('access')) {
-                  // Only read the original task's image. Never create another task to renew a signed link.
-                  const prefix=/\/v1$/i.test(resolveBaseUrl(snapshot))?'':'/v1';
-                  const result=await relayRequest(snapshot,prefix+'/tasks/'+encodeURIComponent(source.taskId)+'/artifacts',
-                    {signal:AbortSignal.timeout(12000)});
-                  const fresh=Array.isArray(result?.artifacts) && result.artifacts.find(item=>
-                    /image/i.test(String(item?.type)) && /^https?:\/\//i.test(String(item?.content_url)));
-                  if (!fresh) throw Error();
-                  images.push(fresh.content_url);
-                } else images.push(url);
+                const original=await canvasOriginal(root,ref.runId,source,snapshot);
+                if (original.bytes.length>8*1024*1024) return reply({message:'参考图超过 8 MB，请压缩后重新上传。'},400);
+                images.push('data:'+original.mime+';base64,'+original.bytes.toString('base64'));
               }
-            } catch { return reply({message:'第 '+(images.length+1)+' 张参考图不可用，请更换或解除引用。'},400); }
+            } catch { return reply({message:'第 '+(images.length+1)+' 张参考图不可用，请重新上传原图或解除引用。'},400); }
           }
           for (const [id, offer] of offers) if (offer.expires <= Date.now()) offers.delete(id);
           if (offers.size >= 20) return reply({ message:'待确认数量过多，请稍后再试。' }, 429);
@@ -201,6 +203,12 @@ export function createCanvasImageService(ctx, liveConfig) {
           return reply({ id });
         }
         if (!validId(input.id)) return reply({}, 400);
+        if (input.action === 'original') {
+          try {
+            const original=await canvasOriginal(root,input.id,await load(input.id),liveConfig);
+            return reply({localPath:original.file});
+          } catch { return reply({message:'无法读取本地或渠道原图，请重新上传。'},404); }
+        }
         if (input.action === 'cancel') { offers.delete(input.id); return reply({cancelled:true}); }
         if (input.action === 'submit' && input.confirmed === true) {
           const offer = offers.get(input.id);

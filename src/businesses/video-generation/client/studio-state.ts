@@ -1,5 +1,5 @@
 import { canvasId } from '../../canvas/canvas-id.js';
-import { loadCanvas, saveCanvas, type CanvasProject } from '../../canvas/canvas-store.js';
+import { imageRequest, loadCanvas, saveCanvas, type CanvasProject } from '../../canvas/canvas-store.js';
 import { castReferences, type CharacterEntry } from '../../canvas/characters.js';
 
 export const studioKey = 'metaontic-video.studio.v1.';
@@ -47,6 +47,22 @@ export function roleReferences(entry:CharacterEntry,single=false) {
       if (!path) throw Error('Missing reference');
       return path;
     });
+  } catch {
+    throw new StudioRoleError('stRoleInvalid',entry.data.character.profile.name);
+  }
+}
+
+export async function localReference(runId:string) {
+  const {localPath}=await imageRequest('original',{id:runId});
+  if (!localPath) throw Error('Missing original');
+  return localPath;
+}
+
+export async function localRoleReferences(entry:CharacterEntry,single=false) {
+  try {
+    const images=castReferences(entry.data);
+    return await Promise.all(roleReferences(entry,single).map((value,index)=>
+      images[index].runId ? localReference(images[index].runId) : value));
   } catch {
     throw new StudioRoleError('stRoleInvalid',entry.data.character.profile.name);
   }

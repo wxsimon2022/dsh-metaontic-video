@@ -1,3 +1,4 @@
+import { imageUrl } from '../../../businesses/canvas/image-url.js';
 import type { CanvasProject } from '../../../businesses/canvas/canvas-store.js';
 import { characterCover } from '../../../businesses/canvas/characters.js';
 import { resolveCast } from '../../../businesses/canvas/cast.js';
@@ -28,7 +29,7 @@ export function CastPicker({project,id,prompt,board,add,remove,library,convertFr
       const edge=project.edges.find(e=>e.target===id && e.source===actor.id && e.targetHandle==='cast');
       const ref=characterCover(actor.data)?.image;
       return <div key={actor.id}>
-        {ref && <img src={ref.url} alt="" draggable={false}/>}
+        {ref && <img src={imageUrl(ref)} alt="" draggable={false}/>}
         <span>{actor.data.character.profile.name || '未命名'} · {ref?actor.data.character.lockedId?'已锁定':'当前形象':'仅文字'}</span>
         {edge?<button onClick={()=>remove(edge.id)}>断开</button>:<small>来自描述或分镜</small>}
       </div>;

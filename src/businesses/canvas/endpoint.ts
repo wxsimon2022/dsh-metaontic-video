@@ -1,4 +1,5 @@
 export function registerCanvasEndpoint(ctx, route: string, factory: (scope: any) => {
+  readImage?(id:string):Promise<{bytes:Buffer; mime:string}>;
   fetch(request: Request): Promise<Response>; dispose(): void;
 }) {
   return ctx.inject(['webServer'], scope => {
@@ -9,7 +10,26 @@ export function registerCanvasEndpoint(ctx, route: string, factory: (scope: any)
       async handler(req, res) {
         let response: Response;
         try {
-          if (req.method !== 'POST') {
+          if (req.method==='GET' && service.readImage) {
+            const site=req.headers['sec-fetch-site'];
+            const id=new URL(req.url,'http://localhost').searchParams.get('id');
+            if (!id || (site && !['none','same-origin'].includes(site))) {
+              response=Response.json({}, {status:403});
+            } else {
+              try {
+                const {bytes,mime}=await service.readImage(id);
+                res.statusCode=200;
+                res.setHeader('content-type',mime);
+                res.setHeader('cache-control','private, no-store');
+                res.setHeader('x-content-type-options','nosniff');
+                res.setHeader('cross-origin-resource-policy','same-origin');
+                res.end(bytes);
+                return;
+              } catch {
+                response=Response.json({message:'原图不可用，请重新上传。'}, {status:404});
+              }
+            }
+          } else if (req.method !== 'POST') {
             response = Response.json({ message:'画布服务需要 POST 请求。' }, { status:405 });
           } else {
             const chunks: Buffer[] = [];

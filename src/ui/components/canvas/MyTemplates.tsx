@@ -1,3 +1,4 @@
+import { imageUrl } from '../../../businesses/canvas/image-url.js';
 import { useEffect, useRef, useState } from 'react';
 import type { CanvasProject } from '../../../businesses/canvas/canvas-store.js';
 import type { ImageRef } from '../../../businesses/canvas/types.js';
@@ -104,7 +105,7 @@ export function MyTemplates({project,images,workspace,upload,apply,busy,lock}:{
         {slots.map((index,i)=><div className="mov-template-row" key={index}>
           <strong>图片 {i+1}</strong>
           <small>{slotDescription(current,index)}</small>
-          {bindings[index] && <img src={bindings[index].url} alt={bindings[index].name}/>}
+          {bindings[index] && <img src={imageUrl(bindings[index])} alt={bindings[index].name}/>}
           <select aria-label={'图片 '+(i+1)} value={bindings[index] && !images.some(img=>img.url===bindings[index].url)?-2:images.findIndex(img=>img.url===bindings[index]?.url)}
             onChange={e=>bind({...bindings,[index]:images[Number(e.target.value)]})}>
             <option value="-1">选择画布图片</option>

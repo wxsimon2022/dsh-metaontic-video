@@ -14,6 +14,8 @@ const previousHome=process.env.DSH_HOME;
 const originalFetch=globalThis.fetch;
 process.env.DSH_HOME=home;
 const posts=[];
+const frameBytes=url=>Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),Buffer.from(url)]);
+const inlineFrame=ref=>'data:image/png;base64,'+frameBytes(ref.url).toString('base64');
 let interrupt=false;
 const planningCalls=[];
 let planningReply;
@@ -29,6 +31,7 @@ globalThis.fetch=async (url,options={})=>{
   }
   if (new URL(url).pathname.endsWith('/models')) return Response.json({data:[{id:IMAGE_MODEL}]});
   if (new URL(url).pathname.endsWith('/artifacts')) return Response.json({artifacts:[{type:'image',content_url:'https://mock.invalid/result.png'}]});
+  if (url.endsWith('.png')) return new Response(frameBytes(url));
   if (new URL(url).pathname==='/video.mp4') return new Response('test-video');
   if (interrupt) return Response.json({error:'not found'},{status:400});
   return Response.json({status:'succeeded',content:{video_url:'https://mock.invalid/video.mp4'}});
@@ -126,7 +129,7 @@ test('first/last and reference ordering survive actual Seedance body compilation
     assert.doesNotMatch(offer.compiledPrompt,/https:/);
     assert.equal(body.generate_audio,false);
     assert.deepEqual(body.content.slice(1).map(item=>item.role),roles.map(role=>role==='references'?'reference_image':role+'_frame'));
-    assert.deepEqual(body.content.slice(1).map(item=>item.image_url.url),images.map(item=>item.image.url));
+    assert.deepEqual(body.content.slice(1).map(item=>item.image_url.url),images.map(item=>inlineFrame(item.image)));
   }
 });
 
@@ -400,7 +403,7 @@ test('canvas resolves every cast image from trusted records, checks limits and p
   assert.equal(posts.length,before);
   await call('submit',{id:offer.id,confirmed:true},api);
   assert.equal((await finish(offer.id,api)).state,'complete');
-  assert.deepEqual(posts.at(-1).image,refs.map(ref=>ref.url));
+  assert.deepEqual(posts.at(-1).image,refs.map(inlineFrame));
 });
 
 test('single shot polish scopes approval to one text request and omits workspace, assets and profile',async()=>{

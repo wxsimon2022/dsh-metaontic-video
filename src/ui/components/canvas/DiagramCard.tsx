@@ -1,3 +1,4 @@
+import { imageUrl } from '../../../businesses/canvas/image-url.js';
 import {orderProps} from './ShotOrder.js';
 import {cameraTags} from '../../../businesses/canvas/production.js';
 import {shotTitle} from '../../../businesses/canvas/shot-guide.js';
@@ -146,7 +147,7 @@ export function DiagramCard({id,type,data,actions}:Pick<CanvasNode,'id'|'type'|'
         <footer><small>共享提示词</small><button className="nodrag" disabled={!data.text?.trim()} onClick={()=>actions.plan(id)}>拆成分镜 →</button></footer></>:
       board?<><div className="mov-scene-rows">
         {rows.map((s,i)=><button className="mov-scene-row nodrag" key={s.id} {...orderProps(shotIds,i,actions.moveShot,locked)} title={'定位镜头 '+no(i)+' 的图片和视频'} onClick={()=>actions.focusShot(s.id)}>
-          {s.image?<img draggable={false} loading="lazy" src={s.image.url} alt=""/>:<span><CanvasIcon name="image"/></span>}
+          {s.image?<img draggable={false} loading="lazy" src={imageUrl(s.image)} alt=""/>:<span><CanvasIcon name="image"/></span>}
           <div><small>{no(i)} · {s.seconds}s　{cameraTags(s.note)}</small><strong>{s.note||'待填写描述'}</strong></div>
         </button>)}
         {!shots.length&&<p>将图片输出拖到这里添加镜头</p>}
@@ -154,7 +155,7 @@ export function DiagramCard({id,type,data,actions}:Pick<CanvasNode,'id'|'type'|'
         <button className="nodrag" onClick={open}>编辑分镜 →</button></footer></>:
       <><div className="mov-scene-cover" style={{height:height-(merge?158:96)}}
         onMouseEnter={play} onMouseLeave={stop}>
-        {cover?<img draggable={false} src={cover.url} onLoad={e=>setSize({url:cover.url,label:e.currentTarget.naturalWidth+'×'+e.currentTarget.naturalHeight})} alt={cover.name} loading="lazy"/>:
+        {cover?<img draggable={false} src={imageUrl(cover)} onLoad={e=>setSize({url:cover.url,label:e.currentTarget.naturalWidth+'×'+e.currentTarget.naturalHeight})} alt={cover.name} loading="lazy"/>:
           url?<video ref={player} key={url} src={url} onLoadedMetadata={e=>{
             const seconds=e.currentTarget.duration;
             if(Number.isFinite(seconds)&&seconds>0)setPlayback({url,seconds,progress:0});

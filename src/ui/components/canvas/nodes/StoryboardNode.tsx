@@ -1,3 +1,4 @@
+import { imageUrl } from '../../../../businesses/canvas/image-url.js';
 import {orderProps} from '../ShotOrder.js';
 import {cameraTags} from '../../../../businesses/canvas/production.js';
 import {existingVideo} from '../../../../businesses/canvas/story-video.js';
@@ -72,7 +73,7 @@ export function StoryboardNode({ board,model,focusShot,syncShot,name, shots, upd
   if (!shots.length) return <div className="mov-shot-empty">将图片节点右侧的圆点拖到这里的左侧端口，按接入顺序添加镜头。</div>;
   return <section className="mov-board nodrag nopan nowheel">
     <div className="mov-shot-screen" data-empty={!displayed.image&&!active}>
-      {displayed.image ? <img loading="lazy" decoding="async" src={displayed.image.url} alt={displayed.image.name} draggable={false}/> : <span>等待出图</span>}
+      {displayed.image ? <img loading="lazy" decoding="async" src={imageUrl(displayed.image)} alt={displayed.image.name} draggable={false}/> : <span>等待出图</span>}
       {active && <small>镜头 {index+1} / {shots.length} · {active.note}</small>}
     </div>
     <footer><strong>{shots.length} 镜头 · {shots.reduce((total,s)=>total+s.seconds,0)} 秒</strong>
@@ -81,7 +82,7 @@ export function StoryboardNode({ board,model,focusShot,syncShot,name, shots, upd
     <div className="mov-shot-list">
       {rows.map(({shot,node,min,max,invalid,different,signature},n)=><div key={shot.id} className="mov-shot" data-active={active?.id === shot.id}>
         <button {...orderProps([...ids],n,move,!!project.execution)} title="拖动缩略图排序" aria-label={'从镜头 '+(n+1)+' 预览'} onClick={()=>setPlaying(shot.id)}>
-          {shot.image ? <img loading="lazy" decoding="async" src={shot.image.url} alt=""/> : '待生成'}<span>{String(n+1).padStart(2,'0')}</span>
+          {shot.image ? <img loading="lazy" decoding="async" src={imageUrl(shot.image)} alt=""/> : '待生成'}<span>{String(n+1).padStart(2,'0')}</span>
         </button>
         <div>
           <div className="mov-shot-status">

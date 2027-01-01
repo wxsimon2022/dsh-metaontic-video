@@ -1,3 +1,4 @@
+import { imageUrl } from '../../canvas/image-url.js';
 import { assetFailureText } from './asset-failure.js';
 import { supportsProjectCanvas, useStudioValue } from './studio-state.js';
 import { loadCanvas, hasCanvas } from '../../canvas/canvas-store.js';
@@ -24,8 +25,8 @@ export function studioPages({React,h,t}:any) {
   const url = path => localMediaUrl(path,document.baseURI) || remoteMediaUrl(path);
   function preview(data) {
     const video = data.clips?.[0]?.url || data.exports?.[0]?.localPath;
-    const image = data.results?.[0]?.image?.url || data.asset?.url;
-    return video ? h('video',{controls:true,preload:'none',src:url(video)}) : image ? h('img',{src:url(image),loading:'lazy',alt:''}) : null;
+    const image = data.results?.[0]?.image || data.asset;
+    return video ? h('video',{controls:true,preload:'none',src:url(video)}) : image ? h('img',{src:image.runId ? imageUrl(image) : url(image.url),loading:'lazy',alt:''}) : null;
   }
   function diagram(project) {
     const nodes=project.nodes.slice(0,50);
@@ -121,7 +122,7 @@ export function studioPages({React,h,t}:any) {
     }));
     const groups = new Map<string,any[]>();
     for (const item of [...page.items,...outputs,...generated]) {
-      const src=url(item.localPath || item.url);
+      const src=item.kind==='image' && item.runId ? imageUrl(item) : url(item.localPath || item.url);
       if (!src || (filter && item.kind!==filter && tags[tagKey(item)]!==filter &&
           !(filter==='finished' && item.kind==='video' && (item.output||item.generated)))) continue;
       if (!String(item.name || item.localPath || '').toLowerCase().includes(search.trim().toLowerCase())) continue;

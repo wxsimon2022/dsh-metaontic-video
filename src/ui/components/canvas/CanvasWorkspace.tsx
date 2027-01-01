@@ -1,3 +1,4 @@
+import { imageUrl } from '../../../businesses/canvas/image-url.js';
 import { pollingIds, pollingNode, sameRun, startPolling } from './task-polling.js';
 import {shotNumbers,preferredCut} from '../../../businesses/canvas/shot-guide.js';
 import {insertOnWire,insertionKind} from '../../../businesses/canvas/insert-node.js';
@@ -383,6 +384,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
     const pending = node?.data.pending;
     if (!pending || pending.id !== run.id) return;
     if (run.state === 'complete' && run.image) {
+      if (run.message) setError(run.message);
       patch(nodeId, { pending:undefined, displayVersion:undefined,
         results:[{id:run.id,image:run.image,config:pending.config,taskId:run.taskId,completedAt:run.completedAt,billing:'channel'},
           ...(node.data.results || []).filter(version => version.id !== run.id)] }, run.id);
@@ -1132,7 +1134,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
       <h2>确认图片生成费用</h2><p>{imageModelLabel(confirmation.config.model)} · {confirmation.config.ratio ?? '1:1'} · {confirmation.config.quality === 'preview' ? '1K 预览' : '2K 高清'} · {canvasSpec(confirmation.config)?.size.replace('x', ' × ')} · 1 张</p>
       <p>本次图片生成单独按渠道实际用量计费。</p><blockquote>{confirmation.config.prompt}</blockquote>
       <div className="mov-video-images">{imageInputs(confirmation.config).map((ref,i)=>
-        <figure key={i}><img src={ref.url} alt={ref.name}/><figcaption>参考图 {i+1}</figcaption></figure>)}</div>
+        <figure key={i}><img src={imageUrl(ref)} alt={ref.name}/><figcaption>参考图 {i+1}</figcaption></figure>)}</div>
       <footer><button autoFocus disabled={busy} onClick={cancelImage}>取消</button>
         <button className="mov-canvas-primary" disabled={busy} onClick={() => void submit()}>确认并生成</button></footer>
     </section></div>}
@@ -1152,7 +1154,7 @@ export function CanvasWorkspace({ initial, back, workspace, projectId, launch, s
         </div>))}</div>}
       {picker.images.length > 0 && <div className="mov-canvas-picker">{picker.images.filter(image=>image.name.toLowerCase().includes(search.trim().toLowerCase())).map(image =>
         <button key={image.url} title={image.name} onClick={() => {if (picker.id) setReference(picker.id,image); else quick('image',image);setPicker(undefined);}}>
-          <img src={image.url} alt="" /><span>{image.name}</span>
+          <img src={imageUrl(image)} alt="" /><span>{image.name}</span>
         </button>)}</div>}
       {picker.loading ? <p role="status">正在读取素材…</p> : picker.message ? <p role="status">{picker.message}</p> :
         !picker.images.length && <p>这一页没有图片素材。</p>}

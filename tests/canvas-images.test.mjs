@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { test } from 'node:test';
 import { build } from 'esbuild';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout } from 'node:timers/promises';
@@ -29,11 +29,20 @@ test('canvas uses confirmed, immutable Seedream requests and recovers real task 
   let providerFailure = false;
   let invalidImage = false;
   let artifactUrl = 'https://seedream.invalid/sample.png';
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==','base64');
+  const inline='data:image/png;base64,'+png.toString('base64');
+  let expired=false,downloads=0;
   let artifactReads = 0;
   let providerDenied = false;
   let allowNewModel = true;
   globalThis.fetch = async (url, options) => {
     assert.ok(url.startsWith('https://seedream.invalid/'));
+    if (url.includes('/sample.png')) {
+      downloads++;
+      assert.equal(options.headers?.Authorization,undefined);
+      if (expired && !url.endsWith('fresh')) return new Response(null,{status:404});
+      return new Response(png);
+    }
     if (url.endsWith('/models')) return Response.json({data:[
       {id:'doubao-seedream-5-0-pro-260628'},
       ...(allowNewModel ? [{id:'doubao-seedream-5-5-261028'}] : []),
@@ -98,7 +107,7 @@ test('canvas uses confirmed, immutable Seedream requests and recovers real task 
     await call('submit',{id:next.id,confirmed:true});
     assert.match((await state(next.id,'unknown')).message,/media_submission/);
     assert.equal(posts[1].body.model,newer);
-    assert.deepEqual(posts[1].body.image,[complete.image.url]);
+    assert.deepEqual(posts[1].body.image,[inline]);
     assert.equal((await call('resume',{id:next.id})).state,'unknown');
     assert.equal(posts.length,2);
     assert.equal((await call('status',{id:offer.id})).state,'complete');
@@ -123,18 +132,37 @@ test('canvas uses confirmed, immutable Seedream requests and recovers real task 
     const signed=await call('prepare',{config:{model,prompt:'source'}});
     await call('submit',{id:signed.id,confirmed:true});
     const reference=(await state(signed.id,'complete')).image;
+    const file=path.join(dir,'state','metaontic-video','canvas-images','originals',signed.id+'.png');
+    assert.deepEqual(await readFile(file),png);
+    assert.equal((await call('original',{id:signed.id})).localPath,file);
+    assert.equal((await call('original',{id:'../fake'})).status,400);
+    const before=downloads;
+    expired=true;
+    async function preview(id,site='same-origin'){
+      let data;
+      const res={setHeader(){},end(body){data=body;}};
+      await handler({method:'GET',url:'/metaontic-video/canvas-image?id='+id,headers:{'sec-fetch-site':site}},res);
+      return [res.statusCode,data];
+    }
+    assert.deepEqual(await preview(signed.id),[200,png]);
+    assert.equal((await preview(signed.id,'cross-site'))[0],403);
+    assert.equal((await preview('../fake'))[0],404);
+    assert.equal(downloads,before);
+    await rm(file);
     const reads=artifactReads;
     const config={model:newer,prompt:'edit',reference};
     artifactUrl='https://seedream.invalid/sample.png?access=fresh';
     const edit=await call('prepare',{config});
     assert.equal(artifactReads,reads+1);
+    assert.deepEqual(await readFile(file),png);
+    assert.deepEqual(await preview(signed.id),[200,png]);
     assert.equal(posts.length,4);
     invalidImage=true;
     await call('submit',{id:edit.id,confirmed:true});
     const rejected=await state(edit.id,'failed');
     assert.match(rejected.message,/参考图.*HTTP 400/);
     assert.doesNotMatch(rejected.message,/private|token-secret/);
-    assert.deepEqual(posts[4].body.image,[artifactUrl]);
+    assert.deepEqual(posts[4].body.image,[inline]);
     invalidImage=false;
     providerFailure=true;
     const lost=await call('prepare',{config});
@@ -145,6 +173,10 @@ test('canvas uses confirmed, immutable Seedream requests and recovers real task 
     await call('submit',{id:replay.id,confirmed:true});
     await state(replay.id,'unknown');
     assert.equal(posts.length,6,'rotating a temporary URL cannot bypass an uncertain submission');
+    await rm(file);
+    artifactUrl='https://seedream.invalid/sample.png?access=unavailable';
+    assert.match((await call('prepare',{config})).message,/重新上传/);
+    await assert.rejects(readFile(file),{code:'ENOENT'});
     artifactUrl='';
     assert.equal((await call('prepare',{config})).status,400);
     assert.equal(posts.length,6);

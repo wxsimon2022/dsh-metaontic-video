@@ -45,7 +45,7 @@ const mocks = {
   'connection-defaults.js': { IMAGE_MODEL: 'test', SEEDREAM_MODELS: ['test', 'new'] },
   'plugin.js': { DATA_DIR: 'mock', SEEDREAM_MODELS:['test'] },
   'index.js': { dshHome: () => root },
-  'references.js': { dshHome: () => root, resolveImageInput: async url => ({url}) },
+  'references.js': { sniffImageMime: () => null, dshHome: () => root, resolveImageInput: async url => ({url}) },
   'results.js': { artifactLink: () => '' },
   'errors.js': { abortError: () => new Error('aborted') },
   'timing.js': { timedStage: (_, fn) => fn() },

@@ -14,7 +14,7 @@ const hooks=registerHooks({resolve(s,c,next){
 }});
 after(()=>hooks.deregister());
 const {compileSeedancePrompt}=await import('../src/businesses/video-generation/providers/seedance-prompt.ts');
-const {mentioned,roleReference,roleReferences}=await import('../src/businesses/video-generation/client/studio-state.ts');
+const {mentioned,roleReference,roleReferences,localRoleReferences}=await import('../src/businesses/video-generation/client/studio-state.ts');
 const {dictionReview}=await import('../src/businesses/video-generation/director/diction.ts');
 
 test('runtime and author review agree on spoken quantities, Latin words and silence',()=>{
@@ -56,4 +56,27 @@ test('同一机位指令检查矛盾，保留分阶段移动和否定要求',()=
     .issues.some(i=>i.code==='SEEDANCE_CAMERA_CONFLICT');
   assert.ok(conflict('锁定机位，缓慢推近至眼睛'));
   for(const rule of ['固定镜头，禁止推进','固定机位，随后横移','固定机位，人物向前走']) assert.equal(conflict(rule),false);
+});
+
+test('工作台引用角色时读取本地原图，失效时停止，保留正脸和全身图的顺序',async t=>{
+  const prior=Object.getOwnPropertyDescriptor(globalThis,'document');
+  const oldFetch=globalThis.fetch;
+  Object.defineProperty(globalThis,'document',{configurable:true,value:{baseURI:'https://mock.invalid/'}});
+  t.after(()=>{globalThis.fetch=oldFetch;if(prior) Object.defineProperty(globalThis,'document',prior);else delete globalThis.document;});
+  const face={runId:'face',url:'https://mock.invalid/old'};
+  const entry={data:{character:{profile:{name:'林知夏'},lockedId:'p'},results:[
+    {id:'p',image:face,config:{model:'',prompt:''}},
+    {id:'f',image:{runId:'look',url:'https://mock.invalid/look'},config:{model:'m',prompt:'短剧角色设定图 · 正面全身',reference:face}}
+  ]}};
+  const requests=[];
+  globalThis.fetch=async (_,opts)=>{
+    const {action,id}=JSON.parse(opts.body);
+    requests.push([action,id]);
+    return Response.json({localPath:'/角色 原图/'+id+'.png'});
+  };
+  assert.deepEqual(await localRoleReferences(entry,true),['/角色 原图/face.png']);
+  assert.deepEqual(requests,[['original','face']]);
+  assert.deepEqual(await localRoleReferences(entry),['/角色 原图/face.png','/角色 原图/look.png']);
+  globalThis.fetch=async()=>Response.json({},{status:404});
+  await assert.rejects(localRoleReferences(entry),{key:'stRoleInvalid'});
 });

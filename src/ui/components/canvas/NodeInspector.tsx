@@ -1,3 +1,4 @@
+import { imageUrl } from '../../../businesses/canvas/image-url.js';
 import { CanvasIcon } from './CanvasIcon.js';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CanvasNode } from '../../../businesses/canvas/canvas-store.js';
@@ -12,7 +13,7 @@ export function NodeInspector({node,patch,sync,close,children,locked,downstream}
   const image=displayedVersion(data);
   const current=image ? versionKey(image) : selectedVideo(node)?.id;
   const versions=data.video ? (data.clips || []).map(v=>({id:v.id,url:v.url,prompt:v.config.prompt}))
-    : (data.results || []).map(v=>({id:versionKey(v),url:v.image.url,prompt:v.config.prompt}));
+    : (data.results || []).map(v=>({id:versionKey(v),url:imageUrl(v.image),prompt:v.config.prompt}));
   const [left,setLeft]=useState(current);
   const [right,setRight]=useState(versions.find(v=>v.id!==current)?.id);
   const [compare,setCompare]=useState(false);

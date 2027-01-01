@@ -1,3 +1,4 @@
+import { imageUrl } from '../../../businesses/canvas/image-url.js';
 import { imageInputs } from '../../../businesses/canvas/image-inputs.js';
 import { useEffect, useRef, useState } from 'react';
 import { videoRequest, type imageRequest } from '../../../businesses/canvas/canvas-store.js';
@@ -70,7 +71,7 @@ export function BatchDialog({jobs,request,send,close}:{
         : [config.quality==='preview'?'1K 预览':'2K 高清',config.reference?.name].filter(Boolean).join(' · ')}</p>
       {'previousId' in config && config.previousId && <small>原片版本 · {config.previousId.slice(0,8)}</small>}
       <div className="mov-video-images">{('images' in config ? config.images.map(v=>v.image) : imageInputs(config))
-        .map((image,k)=><img key={k} src={image.url} alt={image.name}/>)}</div>
+        .map((image,k)=><img key={k} src={imageUrl(image)} alt={image.name}/>)}</div>
       <blockquote>{offers[i]?.compiledPrompt || config.prompt}</blockquote>
       {offers[i]?.notes?.map((note,k)=><small key={k}>{note}</small>)}
       {offers[i]?.cny!=null && <strong>预估 ¥{offers[i].cny.toFixed(2)}</strong>}

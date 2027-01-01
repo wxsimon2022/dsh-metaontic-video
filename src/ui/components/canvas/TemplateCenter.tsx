@@ -1,3 +1,4 @@
+import { imageUrl } from '../../../businesses/canvas/image-url.js';
 import { MyTemplates } from './MyTemplates.js';
 import type { CustomInput } from '../../../businesses/canvas/custom-templates.js';
 import { useEffect, useRef, useState } from 'react';
@@ -76,7 +77,7 @@ export function TemplateCenter({project,workspace,upload,apply,close}:{
         <div className="mov-template-assets">
           {images.map((image,i)=><button key={image.url} title={image.name} aria-pressed={asset?.url===image.url}
             onClick={()=>{setFile(undefined);setAsset(image);}}>
-            <img loading="lazy" src={image.url} alt={image.name+' '+(i+1)}/></button>)}
+            <img loading="lazy" src={imageUrl(image)} alt={image.name+' '+(i+1)}/></button>)}
           {preview && <img src={preview} alt="待导入图片"/>}
         </div>
         <div className="mov-template-row">

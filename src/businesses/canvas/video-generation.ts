@@ -1,3 +1,4 @@
+import { canvasOriginal } from './image-original.js';
 import { saveCheckpoint } from '../../shared/utils/checkpoint.js';
 import { checkpointWarning } from './checkpoint.js';
 import { MAX_VIDEO_SECONDS } from '../../shared/constants/limits.js';
@@ -78,7 +79,9 @@ export function createCanvasVideoService(ctx,liveConfig) {
       if (asset?.kind==='image') return asset.localPath;
     } else if (validId(image.runId) && !image.assetId) {
       const record=JSON.parse(await readFile(path.join(root,'canvas-images',image.runId+'.json'),'utf8'));
-      if (record.state==='complete' && record.image?.url===image.url && /^https?:\/\//i.test(record.image.url)) return record.image.url;
+      if (record.state==='complete' && record.image?.url===image.url && /^https?:\/\//i.test(record.image.url)) {
+        return (await canvasOriginal(path.join(root,'canvas-images'),image.runId,record,liveConfig)).file;
+      }
     }
     throw Error('invalid reference');
   }
@@ -135,7 +138,7 @@ export function createCanvasVideoService(ctx,liveConfig) {
         else if (role==='last') args.lastFrameUrl=source;
         else args.referenceImages.push(source);
       }
-    } catch { return reject('图片来源不可用，请重新选择工作区素材或已生成的图片。'); }
+    } catch { return reject('图片来源不可用，请重新上传原图或选择工作区素材。'); }
     let source:Checkpoint | undefined;
     let inputSeconds:number | undefined;
     if (input.previousId) {

@@ -33,3 +33,9 @@
 素材上传与锁文件自愈在两平台使用同目录临时文件，并在关闭写入句柄后发布。素材分页不依赖平台路径比较结果；锁文件被暂时占用时，在同一文件状态下最多尝试五次。macOS 自动检查覆盖中文和空格路径、上传中断后的清理，以及通过模拟 EPERM 验证不变文件的重试。此次运行未覆盖真实 Harness 浅深主题或 Windows 实机文件占用。
 
 维护脚本（scripts/release.mjs、scripts/clean-releases.mjs、scripts/pack-test.mjs）只用于开发环境，不进插件成品包；它们通过参数数组调用 node、git、gh，不依赖 POSIX 专有命令，Windows 与 macOS 使用同一入口。clean-releases.mjs 默认只演练，删除不可逆，需人工确认计划（或由仓库变量显式开启的定期工作流）后执行。
+
+### 角色库和画布原图
+
+Windows 与 macOS 共用 dshHome() 下的 state/metaontic-video/canvas-images/originals 目录。以任务编号定位文件，使用 node:path、同目录临时文件和 publishFile 发布，Windows 遇文件占用沿用有限重试。读取本地原图无需渠道在线。缺图时只读取当前图片渠道同源 HTTPS 文件，必要时用相同接入查询原任务，禁止重提。保留原引用用于历史记录和防重。单张原图下载上限 32 MiB，内联改图沿用 8 MiB 限制。
+
+macOS 已通过构建和 1487 项自动测试，覆盖本地预览、历史补存、角色引用、失效拦截和视频参考图顺序。实查 14 条已完成记录，补存并回读 1 张 PNG，其余 13 条未取回。未验证 Windows 实机、真实 Harness 窗口与付费生成。

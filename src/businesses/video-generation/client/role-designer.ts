@@ -1,3 +1,4 @@
+import { imageUrl } from '../../canvas/image-url.js';
 import { addCharacterImage, beginLibraryImage, characterConfig, characterModel, finishLibraryImage,
   profileFields, outfits, selectOutfit, saveCharacter, views, essentials, designViews, essentialView, canAnchor, characterSet } from '../../canvas/characters.js';
 import { versionKey, displayedVersion } from '../../canvas/types.js';
@@ -87,7 +88,7 @@ export function createRoleDesigner({React,h,t}:any) {
       h('h2',null,t('stCost')),
       h('strong',null,offer.config.model,' · ',offer.config.ratio,' · ',canvasSpec(offer.config)?.size,' · 1'),
       h('p',null,t('stBilling')),
-      offer.config.reference && h('img',{src:offer.config.reference.url,alt:offer.config.reference.name}),
+      offer.config.reference && h('img',{src:imageUrl(offer.config.reference),alt:offer.config.reference.name}),
       h('blockquote',null,offer.config.prompt),
       h('footer',null,button('commerceCancel',cancel),button('stSubmit',submit,true)));
     const form = !offer && h('form',{onSubmit:e=>{e.preventDefault();if(!busy) void once(()=>commit(saveCharacter(draft)));}},
@@ -100,12 +101,12 @@ export function createRoleDesigner({React,h,t}:any) {
       h('p',{role:'status'},t('stSet')+' '+count+'/'+essentials.length+' · ',t(!images.portrait?'stFirst':count===essentials.length?'stReady':'stLockHint')),
       h('fieldset',{disabled:busy,className:'mov-design-grid'},
         h('div',{className:'mov-design-stage'},
-          current ? h('a',{href:current.image.url,target:'_blank',rel:'noreferrer'},h('img',{src:current.image.url,alt:current.image.name})) :
+          current ? h('a',{href:imageUrl(current.image),target:'_blank',rel:'noreferrer'},h('img',{src:imageUrl(current.image),alt:current.image.name,onError:()=>report(t('stMissing'))})) :
             h('div',{className:'mov-design-placeholder'},h('span',{className:'mov-st-art','aria-hidden':true}),t('stPreview')),
           h('div',{className:'mov-design-versions'},(draft.results || []).map(version=>{
             const id=versionKey(version);
             return h('button',{key:id,type:'button',title:version.config.prompt,'aria-pressed':version===current,
-              onClick:()=>update({...draft,displayVersion:id})},h('img',{src:version.image.url,alt:version.image.name,loading:'lazy'}),
+              onClick:()=>update({...draft,displayVersion:id})},h('img',{src:imageUrl(version.image),alt:version.image.name,loading:'lazy'}),
               id===locked && h('small',null,t('stLocked')));
           })),
           (unlock || canAnchor(current)) && button(unlock?'roleUnlock':'roleLock',()=>{

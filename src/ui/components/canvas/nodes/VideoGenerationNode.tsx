@@ -1,3 +1,4 @@
+import { imageUrl } from '../../../../businesses/canvas/image-url.js';
 import { ShotPolish } from '../ShotPolish.js';
 import { dialogueHint } from '../../../../businesses/canvas/shot-writing.js';
 import { resolveCast } from '../../../../businesses/canvas/cast.js';
@@ -25,7 +26,7 @@ export function VideoApproval({offer,submit,cancel,stale}:{stale?:boolean;offer:
     {stale && <label className="mov-reuse-warning"><input type="checkbox" checked={acknowledged} onChange={e=>acknowledge(e.target.checked)}/>
       素材已修改，确认仍使用下方旧版。要更新素材，请取消并运行工作流。</label>}
     <div className="mov-video-images">{offer.config.images.map(({image,role},i)=>
-      <figure key={i}><img src={image.url} alt={image.name}/><figcaption>{labels[role]}{role==='references'?i+1:''}</figcaption></figure>)}</div>
+      <figure key={i}><img src={imageUrl(image)} alt={image.name}/><figcaption>{labels[role]}{role==='references'?i+1:''}</figcaption></figure>)}</div>
     <p>本次提交的提示词</p>
     <blockquote>{offer.compiledPrompt || offer.config.prompt}</blockquote>
     {offer.notes?.map((note,i)=><p key={i}>{note}</p>)}
@@ -99,7 +100,7 @@ export function VideoGenerationNode({id,data,project,patch,shared,video,unlink,d
       {previous && <button onClick={()=>unlink(previous.edge.id)}>断开原片</button>}</small> : <div className="mov-video-ports"><span>文字</span><span>首帧</span><span>尾帧</span><span>多图参考</span></div>}
     {inputs.length>0 && <div className="mov-video-images">{inputs.map(({edge,image},index)=>
       <button key={edge.id} onClick={()=>unlink(edge.id)} title="移除连接">
-        {image ? <img src={image.url} alt={image.name}/> : '待出图'}
+        {image ? <img src={imageUrl(image)} alt={image.name}/> : '待出图'}
         <small>{labels[edge.targetHandle]}{edge.targetHandle==='references'?index+1:''} ×</small>
       </button>)}</div>}
     {shared && <div className="mov-shared">{shared}</div>}

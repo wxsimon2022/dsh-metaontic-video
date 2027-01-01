@@ -7,7 +7,7 @@ import { imageRequest } from '../../canvas/canvas-store.js';
 import { coverage, presets, canvasBrief } from '../director/coverage.js';
 import { pronunciation } from '../../canvas/production.js';
 import { finishLibraryImage, voiceDirection } from '../../canvas/characters.js';
-import { supportsProjectCanvas, independentCanvases, StudioRoleError, mentioned, newBoard, replaceTemplate, roleReference, roleReferences, readLocal, studioKey, useStudioValue, workspaceTarget } from './studio-state.js';
+import { supportsProjectCanvas, independentCanvases, StudioRoleError, mentioned, newBoard, replaceTemplate, localReference, localRoleReferences, readLocal, studioKey, useStudioValue, workspaceTarget } from './studio-state.js';
 import { studioPages, canvasRecords } from './studio-pages.js';
 import { composerTools } from './studio-composer.js';
 import { STUDIO_TOOLS_CSS } from './studio-theme.js';
@@ -422,12 +422,18 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
           setUploadError(t('stDuplicate')); return;
         }
         const settings = mode==='image' ? [spec.ratio] : [spec.ratio,spec.duration && spec.duration+t('studioSeconds'),spec.quality];
-        const profiles = selectedRoles.map(entry=>{
-          const images = mode==='image' ? [roleReference(entry)].filter(Boolean) : roleReferences(entry);
+        const profiles = !selectedRoles.length ? [] : await Promise.all(selectedRoles.map(async entry=>{
+          const images = await localRoleReferences(entry,mode==='image');
           return [t('roleProfile')+' '+JSON.stringify({...entry.data.character.profile,voice:mode==='image'?undefined:voiceDirection(entry.data.character)}),...images.map((image,i)=>t(i?'stLookRef':'stFaceRef')+' @'+JSON.stringify(image))].filter(Boolean).join('\n');
-        });
+        }));
+        let paths:string[];
+        try { paths=!refs.some(ref=>ref.runId) ? refs.map(ref=>ref.localPath) : await Promise.all(refs.map(ref=>ref.runId ? localReference(ref.runId) : ref.localPath)); }
+        catch { setUploadError(t('stMissing')); return; }
+        if (workspaceId!==resolveWorkspace(workspaces?.list?.getSnapshot?.()?.items || [], currentSessionId)) {
+          setUploadError(t('studioMismatch')); return;
+        }
         const prompt = [mode==='video' && t('stVideoSeed'),mode==='image'?subject:idea.trim(),reading, settings.filter(Boolean).join(' · '),...profiles,
-          ...refs.map(ref=>'@'+JSON.stringify(ref.localPath))].filter(Boolean).join('\n');
+          ...paths.map(file=>'@'+JSON.stringify(file))].filter(Boolean).join('\n');
         const started=await startNativeConversation(prompt,mode==='image'?'image-creator':'video-director');
         if (started!==false && personalize && selectedTemplate && memoryWorkspace===workspaceId && memory.enabled!==false) {
           // Opening the conversation may already have unmounted the workbench.
