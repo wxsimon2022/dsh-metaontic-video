@@ -255,7 +255,13 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
           throw captureFailure(reviewGuard.captureReason?.(session) || captureScriptResult(visibleScript).reason);
         }
         const script = compiled?.body ?? captured?.body ?? await readOptionalScript(scriptPath);
-        if (!script.trim()) throw Object.assign(new Error('还没读到脚本文件：先在正文贴出完整脚本并传captureScript，或先把脚本写到scriptPath。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'script' });
+        if (!script.trim()) return {
+          status: 'pending', projectId: project.id, missingFields: ['script'],
+          nextArguments: { action: 'storyboard', projectId: project.id, scriptPath, captureScript: true },
+          nextAction: visibleScript
+            ? '文件为空或不存在。先确认本轮可见脚本就是该项目本版稿件，再用 nextArguments 保存并生成分镜，无需重复贴稿。'
+            : '文件为空或不存在。先将本版完整脚本作为独立消息发到可见正文，再用 nextArguments 保存并生成分镜。不要直接重试或进入审核。',
+        };
         if (!captured) validate(script);
         if (!project.planning) project.planning = planning;
         const pages=compiled?approvalChunks(script,12000):null;
@@ -346,7 +352,11 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
               (args.segmentSeconds!=null && args.segmentSeconds<bound.duration)))
             throw Error('补拍需要沿用原段规格，不能拆分或改变片长。');
           const samePerson=['person','fixed_subject'].includes(args.subjectType)&&['person','fixed_subject'].includes(data.subjectType);
-          if (args.subjectType && args.subjectType !== data.subjectType && !samePerson) throw Object.assign(new Error('新主体方案请创建新项目，不覆盖原项目。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'subjectType' });
+          if (args.subjectType && args.subjectType !== data.subjectType && !samePerson) return {
+            status: 'blocked', projectId: data.id, subjectType: data.subjectType,
+            reason: '主体类型与原项目不符，原项目未修改。',
+            nextAction: '先核对用户意图。沿用原主体时保留 projectId 并省略 subjectType；确认更换主体时移除 projectId，重新 prepare 创建独立项目。',
+          };
           if (data.filmSource) {
             const length = await ensureProjectDuration(ctx, exec, data, args.duration, writeProject);
             if (length.status !== 'confirmed') return { projectId: data.id, status: 'pending', nextAction: length.reason };
@@ -428,12 +438,16 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         const missingFields = (['prompt', 'duration', 'ratio', 'resolution'] as const).filter(field => !spec?.[field]);
         if (missingFields.length) throw Object.assign(new Error(`review需完整specification，缺少或无效：${missingFields.join('、')}。请沿用已确认的制作参数。${missingFields.includes('duration')?(name==='video_extend'?'请在 specification.duration 填写已确认的续拍时长（秒）。':'请在 specification.duration 填写已确认的总时长（秒），不要用单段时长代替。'):''}`), { code: 'REVIEW_SPEC_REQUIRED', missingFields });
         if (spec.projectId !== undefined || spec.approvedPlan !== undefined) throw Object.assign(new Error('review的specification不能包含projectId或approvedPlan。'), { code: 'REVIEW_SPEC_FIELDS_INVALID', diagnosticField: 'projectId' });
-        if (!data.choice) throw Object.assign(new Error('角色图选择未完成，请先prepare。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'choice' });
+        if (data.duration == null) throw Object.assign(new Error('视频总时长尚未确认，请先prepare询问用户，不得默认15秒。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'duration' });
+        if (!data.choice) return {
+          status: 'pending', projectId: data.id, missingFields: ['choice'],
+          nextArguments: { action: 'prepare', projectId: data.id },
+          nextAction: '角色图选择未完成，尚未审核。若用户已取消，请等待用户明确继续后再用原项目 prepare，不要代选或直接重试审核。',
+        };
         const hasImages = hasProjectImages(spec);
         if (data.subjectType === 'product' && !hasImages) throw Object.assign(new Error('商品项目必须先提供或生成商品参考图，并将已确认图片作为referenceImages提交审核。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'referenceImages' });
         if (data.subjectType === 'product' && Array.isArray(spec.characterReferenceImages) && spec.characterReferenceImages.length > 0) throw Object.assign(new Error('商品图片请放入referenceImages，不得作为人物角色参考图提交。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'characterReferenceImages' });
         if (['generate_first', 'provided_images'].includes(data.choice) && !hasImages) throw Object.assign(new Error('先提供并审核参考图，再提交带图specification。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'referenceImages' });
-        if (data.duration == null) throw Object.assign(new Error('视频总时长尚未确认，请先prepare询问用户，不得默认15秒。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'duration' });
         if (name === 'video_extend') validateExtensionDuration(config, spec);
         const requestedTotal = name === 'video_extend' ? Number(spec.duration) * Number(spec.segments || 1) : Number(spec.duration);
         if (requestedTotal !== data.duration && !spec.resume) throw Object.assign(new Error('脚本时长与用户确认的总时长不一致，请先用prepare确认变更，再重新审核。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'duration' });

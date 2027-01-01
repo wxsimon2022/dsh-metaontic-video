@@ -94,6 +94,11 @@ export function captureScriptResult(text: any) {
     let title = first >= 0 && /^\*\*[^*]+\*\*$/.test(lines[first].trim()) ? first : -1;
     for (let i = first; i >= 0 && i < lines.length; i++) {
       const line = lines[i].trim();
+      // 无空格的片名和 Setext 标题也须通过下方分镜表校验。
+      if (/^#[^#\s]/.test(line) || (line && !/[|#]/.test(line) && /^={2,}$/.test(lines[i + 1]?.trim() || ''))) {
+        title = i;
+        break;
+      }
       if (/^#|[|]/.test(line)) break;
       if (/^\*\*《[^《》]+》\*\*$/.test(line)) {
         title = i;

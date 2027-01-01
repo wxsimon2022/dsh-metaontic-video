@@ -136,3 +136,11 @@ test('开场说明后的加粗片名字段保留原文且必须有分镜',()=>{
     assert.equal(api.captureScriptBody('以下是脚本。\n'+title+'\n仅有摘要。'),'');
   }
 });
+
+test('无空格片名与 Setext 标题须有计时分镜，保留原片名',()=>{
+  for(const title of ['#晨光','晨光\n====']){
+    const script=title+'\n| 镜号 | 画面 | 时长 |\n| --- | --- | --- |\n| 1 | 天台 | 5秒 |\n## 待确认事项\n无';
+    assert.equal(api.captureScriptBody(script),script);
+    assert.equal(api.captureScriptBody(title+'\n'+'仅摘要'.repeat(90)),'');
+  }
+});

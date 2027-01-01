@@ -189,7 +189,10 @@ test('character route is prepared early, survives edits and differs across proje
 
 test('cancelled character selection and generate-first without an image both stop before video',()=>fixture(async h=>{
   h.answers.character=null;const p=await h.prepare('fixed_subject');assert.equal(p.status,'pending');
-  await assert.rejects(h.review(p.projectId),/角色图选择未完成/);
+  const pending=await h.review(p.projectId);
+  assert.equal(pending.status,'pending');
+  assert.deepEqual(pending.nextArguments,{action:'prepare',projectId:p.projectId});
+  assert.equal(h.asks,1);
   h.answers.character='先生成角色图（单独计费）';await h.project.execute({action:'prepare',projectId:p.projectId},h.exec);
   await assert.rejects(h.review(p.projectId),/先提供并审核参考图/);assert.equal(h.posts,0);
 }));
@@ -749,4 +752,23 @@ test('独立镜头沿用已确认时长进入分镜、审核和制作校验',()=
   assert.match(h.answers.lastQuestion.question,/独立镜头.*7 \+ 8 = 15秒/);
   assert.notEqual((await h.gate({...h.exec,name:'video_generate',arguments:{...specification,projectId}}))?.kind,'deny');
   assert.equal(h.posts,0);
+}));
+
+test('主体冲突保留原项目，缺稿时按原路径继续且不自动写入',()=>fixture(async h=>{
+  const {projectId}=await h.prepare();
+  const call=args=>h.project.execute(args,h.exec);
+  const conflict=await call({action:'prepare',projectId,subjectType:'person'});
+  assert.equal(conflict.status,'blocked');
+  assert.equal(conflict.subjectType,'scenery');
+  assert.equal((await call({action:'prepare',projectId})).choice,'not_needed');
+  const scriptPath=path.join(h.dir,'新稿.md');
+  const args={action:'storyboard',projectId,scriptPath};
+  const pending=await call(args);
+  assert.equal(pending.status,'pending');
+  assert.deepEqual(pending.nextArguments,{...args,captureScript:true});
+  await assert.rejects(readFile(scriptPath),{code:'ENOENT'});
+  await h.say(h.storyboard()+'\n## 待确认事项\n无');
+  assert.equal((await call(pending.nextArguments)).shots,1);
+  assert.equal(h.posts,0);
+  assert.equal(h.asks,0);
 }));
