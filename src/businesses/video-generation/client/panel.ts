@@ -1,3 +1,4 @@
+import { assetFailureText } from './asset-failure.js';
 import { rememberTemplate, recommendedTemplates } from './template-memory.js';
 import { normalizeCredential } from '../../media/providers/credential.js';
 import { createHostHeaderRef } from '../../../ui/host-header.js';
@@ -455,7 +456,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       if (!currentCwd) throw new Error('workspace_required');
       const uploaded=[];
       if (files.some(file => !/\.(png|jpe?g|webp|gif|mov|mp4|webm)$/i.test(file.name))) throw new Error('unsupported_asset');
-      if (files.length > 20) throw new Error(t('studioUploadLimit'));
+      if (files.length > 20) throw new Error('too_many_assets');
       for (const file of files) {
         const image=/\.(png|jpe?g|gif|webp)$/i.test(file.name);
         if (file.size > (image ? 20 : 100) * 1024 * 1024) throw new Error('asset_too_large');
@@ -479,7 +480,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
         const assets = await uploadAssets(files);
         if (revision !== draftRevision.current) return;
         setRefs(old => [...old, ...assets]);
-      } catch { if (revision === draftRevision.current) setUploadError(t('commerceUploadUnavailable')); }
+      } catch (error) { if (revision === draftRevision.current) setUploadError(assetFailureText(t,error)); }
       finally { setUploading(false); }
     };
     const attachCommerce = async (files:File[]) => {
@@ -732,7 +733,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
           choose:CanvasPage ? (entry:CharacterEntry) => { navigate('target'); chooseRole(entry); } : undefined })
       : (view==='assets'||view==='works') ? h(Assets,{key:area+view,works:view==='works',select:selectProject,requestWorkbench,openBoard:CanvasPage?openBoard:undefined,cwd:currentCwd,add:addAsset,outputs,canvases,busy:uploading,revision:assetRevision,
           upload:async files=>{setUploading(true);setUploadError('');try {await uploadAssets(files);setAssetRevision(n=>n+1);}
-            catch {setUploadError(t('stAssetError'));}finally {setUploading(false);}}})
+            catch (error) {setUploadError(assetFailureText(t,error));}finally {setUploading(false);}}})
       : view==='tasks' ? h(Tasks,{loading:catalogPhase==='loading',failed:catalogPhase==='error',roles,showRoles:()=>navigate('roles'),rows:live,canvases,open:CanvasPage ? openBoard : undefined,select:selectProject,refresh:()=>refreshCatalog(n=>n+1)})
       : picking ? h(Boards,{boards:boards.filter(item=>!meta[item.id]?.archive),open:openBoard,create:createBoard,manage,target:view==='target',projects})
       : view==='projects' ? h(React.Fragment,null,projects,CanvasPage && filter==='archive' && archivedBoards.map(({id,project})=>h('button',{key:id,className:'mov-wb-button',onClick:()=>manage(id,'archive')},t('stRestore'),' · ',project.name)))

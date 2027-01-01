@@ -1,3 +1,4 @@
+import { assetFailureText } from './asset-failure.js';
 import { collectLibraryAssets, filterLibraryAssets } from '../assets/catalog.js';
 import { appendAssetDraft, assetReferenceRequest, assetRemakeRequest } from './asset-actions.js';
 
@@ -150,7 +151,7 @@ export function createAssetLibrary({ React, h, MediaPreview, t }: any) {
       h('p', { className: 'mov-library-hint' }, t('assetLibraryHint')),
       h('p', { className: 'mov-library-note' }, t('assetUploadHint')),
       notice ? h('p', { role: 'status', className: 'mov-library-note' }, notice) : null,
-      uploadError ? h('p', { role: 'alert', className: 'mov-library-note' }, t(['workspace_required','workspace_unavailable','workspace_not_registered','asset_too_large','unsupported_media','batch_too_large'].includes(uploadError) ? `assetError_${uploadError}` : 'assetUploadFailed')) : null,
+      uploadError ? h('p', { role: 'alert', className: 'mov-library-note' }, assetFailureText(t,{message:uploadError})) : null,
       h('div', { className: 'mov-library-controls' },
         h('div', { className: 'mov-library-tabs', role: 'group', 'aria-label': t('assetScope') },
           ...['all', 'latest'].map(value => h('button', { key: value, type: 'button', disabled: value === 'latest' && latestRound < 0, 'aria-pressed': scope === value, onClick: () => { setScope(value); setLimit(24); } }, t(`assetScope_${value}`)))),

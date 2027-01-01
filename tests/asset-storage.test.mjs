@@ -129,3 +129,23 @@ test('Windows 短暂占用仅重试打开句柄，写入失败不重放',async()
  assert.equal(opened,2);
  assert.equal(written,1);
 });
+
+test('Harness 默认环境的 dir 资源允许上传和读取，不放行孤立环境及非目录资源',async()=>{
+ const home=await fs.mkdtemp(path.join(os.tmpdir(),'asset-env-'));
+ const root=path.join(home,'工作区');
+ const other=path.join(home,'other');
+ const host=vm.createContext({path,Buffer,process,URL,createHash,randomUUID,...fs,rename:publishFile,dshHome:()=>home});
+ vm.runInContext(sourceOf('businesses/video-generation/assets/storage','businesses/video-generation/integrations/assets'),host);
+ try {
+  for(const dir of [root,other,path.join(home,'storages')]) await fs.mkdir(dir);
+  const tables={workspaces:{current:{defaultEnvironmentId:'active'}},environments:{
+    active:{resources:[{kind:'dir',path:root},{kind:'file',path:other}]},
+    unused:{resources:[{kind:'dir',path:other}]}}};
+  await fs.writeFile(path.join(home,'storages','workspace.json'),JSON.stringify({tables}));
+  const resolved=await host.resolveAssetWorkspace({},root);
+  await host.saveLibraryUpload(resolved,'参考.png',chunks(png));
+  assert.equal((await host.listLibraryUploads(resolved)).assets.length,1);
+  await assert.rejects(host.resolveAssetWorkspace({},other),{code:'workspace_not_registered'});
+  await assert.rejects(host.resolveAssetWorkspace({get:()=>({list:()=>[{path:other}]})},root),{code:'workspace_not_registered'});
+ } finally {await fs.rm(home,{recursive:true,force:true});}
+});

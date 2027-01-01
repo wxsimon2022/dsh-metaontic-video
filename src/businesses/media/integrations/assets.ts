@@ -16,6 +16,8 @@ export function registerLibraryAssets(ctx: any) {
         const item = await saveLibraryUpload(project, query.get('name') || '素材', req, Number(req.headers['content-length']) || 0);
         res.statusCode = 201; res.end(JSON.stringify({ asset: item }));
       } catch (error) {
+        if (['EACCES','EPERM','EROFS'].includes(error?.code)) error = new AssetError(403,'asset_access_denied');
+        if (['ENOSPC','EDQUOT'].includes(error?.code)) error = new AssetError(507,'asset_disk_full');
         res.statusCode = error instanceof AssetError ? error.status : 500;
         res.end(JSON.stringify({ error: error instanceof AssetError ? error.code : 'asset_operation_failed' }));
       }

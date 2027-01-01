@@ -7,13 +7,13 @@ import { guardedSubmit, finishSubmission, finishKnownTask } from '../../media/pr
 import { imageConfig } from '../../media/providers/connection.js';
 import { relayRequest, sleep } from '../../media/providers/transport.js';
 
-async function generateSeedreamImageCore(liveConfig, body, signal, existingTaskId?: string, progress: { onCreated?: (id: string) => Promise<void>; onCompleted?: (result: any) => Promise<void>; scope?: string } = {}) {
+async function generateSeedreamImageCore(liveConfig, body, signal, existingTaskId?: string, progress: { onCreated?: (id: string) => Promise<void>; onCompleted?: (result: any) => Promise<void>; scope?: string; refreshedImages?: string[] } = {}) {
   const config = imageConfig(liveConfig);
   // 视频配置通常保存站址；也兼容用户保存了以 /v1 结尾的地址。
   const prefix = /\/v1$/i.test(resolveBaseUrl(config)) ? '' : '/v1';
   let taskId = String(existingTaskId || '').trim();
   if (!taskId) {
-    const submitted = await guardedSubmit(config, `${prefix}/tasks/doubao`, body, signal, progress.scope);
+    const submitted = await guardedSubmit(config, `${prefix}/tasks/doubao`, body, signal, progress.scope, progress.refreshedImages);
     taskId = extractTaskId(submitted) || '';
     if (!taskId) throw Object.assign(new Error('图片提交响应缺少 task_id，无法确认是否创建成功；请检查调用记录，不要重复提交。'), { code: 'provider_bad_response', requestPhase: 'submit' });
   }

@@ -49,7 +49,7 @@ function blocked(record, diagnosticReason?: string) {
     code: 'submission_unknown', submissionId: record.id, ...(diagnosticReason ? { diagnosticReason } : {}),
   });
 }
-export async function guardedSubmit(config, requestPath, body, signal, scope = '') {
+export async function guardedSubmit(config, requestPath, body, signal, scope = '', refreshedImages?: string[]) {
   if (signal?.aborted) throw abortError();
   const identity = submissionIdentity(config);
   // scope 不参与文件名：同一请求即使另开调用，在未确认提交结果时也不能再提交。
@@ -59,7 +59,9 @@ export async function guardedSubmit(config, requestPath, body, signal, scope = '
   const release = await lockSubmission(id);
   try {
     if (signal?.aborted) throw abortError();
-    return await submitLocked(config, requestPath, body, signal, scope, id, file, identity);
+    // Signed URLs may rotate. Lock and finish by the original references, only refresh the wire payload.
+    const payload = refreshedImages ? {...body, image:refreshedImages} : body;
+    return await submitLocked(config, requestPath, payload, signal, scope, id, file, identity);
   } finally { await release(); }
 }
 async function submitLocked(config, requestPath, body, signal, scope, id, file, identity) {

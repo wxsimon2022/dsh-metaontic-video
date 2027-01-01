@@ -26,7 +26,7 @@ export async function relayRequest(config, requestPath, options: { method?: stri
     model: body?.model || resolveModel(config),
     ...(method === 'POST' ? {
       duration: body?.duration, resolution: body?.resolution,
-      imageCount: Array.isArray(body?.content) ? body.content.filter((item) => item.type === 'image_url').length : 0,
+      imageCount: Array.isArray(body?.image) ? body.image.length : Array.isArray(body?.content) ? body.content.filter((item) => item.type === 'image_url').length : 0,
       videoCount: Array.isArray(body?.content) ? body.content.filter((item) => item.type === 'video_url').length : 0,
     } : { taskId: String(requestPath).split('?')[0].split('/').at(-1) }),
   };

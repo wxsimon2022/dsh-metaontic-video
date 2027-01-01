@@ -1,3 +1,4 @@
+import { assetFailureText } from './asset-failure.js';
 import { supportsProjectCanvas, useStudioValue } from './studio-state.js';
 import { loadCanvas, hasCanvas } from '../../canvas/canvas-store.js';
 import { activities } from '../../canvas/workbench.js';
@@ -86,10 +87,10 @@ export function studioPages({React,h,t}:any) {
         address.search = new URLSearchParams({ project:cwd,cursor }).toString();
         const response = await fetch(address,{signal:controller.signal});
         const body = await response.json();
-        if (!response.ok || !Array.isArray(body.assets)) throw Error(t('stAssetError'));
+        if (!response.ok || !Array.isArray(body.assets)) throw Error(body?.error || 'asset_operation_failed');
         if (!controller.signal.aborted) change(old=>({busy:false,error:'',cursor:body.nextCursor || '',
           items:[...(cursor?old.items:[]),...body.assets.filter(a=>a.localPath && ['image','video'].includes(a.kind))]}));
-      } catch { if (!controller.signal.aborted) change(old=>({...old,busy:false,error:t('stAssetError')})); }
+      } catch (error) { if (!controller.signal.aborted) change(old=>({...old,busy:false,error:assetFailureText(t,error)})); }
     }
     React.useEffect(()=>{
       if (cwd && !works) void load();

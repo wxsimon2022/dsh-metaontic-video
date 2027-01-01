@@ -27,6 +27,9 @@ test('canvas uses confirmed, immutable Seedream requests and recovers real task 
   const dispose = registerCanvasImages(ctx,live);
   const posts = [];
   let providerFailure = false;
+  let invalidImage = false;
+  let artifactUrl = 'https://seedream.invalid/sample.png';
+  let artifactReads = 0;
   let providerDenied = false;
   let allowNewModel = true;
   globalThis.fetch = async (url, options) => {
@@ -37,11 +40,12 @@ test('canvas uses confirmed, immutable Seedream requests and recovers real task 
     ]});
     if (url.endsWith('/doubao')) {
       posts.push({body:JSON.parse(options.body), key:options.headers.Authorization});
+      if (invalidImage) return Response.json({error:{message:'cannot download image https://private.invalid/token-secret'}},{status:400});
       if (providerDenied) return Response.json({error:{message:'Forbidden'}},{status:403});
       if (providerFailure) throw new Error('mock disconnect after submission');
       return Response.json({task_id:'mock-task'});
     }
-    if (url.endsWith('/artifacts')) return Response.json({artifacts:[{type:'image',content_url:'https://seedream.invalid/sample.png'}]});
+    if (url.endsWith('/artifacts')) { artifactReads++; return Response.json({artifacts:[{type:'image',content_url:artifactUrl}]}); }
     return Response.json({status:'SUCCESS'});
   };
   const call = async (action, fields = {}, headers = {}) => {
@@ -114,6 +118,36 @@ test('canvas uses confirmed, immutable Seedream requests and recovers real task 
     assert.equal((await call('prepare',{config:{model:newer,prompt:'Try again'}})).status,403);
     assert.equal(posts.length,3);
     assert.deepEqual((await call('models',{refresh:true})).models,[model,newer]);
+    providerDenied=false;
+    artifactUrl='https://seedream.invalid/sample.png?access=old';
+    const signed=await call('prepare',{config:{model,prompt:'source'}});
+    await call('submit',{id:signed.id,confirmed:true});
+    const reference=(await state(signed.id,'complete')).image;
+    const reads=artifactReads;
+    const config={model:newer,prompt:'edit',reference};
+    artifactUrl='https://seedream.invalid/sample.png?access=fresh';
+    const edit=await call('prepare',{config});
+    assert.equal(artifactReads,reads+1);
+    assert.equal(posts.length,4);
+    invalidImage=true;
+    await call('submit',{id:edit.id,confirmed:true});
+    const rejected=await state(edit.id,'failed');
+    assert.match(rejected.message,/参考图.*HTTP 400/);
+    assert.doesNotMatch(rejected.message,/private|token-secret/);
+    assert.deepEqual(posts[4].body.image,[artifactUrl]);
+    invalidImage=false;
+    providerFailure=true;
+    const lost=await call('prepare',{config});
+    await call('submit',{id:lost.id,confirmed:true});
+    await state(lost.id,'unknown');
+    artifactUrl='https://seedream.invalid/sample.png?access=changed';
+    const replay=await call('prepare',{config});
+    await call('submit',{id:replay.id,confirmed:true});
+    await state(replay.id,'unknown');
+    assert.equal(posts.length,6,'rotating a temporary URL cannot bypass an uncertain submission');
+    artifactUrl='';
+    assert.equal((await call('prepare',{config})).status,400);
+    assert.equal(posts.length,6);
   } finally {
     dispose(); globalThis.fetch = originalFetch;
     if (oldHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = oldHome;

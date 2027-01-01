@@ -13,12 +13,20 @@ export async function resolveAssetWorkspace(ctx: any, requested: string) {
   try {
     const registry = ctx.get?.('workspaceRegistry');
     const rows = await registry?.list?.();
-    if (Array.isArray(rows)) roots = rows.map(row => typeof row === 'string' ? row : row?.path).filter(value => typeof value === 'string');
+    if (Array.isArray(rows)) roots = rows.map(row => typeof row === 'string' ? row : row?.path).filter(value => typeof value === 'string' && path.isAbsolute(value));
   } catch { /* Fall back to the host's persisted workspace registry. */ }
   if (!roots.length) {
     try {
       const doc = JSON.parse(await readFile(path.join(dshHome(), 'storages', 'workspace.json'), 'utf8'));
-      roots = Object.values(doc?.tables?.workspaces || {}).map((row: any) => row?.path).filter(value => typeof value === 'string');
+      const environments = doc?.tables?.environments;
+      roots = Object.values(doc?.tables?.workspaces || {}).flatMap((row: any) => {
+        if (typeof row?.path === 'string' && path.isAbsolute(row.path)) return [row.path];
+        const id = row?.defaultEnvironmentId;
+        if (typeof id !== 'string' || !environments || !Object.hasOwn(environments,id)) return [];
+        const resources = environments[id]?.resources;
+        return Array.isArray(resources) ? resources.filter(r => r?.kind === 'dir' &&
+          typeof r.path === 'string' && path.isAbsolute(r.path)).map(r => r.path) : [];
+      });
     } catch { /* Fail closed below. */ }
   }
   const target = await realpath(requested).catch(() => { throw new AssetError(400, 'workspace_unavailable'); });
