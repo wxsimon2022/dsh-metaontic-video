@@ -7,6 +7,8 @@ import { DATA_DIR } from '../../shared/constants/plugin.js';
 const MAX_SESSION_IMAGE_VERSIONS = 100;
 export type ImageVersionRecord = {
   taskId: string;
+  failed?: boolean;
+  connection?: string;
   parentTaskId?: string;
   imageUrl: string;
   localPath?: string;
@@ -36,7 +38,9 @@ function imageHistoryPath(key: string): string {
 function isImageVersion(value: unknown): value is ImageVersionRecord {
   if (!value || typeof value !== 'object') return false;
   const row = value as Record<string, unknown>;
-  return typeof row.taskId === 'string' && typeof row.imageUrl === 'string' && typeof row.prompt === 'string'
+  return (row.failed === undefined || typeof row.failed === 'boolean')
+    && (row.connection === undefined || typeof row.connection === 'string')
+    && typeof row.taskId === 'string' && typeof row.imageUrl === 'string' && typeof row.prompt === 'string'
     && typeof row.operation === 'string' && typeof row.ratio === 'string' && typeof row.quality === 'string'
     && typeof row.model === 'string' && typeof row.createdAt === 'string'
     && (row.seed === undefined || Number.isSafeInteger(row.seed))
@@ -112,7 +116,7 @@ export async function updateImageVersionResult(exec: DshToolExec, result: { task
     const index = history.images.findIndex(item => item.taskId === result.taskId);
     if (index < 0) return;
     const current = history.images[index];
-    history.images[index] = { ...current, imageUrl: result.imageUrl || current.imageUrl, ...(result.localPath ? { localPath: result.localPath } : {}) };
+    history.images[index] = { ...current, failed:undefined, imageUrl: result.imageUrl || current.imageUrl, ...(result.localPath ? { localPath: result.localPath } : {}) };
     await writeImageHistory(key, history.images);
     return history.images[index];
   });
@@ -139,4 +143,35 @@ export async function listImageVersions(exec: DshToolExec) {
     taskId: item.taskId, ...(item.parentTaskId ? { parentTaskId: item.parentTaskId } : {}),
     promptExcerpt: item.prompt.slice(0, 180), ratio: item.ratio, model: item.model, createdAt: item.createdAt,
   })) };
+}
+
+
+// Active means a live worker is handling this task. An old checkpoint alone cannot establish that.
+const activeImages = new Map<string,number>();
+export function trackImageTask(exec:DshToolExec, taskId:string) {
+  const id=sessionHistoryKey(exec)+':'+taskId;
+  activeImages.set(id,(activeImages.get(id)||0)+1);
+  return ()=>{
+    const count=activeImages.get(id)||0;
+    if (count<=1) activeImages.delete(id);
+    else activeImages.set(id,count-1);
+  };
+}
+
+export async function markImageFailed(exec:DshToolExec,taskId:string) {
+  const key=sessionHistoryKey(exec);
+  if (!key) return;
+  await withImageHistoryLock(key,async()=>{
+    const {images}=await readImageHistory(key);
+    const row=images.find(item=>item.taskId===taskId);
+    if (!row || row.imageUrl || row.failed) return;
+    row.failed=true;
+    await writeImageHistory(key,images);
+  });
+}
+
+export async function sessionImageTasks(sessionId:string) {
+  const key=sessionHistoryKey({agent:{session:{id:sessionId}}} as DshToolExec);
+  const {images}=await readImageHistory(key);
+  return images.map(image=>({...image,active:activeImages.has(key+':'+image.taskId)}));
 }

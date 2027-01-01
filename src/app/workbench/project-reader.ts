@@ -1,3 +1,4 @@
+import { listChatImages, restoreChatImage } from './image-tasks.js';
 import { estimateSegmentCosts } from '../../businesses/video-generation/tools/video-estimate.js';
 import { readPauseFile, resumeDirOf } from '../../businesses/video-generation/workflow/resume.js';
 import { readOutcome } from '../../businesses/video-generation/workflow/studio-outcome.js';
@@ -309,7 +310,12 @@ export function registerWorkbenchReader(ctx: any, config: any) {
         const body = await request.text();
         if (body.length > 262144) return new Response(null, { status: 413, headers });
         const input = JSON.parse(body);
-        if (input?.action === 'list' && Array.isArray(input.sessionIds) && input.sessionIds.length <= 8192 && input.sessionIds.every(validSession)) {
+        if (input?.action==='restoreImage' && validSession(input.sessionId)) {
+          const ok=await restoreChatImage(config,input.sessionId,input.taskId,request.signal).catch(()=>false);
+          return Response.json({ok},{headers});
+        }
+        if (['list','chatImages'].includes(input?.action) && Array.isArray(input.sessionIds) && input.sessionIds.length <= 8192 && input.sessionIds.every(validSession)) {
+          if (input.action==='chatImages') return Response.json(await listChatImages(input.sessionIds,request.signal),{headers});
           return Response.json(await listWorkbenchProjects(root, input.sessionIds, request.signal, catalogCache), { headers });
         }
         if (input?.action==='reveal' && validSession(input.sessionId) && typeof input.video==='string' &&

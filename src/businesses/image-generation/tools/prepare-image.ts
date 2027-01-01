@@ -12,7 +12,8 @@ import { generateSeedreamImage } from '../providers/seedream.js';
 import { IMAGE_MODEL, SEEDREAM_MODELS } from '../../media/connection-defaults.js';
 import { randomInt } from 'node:crypto';
 import { saveGeneratedImage } from '../download.js';
-import { listImageVersions, findImageVersion, saveImageVersion, updateImageVersionResult, findParentImageVersion, referenceHash, type ImageVersionRecord } from '../history.js';
+import { submissionIdentity } from '../../media/providers/submissions.js';
+import { trackImageTask, markImageFailed, listImageVersions, findImageVersion, saveImageVersion, updateImageVersionResult, findParentImageVersion, referenceHash, type ImageVersionRecord } from '../history.js';
 
 export function checkedImageConfig(liveConfig) {
   const config = imageConfig(liveConfig);
@@ -59,10 +60,10 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
       return {...result,localSaveError};
     }
   }
-  async function saveHistory(exec, result, operation, prompt, ratio, quality, model, parentTaskId?, seed?: number, subjectKind?: string, fingerprint?: string) {
+  async function saveHistory(exec, config, result, operation, prompt, ratio, quality, model, parentTaskId?, seed?: number, subjectKind?: string, fingerprint?: string) {
     try {
       const saved = await saveImageVersion(exec, {
-        taskId: result.taskId, ...(parentTaskId ? { parentTaskId } : {}), imageUrl: result.imageUrl,
+        connection:submissionIdentity(config), taskId: result.taskId, ...(parentTaskId ? { parentTaskId } : {}), imageUrl: result.imageUrl,
         ...(result.localPath ? { localPath: result.localPath } : {}), prompt, operation, ratio, quality, model, seed, subjectKind, referenceHash: fingerprint,
         createdAt: new Date().toISOString(),
       });
@@ -131,6 +132,25 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
     timeoutMs: 480000,
     isConcurrencySafe() { return true; },
     async execute(args, exec) {
+      let stop: (()=>void) | undefined;
+      let current='';
+      const tracked={
+        ...progress,
+        async onCreated(id:string) {
+          current=id;
+          stop=trackImageTask(exec,id);
+          await progress.onCreated?.(id);
+        },
+      };
+      try { return await executeImage(args,exec,tracked); }
+      catch (error) {
+        if (current && error.terminal) await markImageFailed(exec,current).catch(()=>{});
+        throw error;
+      } finally { stop?.(); }
+    },
+  };
+
+  async function executeImage(args,exec,taskProgress) {
       const viewError=characterViewError(args);
       if (viewError) throw Object.assign(new Error(viewError),{code:'TOOL_INPUT_INVALID',diagnosticField:'characterView'});
       if (args?.operation === 'list_history') {
@@ -139,7 +159,6 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
         return listImageVersions(exec);
       }
       const config = checkedImageConfig(liveConfig);
-      const taskProgress=progress;
       const preview = args?.operation === 'generate_high' ? await resolveHighPreview(exec, args) : undefined;
       if (preview) {
         args = { operation: preview.operation, prompt: preview.prompt, ratio: preview.ratio, quality: 'high',
@@ -233,13 +252,12 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
         ...taskProgress,
         async onCreated(taskId) {
           // Empty URL marks a checkpoint, never a usable image or an edit source.
-          await saveHistory(exec, { taskId, imageUrl: '' }, operation, prompt, ratio, quality, model, parentTaskId || undefined, seed, args?.subjectKind, fingerprint);
+          await saveHistory(exec, config, { taskId, imageUrl: '' }, operation, prompt, ratio, quality, model, parentTaskId || undefined, seed, args?.subjectKind, fingerprint);
           await taskProgress.onCreated?.(taskId);
         },
       });
       const output = await withLocalCopy(result, exec, config);
-      const contextWarning = await saveHistory(exec, output, operation, prompt, ratio, quality, model, parentTaskId || undefined, seed, args?.subjectKind, fingerprint);
+      const contextWarning = await saveHistory(exec, config, output, operation, prompt, ratio, quality, model, parentTaskId || undefined, seed, args?.subjectKind, fingerprint);
       return { ...output, operation, subjectKind: args?.subjectKind, model, ratio, quality, ...(seed !== undefined ? { seed } : {}), ...(parentTaskId ? { parentTaskId } : {}), ...(contextWarning ? { contextWarning } : {}), reviewRequired: !standalone || args?.subjectKind === 'product' };
-    },
-  };
+  }
 }

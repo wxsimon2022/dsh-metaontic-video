@@ -740,7 +740,7 @@ export function createSidebarPanel({ React, h, t, PANEL_ID, GUIDE_URL, LOGO_SVG,
       : (view==='assets'||view==='works') ? h(Assets,{key:area+view,works:view==='works',select:selectProject,requestWorkbench,openBoard:CanvasPage?openBoard:undefined,cwd:currentCwd,add:addAsset,outputs,canvases,busy:uploading,revision:assetRevision,
           upload:async files=>{setUploading(true);setUploadError('');try {await uploadAssets(files);setAssetRevision(n=>n+1);}
             catch (error) {setUploadError(assetFailureText(t,error));}finally {setUploading(false);}}})
-      : view==='tasks' ? h(Tasks,{loading:catalogPhase==='loading',failed:catalogPhase==='error',roles,showRoles:()=>navigate('roles'),rows:live,canvases,open:CanvasPage ? openBoard : undefined,select:selectProject,refresh:()=>refreshCatalog(n=>n+1)})
+      : view==='tasks' ? h(Tasks,{requestWorkbench,openWorkbenchSession,scope,refreshTick,sessionSnapshot,loading:catalogPhase==='loading',failed:catalogPhase==='error',roles,showRoles:()=>navigate('roles'),rows:live,canvases,open:CanvasPage ? openBoard : undefined,select:selectProject,refresh:()=>refreshCatalog(n=>n+1)})
       : picking ? h(Boards,{boards:boards.filter(item=>!meta[item.id]?.archive),open:openBoard,create:createBoard,manage,target:view==='target',projects})
       : view==='projects' ? h(React.Fragment,null,projects,CanvasPage && filter==='archive' && archivedBoards.map(({id,project})=>h('button',{key:id,className:'mov-wb-button',onClick:()=>manage(id,'archive')},t('stRestore'),' · ',project.name)))
       : view === 'commerce' ? commerceRoute === 'home' ? h(CommerceHome, { products:commerceProducts, projects:commerceRows.sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0)), selectedProduct:commerceProductId,

@@ -1,3 +1,4 @@
+import { imageActivities } from './image-activities.js';
 import { imageUrl } from '../../canvas/image-url.js';
 import { assetFailureText } from './asset-failure.js';
 import { supportsProjectCanvas, useStudioValue } from './studio-state.js';
@@ -191,44 +192,82 @@ export function studioPages({React,h,t}:any) {
         !items.length && !page.error && h('p',{className:'mov-st-empty'},t('stNoAssets')));
   }
 
-  function Tasks({loading,failed,roles,showRoles,rows,canvases,open,select,refresh}:any) {
+  function Tasks({loading,failed,roles,showRoles,rows,canvases,open,select,refresh,
+    requestWorkbench,openWorkbenchSession,sessionSnapshot,scope,refreshTick}:any) {
+    const [chat,setChat]=React.useState({items:[],partial:false,loading:Boolean(requestWorkbench)});
+    const [busy,setBusy]=React.useState('');
+    const [notice,setNotice]=React.useState('');
+    React.useEffect(()=>{
+      if (!requestWorkbench || sessionSnapshot.phase!=='ready') return;
+      const controller=new AbortController();
+      const sessionIds=JSON.parse(scope).map(([id])=>id);
+      requestWorkbench({action:'chatImages',sessionIds},controller.signal).then(result=>{
+        if (!Array.isArray(result?.items)) throw Error('Missing image list');
+        if (!controller.signal.aborted) setChat({...result,loading:false});
+      }).catch(()=>{ if (!controller.signal.aborted) setChat(old=>({...old,partial:true,loading:false})); });
+      return ()=>controller.abort();
+    },[scope,sessionSnapshot.phase,refreshTick,requestWorkbench]);
+    async function restore(item) {
+      if (busy) return;
+      setBusy(item.key);setNotice('');
+      try {
+        const {ok}=await requestWorkbench({action:'restoreImage',sessionId:item.sessionId,taskId:item.taskId});
+        if (!ok) setNotice(t('stRetrieveFailed'));
+        else {
+          setNotice(t('stRetrieved'));
+          if (filter==='recoverable') choose('completed');
+        }
+      } catch { setNotice(t('stRetrieveFailed')); }
+      finally {setBusy('');refresh();}
+    }
     const [filter,setFilter] = React.useState('');
     const [limit, setLimit] = React.useState(24);
     const choose = value => { setFilter(value); setLimit(24); };
-    const items = rows.filter(row=>row.progress || ['review','failed','pending'].includes(row.status) || row.video).map(row=>({
+    const items:any[] = rows.filter(row=>row.progress || ['review','failed','pending'].includes(row.status) || row.video).map(row=>({
       key:'project:'+row.id, name:row.title || t('panelUntitled'), ...taskPresentation(row,t),
       media:row.video && h('video',{controls:true,preload:'none',src:url(row.video)}), go:()=>select(row.id),
     }));
-    for (const role of roles) {
-      const pending = role.data.pending;
-      const last = role.data.results?.find(result=>result.billing==='channel');
-      if (pending || last) items.push({key:'role:'+role.id,name:role.data.character.profile.name, status:pending ? pending.run?.state || 'running' : 'completed',
-        detail:pending?.run?.message || (pending?t('stGenerate'):''), media:!pending && preview({results:[last]}),go:showRoles});
+    const records=chat.items.filter(item=>sessionSnapshot.byId?.[item.sessionId]);
+    for (const image of imageActivities(records,roles,canvases,t,document.baseURI)) {
+      const session=sessionSnapshot.byId?.[image.sessionId];
+      const title=session?.displayTitle || session?.title;
+      const date=Date.parse(image.createdAt);
+      const detail=[image.detail,Number.isFinite(date) && new Date(date).toLocaleString(),image.taskId].filter(Boolean).join(' · ');
+      items.push({...image,detail,name:title ? image.name+' · '+title : image.name,
+        media:image.src && h('a',{href:image.src,target:'_blank',rel:'noreferrer',title:t('stView')},
+          h('img',{src:image.src,alt:image.name,loading:'lazy'})),
+        action:session?'stReturnChat':'stView',
+        go:session ? openWorkbenchSession && (()=>openWorkbenchSession(image.sessionId))
+          : image.source==='role' ? showRoles : open && (()=>open(image.board))});
     }
     for (const { id,project } of canvases) {
       const nodes = new Map<string,any>(project.nodes.map(node=>[node.id,node]));
       for (const activity of activities(project)) {
         const node = nodes.get(activity.id);
-        items.push({key:JSON.stringify(['canvas',id,activity.id]),name:project.name+' · '+activity.label, status:activity.state==='complete'?'completed':activity.state,
+        if (!node.data.videoPending && !node.data.exportRun && !node.data.clips?.length) continue;
+        items.push({key:JSON.stringify(['canvas',id,activity.id]),name:t('stCanvasSource')+' · '+project.name+' · '+activity.label, status:activity.state==='complete'?'completed':activity.state,
           detail:activity.detail,media:activity.state==='complete' && preview(node.data),go:open ? ()=>open(id) : undefined});
       }
     }
-    const priority = {unknown:0,failed:1,review:2,pending:3,running:4};
+    const priority = {unknown:0,failed:1,review:2,pending:3,recoverable:3,running:4};
     const visible = items.filter(item=>!filter || item.status===filter)
       .sort((a,b)=>(priority[a.status]??5)-(priority[b.status]??5));
     return h('section',{className:'mov-st-page'},
       h('div',{className:'mov-st-actions'},h('h2',null,t('stRecords')),
         h('select',{className:'mov-ws-select','aria-label':t('stFilter'),value:filter,onChange:e=>choose(e.target.value)},
-          h('option',{value:''},t('stType_')),[...new Set<string>(['running','review','failed','completed',...items.map(item=>item.status)])].map(k=>h('option',{key:k,value:k},t('projectLibraryStatus_'+k)))),
+          h('option',{value:''},t('stType_')),[...new Set<string>(['running','review','failed','completed','recoverable',...items.map(item=>item.status)])].map(k=>h('option',{key:k,value:k},t('projectLibraryStatus_'+k)))),
         button('stRefresh',refresh,false,{disabled:loading})),h('p',null,t('stTaskHint')),
-      failed && h('p',{role:'alert'},t('projectLibraryError'),button('panelPreviewRetry',refresh)),
-      loading && !items.length && h('p',{role:'status'},t('loading')),
-      h('div',{className:'mov-st-metrics'},['running','pending','unknown','review','failed','completed'].map(key=>
+      notice && h('p',{role:'status'},notice),
+      (failed || chat.partial) && h('p',{role:'alert'},t(chat.partial?'stHistoryPartial':'projectLibraryError'),button('panelPreviewRetry',refresh)),
+      (loading || chat.loading) && !items.length && h('p',{role:'status'},t('loading')),
+      h('div',{className:'mov-st-metrics'},['running','pending','recoverable','unknown','review','failed','completed'].map(key=>
         h('button',{key,'aria-pressed':filter===key,'data-state':key,onClick:()=>choose(filter===key?'':key)},
           t('projectLibraryStatus_'+key),h('strong',null,items.filter(item=>item.status===key).length)))),
-      !loading && !failed && !visible.length && h('div',{className:'mov-st-empty'},t('stNoTasks')),
+      !loading && !chat.loading && !failed && !chat.partial && !visible.length && h('div',{className:'mov-st-empty'},t('stNoTasks')),
       visible.slice(0,limit).map(item=>h('article',{key:item.key,className:'mov-st-task'},item.media,
         h('div',null,h('strong',null,item.name),h('p',null,t('projectLibraryStatus_'+item.status),item.detail?' · '+item.detail:'')),
+        item.src && h('a',{href:item.src,download:'',className:'mov-wb-button'},t('stDownloadClip')),
+        item.sessionId && item.status==='recoverable' && button(busy===item.key?'stRetrieving':'stRetrieve',()=>restore(item),false,{disabled:!!busy}),
         item.go && button(item.action || 'stView',item.go))),
       visible.length>limit && button('projectLibraryLoadMore',()=>setLimit(n=>n+24)));
   }
