@@ -122,3 +122,17 @@ test('分镜校验在完全没有分镜表时标记 TABLE_NOT_FOUND',()=>{
  assert.throws(()=>api.validateStoryboardPlan('# 晨光\n没有分镜表',[{seconds:5}]),error=>error.code==='STORYBOARD_PLAN_INVALID'&&error.diagnosticReason==='TABLE_NOT_FOUND'&&error.expectedRows===1&&error.actualRows===0);
  assert.throws(()=>api.validateStoryboardTimeline('# 晨光\n没有分镜表',5),error=>error.code==='STORYBOARD_TIMELINE_INVALID'&&error.diagnosticReason==='TABLE_NOT_FOUND');
 });
+
+test('正文首尾分隔线不能吞掉片名和分镜，元数据仍需去除',()=>{
+  assert.equal(api.captureScriptBody('---\n'+SCRIPT+'\n---'),SCRIPT);
+  assert.equal(api.captureScriptBody('---\ntitle: 晨光\n---\n'+SCRIPT),SCRIPT);
+});
+
+test('开场说明后的加粗片名字段保留原文且必须有分镜',()=>{
+  const shots='| 镜号 | 画面 | 时长 |\n| --- | --- | --- |\n| 1 | 天台 | 5秒 |\n待确认事项：无';
+  for(const title of ['**片名：** 晨光','**片名**：晨光','**片名：晨光**','**Title:** Morning']){
+    const body=title+'\n'+shots;
+    assert.equal(api.captureScriptBody('以下是脚本。\n'+body),body);
+    assert.equal(api.captureScriptBody('以下是脚本。\n'+title+'\n仅有摘要。'),'');
+  }
+});

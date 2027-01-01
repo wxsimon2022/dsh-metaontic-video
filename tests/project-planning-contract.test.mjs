@@ -474,3 +474,41 @@ test('四个明确标号的镜头可精确归入一个生成段，不能跨段�
     assert.throws(()=>api.validateStoryboardPlan(script.replace(title,'生成段'),[{seconds:10}]),{diagnosticReason:'ROW_COUNT'});
   }
 });
+
+test('项目自定义时长、画幅和估价采用一致的全角输入规则',()=>withHome(async dir=>{
+  const {tool,exec}=projectFixture(dir);
+  assert.equal(api.parseVideoDuration('１５秒'),15);
+  for(const bad of ['１５.５秒','１８１秒','１５或３０秒','３秒'])assert.equal(api.parseVideoDuration(bad),null);
+  for(const value of ['竖版（9:16）','9:16(竖版)','横版（16:9）','16:9(横版)']){
+    assert.ok(tool.parameters.properties.ratio.enum.includes(value));
+    const result=await tool.execute({action:'prepare',subjectType:'scenery',duration:15,ratio:value,resolution:'７２０Ｐ'},exec);
+    assert.equal(result.planning.ratio,value.includes('横')?'16:9':'9:16');
+    assert.equal(result.planning.resolution,'720p');
+  }
+  assert.ok(tool.parameters.properties.resolution.enum.includes('７２０Ｐ'));
+  await assert.rejects(tool.execute({action:'prepare',subjectType:'scenery',duration:15,ratio:'横版（9:16）',resolution:'720p'},exec),{code:'INVALID_RATIO'});
+}));
+
+test('状态查询兼容复制的带反引号项目编号，不能用数组、路径或跨会话查询',()=>withHome(async dir=>{
+  const {tool,exec}=projectFixture(dir);
+  const {projectId}=await tool.execute({action:'prepare',subjectType:'scenery',duration:15,ratio:'16:9',resolution:'720p'},exec);
+  const status=(id,owner=exec)=>tool.execute({action:'status',projectId:id},owner);
+  await assert.rejects(tool.execute({action:'prepare',subjectType:'scenery',projectId:'   '},exec),{code:'INVALID_PROJECT_ID'});
+  assert.equal((await status('`'+projectId+'`')).projectId,projectId);
+  for(const bad of [[projectId],'../'+projectId,'`'+projectId,projectId+' '+projectId])await assert.rejects(status(bad),{code:'INVALID_PROJECT_ID'});
+  await assert.rejects(status('`'+projectId+'`',{agent:{session:{id:'another'}}}),{code:'INVALID_PROJECT_ID'});
+}));
+
+test('审核前拦截错误参考图结构，明确指出字段且不写入审批',()=>withHome(async dir=>{
+  const {exec}=projectFixture(dir);
+  const tool=api.projectTool(baseConfig,{}, {},{prompt:{},duration:{},ratio:{},resolution:{},characterReferenceImages:{},referenceImages:{}},{});
+  const {projectId}=await tool.execute({action:'prepare',subjectType:'provided_images',duration:15,ratio:'16:9',resolution:'720p'},exec);
+  for(const field of ['characterReferenceImages','referenceImages']){
+    for(const value of [{url:'private'},['valid',' '],[{}]]){
+      const specification={prompt:'test',duration:15,ratio:'16:9',resolution:'720p',[field]:value};
+      await assert.rejects(tool.execute({action:'review',projectId,specification,scriptPath:path.join(dir,'script.md')},exec),
+        err=>err.code==='TOOL_INPUT_INVALID' && err.diagnosticField===field && !err.message.includes('private'));
+    }
+  }
+  assert.ok(!(await api.readProject(projectId,exec)).approved);
+}));

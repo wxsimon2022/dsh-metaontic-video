@@ -28,8 +28,10 @@ function stable(value): any {
 }
 // 只规范完整 UUID，防止空白或无效编号被当成新建请求。
 export function normalizeProjectId(value: unknown) {
-  return typeof value === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value.trim())
-    ? value.trim().toLowerCase() : value;
+  if (typeof value !== 'string') return value;
+  const candidate = value.trim().replace(/^`([a-f0-9-]{36})`$/i, '$1');
+  return /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(candidate)
+    ? candidate.toLowerCase() : value;
 }
 
 export async function lockProject(id, fn) {
@@ -43,6 +45,14 @@ export async function createProject(exec, subjectType) {
   return data;
 }
 export function hasProjectImages(args) {
+  for (const field of ['characterReferenceImages','referenceImages']) {
+    const images=args?.[field];
+    if (images===undefined || (field==='referenceImages' && typeof images==='string' && images.trim())) continue;
+    if (!Array.isArray(images) || images.some(image=>typeof image!=='string' || !image.trim())) {
+      throw Object.assign(new Error(`${field} 请使用非空图片地址或路径组成的数组；没有此类参考图时请省略该字段。`),
+        {code:'TOOL_INPUT_INVALID',diagnosticField:field});
+    }
+  }
   return [args?.firstFrameUrl, args?.lastFrameUrl, ...(args?.productionStrategy==='independent_shots' && Array.isArray(args.shotFrames)?args.shotFrames.flatMap(frame=>[frame?.firstFrameUrl,frame?.lastFrameUrl]):[]), ...(Array.isArray(args?.referenceImages) ? args.referenceImages : [args?.referenceImages]), ...(args?.characterReferenceImages || [])].some(v => typeof v === 'string' && v.trim());
 }
 /** 绑定全部生成字段与实际非敏感配置；审批、交付控制参数不影响内容审核。 */

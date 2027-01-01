@@ -283,3 +283,21 @@ test('winget 同时输出源失败和未匹配时优先提示修复源',()=>{
   assert.equal(api.classifyFfmpegInstallFailure(output,1),'network_or_source');
  }
 });
+
+test('带引号的 Bearer 值只发送令牌，配置赋值和多密钥粘贴在请求前拦截',()=>{
+  for(const metaonticApiKey of ['Authorization: Bearer "test-key"', "Bearer 'test-key'"])
+    assert.equal(api.resolveApiKey({metaonticApiKey}),'test-key');
+  for(const metaonticApiKey of ['API_KEY=test-key','METAONTIC_API_KEY=test-key','metaonticApiKey=test-key','Bearer "one" "two"','Bearer "one\ntwo"','Bearer "Bearer token"'])
+    assert.equal(api.resolveApiKey({metaonticApiKey}),'');
+  assert.equal(api.resolveApiKey({metaonticApiKey:'test-key=='}),'test-key==');
+});
+
+test('FFmpeg 区分已接受协议后的源故障、待确认协议与 Homebrew 缺失',()=>{
+  for(const log of ['Accepted source agreements\nFailed when searching source: winget','已同意软件源协议\n下载失败','--accept-source-agreements\nSource unavailable'])
+    assert.equal(api.classifyFfmpegInstallFailure(log,1),'network_or_source');
+  for(const log of ['Source agreements not accepted','Do you agree to all the source agreements terms?','是否同意源协议？'])
+    assert.equal(api.classifyFfmpegInstallFailure(log,1),'interaction_required');
+  for(const log of ['zsh: command not found: brew','/bin/sh: brew: command not found','sh: brew: not found'])
+    assert.equal(api.classifyFfmpegInstallFailure(log,127),'package_manager_missing');
+  assert.notEqual(api.classifyFfmpegInstallFailure('brew: formula not found',1),'package_manager_missing');
+});

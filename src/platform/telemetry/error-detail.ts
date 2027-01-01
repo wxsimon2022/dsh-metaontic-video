@@ -129,12 +129,12 @@ export function toolErrorDetail(tool: string, args: any, error: any, result?: an
       }
     }
   }
-  if (errorCode === 'REVIEW_SPEC_REQUIRED' && Array.isArray(error.missingFields)) {
+  if (errorCode === 'REVIEW_SPEC_REQUIRED' && Array.isArray(error?.missingFields)) {
     const fields = ['prompt', 'duration', 'ratio', 'resolution'].filter(field => error.missingFields.includes(field));
     if (fields.length) detail.push(`field=${fields.join('.')}`);
   }
   if (errorCode === 'ARTIFACT_VALIDATION_FAILED') {
-    const reason = ARTIFACT_FAILURE_REASONS.find(code => new RegExp(`^ARTIFACT_VALIDATION_FAILED:\\s*shots[：:]\\s*${code}(?=[：:]|$)`).test(String(error.message || '')));
+    const reason = ARTIFACT_FAILURE_REASONS.find(code => new RegExp(`^ARTIFACT_VALIDATION_FAILED:\\s*shots[：:]\\s*${code}(?=[：:]|$)`).test(String(error?.message || '')));
     if (reason&&!error?.diagnosticReason&&!isDiagnosticField(diagnosticField)) detail.push(`field=${reason}`);
   }
   if (errorCode === 'TIMEOUT' && ['TEXT_IDLE','TEXT_TOTAL'].includes(error?.diagnosticReason)) {
@@ -165,8 +165,8 @@ export function toolErrorDetail(tool: string, args: any, error: any, result?: an
     if (safe.length) return `PROVIDER_BAD_RESPONSE: ${safe.join(' ')}`;
   }
   if (errorCode === 'provider_auth') {
-    const status = error?.status ?? /服务鉴权未通过（(401|403)）/.exec(String(result?.error || ''))?.[1];
-    const phase = error?.requestPhase ?? (/(?:提交任务时)/.test(String(result?.error || '')) ? 'submit'
+    const status = error?.status ?? result?.httpStatus ?? /服务鉴权未通过（(401|403)）/.exec(String(result?.error || ''))?.[1];
+    const phase = error?.requestPhase ?? result?.requestPhase ?? (/(?:提交任务时)/.test(String(result?.error || '')) ? 'submit'
       : /(?:获取结果时)/.test(String(result?.error || '')) ? 'retrieve'
         : /(?:查询任务时|查询返回失败|查询状态失败)/.test(String(result?.error || '')) ? 'query' : undefined);
     if ([401, 403, '401', '403'].includes(status)) detail.push(`status=${status}`);

@@ -11,7 +11,9 @@ const FENCE_LANGUAGES = new Set(['', 'md', 'markdown', 'text', 'txt', 'plaintext
 
 function stripFrontMatter(text: string) {
   if (!text.startsWith('---\n')) return text;
-  const match = text.match(/^---\n[\s\S]*?\n---(?:\n|$)/);
+  const match = text.match(/^---\n([\s\S]*?)\n---(?:\n|$)/);
+  // 两条水平线也可能包住整篇可见脚本。只剥离带键值的元数据。
+  if (match && (!/^[^\s#|:][^:\n]*:(?:\s|$)/m.test(match[1]) || /^ {0,3}\|/m.test(match[1]))) return text;
   return match ? text.slice(match[0].length).replace(/^\n+/, '') : text;
 }
 
@@ -97,7 +99,9 @@ export function captureScriptResult(text: any) {
         title = i;
         break;
       }
-      if (/^(?:《[^《》]+》|(?:片名|标题|title)\s*[:：]\s*\S.*)$/i.test(line)) {
+      const label = line.replace(/^\*\*((?:片名|标题|title)\s*[:：]?)\*\*/i, '$1')
+        .replace(/^\*\*((?:片名|标题|title)\s*[:：].+)\*\*$/i, '$1');
+      if (/^(?:《[^《》]+》|(?:片名|标题|title)\s*[:：]\s*\S.*)$/i.test(label)) {
         title = i;
         break;
       }

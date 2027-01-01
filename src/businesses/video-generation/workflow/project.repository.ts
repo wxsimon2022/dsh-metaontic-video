@@ -15,7 +15,7 @@ export function sessionOwner(exec) {
 }
 
 function projectFile(id) {
-  if (!/^[a-f0-9-]{36}$/.test(String(id || ''))) throw Object.assign(new Error('缺少有效 projectId，请先调用 video_project(action:prepare)。'), {
+  if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id)) throw Object.assign(new Error('缺少有效 projectId，请先调用 video_project(action:prepare)。'), {
     code: 'INVALID_PROJECT_ID', diagnosticField: 'projectId',
   });
   return path.join(dshHome(), DATA_DIR, 'projects', `${id}.json`);

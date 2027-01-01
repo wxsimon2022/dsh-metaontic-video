@@ -6,7 +6,7 @@ const CUSTOM = '自定义时长';
 export function parseVideoDuration(value): number | null {
   if (typeof value === 'number') return Number.isInteger(value) && value >= MIN_SECONDS && value <= MAX_TOTAL_SECONDS ? value : null;
   if (typeof value !== 'string') return null;
-  const match = /^\s*(\d+)\s*(?:秒|s|seconds?)?\s*$/i.exec(value);
+  const match = /^\s*(\d+)\s*(?:秒|s|seconds?)?\s*$/i.exec(value.replace(/[０-９]/g, digit => String.fromCharCode(digit.charCodeAt(0)-0xfee0)));
   return match ? parseVideoDuration(Number(match[1])) : null;
 }
 type DurationChoiceResult = { status: 'confirmed'; duration: number } | { status: 'pending'; reason: string };

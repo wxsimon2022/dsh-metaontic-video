@@ -18,7 +18,7 @@ const inputError = (message, code = 'TOOL_INPUT_INVALID', diagnosticField = '') 
 
 function compareVideoCosts(config, args) {
   const raw = args?.duration;
-  const duration = parseVideoDuration(typeof raw === 'string' ? raw.replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xfee0)) : raw);
+  const duration = parseVideoDuration(raw);
   if (duration === null) {
     throw inputError(`目标时长须为4–${MAX_TOTAL_SECONDS}秒整数；超过${MAX_TOTAL_SECONDS}秒不会自动截短。`, 'INVALID_DURATION', 'duration');
   }

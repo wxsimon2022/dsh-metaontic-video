@@ -33,7 +33,7 @@ import { nextStoryboardVersion, renderStoryboardSvg, storyboardFileName } from '
 import { closePendingStage } from './video-stage.js';
 import { appendRequestLog } from '../../../shared/utils/logging.js';
 import { buildProjectPlanning, sameProductionPlan, projectRatioOptions, normalizeProjectRatio, planningFromCompiledSource, replaceProjectPlanning } from '../workflow/project-spec.js';
-import { MAX_TOTAL_SECONDS } from '../config.js';
+import { MAX_TOTAL_SECONDS, normalizeResolution } from '../config.js';
 
 /** 专业项目兼容旧记录：缺少 planning 时从编译源惰性推导，之后随项目一起保存。 */
 async function resolveProjectPlanning(project: any) {
@@ -170,7 +170,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
       captureScript: { type: 'boolean', description: '普通项目首次storyboard且完整脚本已作为独立消息发到用户可见正文后传true；必须同时传从video_script结果复制的scriptPath。若返回SCRIPT_CAPTURE_MISSING，不要原样重试，先补发正文再调用一次。仅在确认该路径文件已存在时传false；专业编译项目省略此参数。' },
       duration: { type: 'integer', description: `prepare时仅传用户已明确指定或回答确认的目标总秒数；视频4–${MAX_TOTAL_SECONDS}秒，分阶段审核15–${MAX_TOTAL_SECONDS}秒，超过上限不会自动截短。原始需求未写但已在完善创意中回答也必须传值；同项目沿用已保存值，只有从未确认才省略。续拍指本次新增的总秒数，不是每段时长。` },
       ratio: { type: 'string', enum: projectRatioOptions, description: 'prepare时传用户已确认的画幅；普通项目会持久化为脚本、分镜、审核和生成的唯一画幅。' },
-      resolution: { type: 'string', enum: ['480p', '720p'], description: 'prepare时传用户已确认的清晰度；后续脚本、估价、审核与生成共用该值。' },
+      resolution: { type: 'string', enum: ['480p', '720p', '480P', '720P', '480', '720', '４８０Ｐ', '７２０Ｐ'], description: 'prepare时传用户已确认的清晰度；后续脚本、估价、审核与生成共用该值。' },
       productionStrategy:{type:'string',enum:['continuous_segments','independent_shots'],description:'仅在用户明确选择时设置。独立镜头必须同步逐镜时长。'},
       shotDurations:{type:'array',items:{type:'integer',minimum:4}},
       segmentSeconds: { type: 'integer', description: '可选；按当前模型真实单段上限归一，用于唯一生成计划，不会另建一套脚本计划。' },
@@ -185,6 +185,11 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
     isConcurrencySafe() { return false; },
     async execute(args, exec) {
       if (typeof args.action === 'string') args = { ...args, action: args.action.trim().toLowerCase() };
+      if (args.action==='prepare') {
+        args={...args};
+        if (typeof args.ratio==='string') args.ratio=normalizeProjectRatio(args.ratio)||args.ratio;
+        if (typeof args.resolution==='string') args.resolution=normalizeResolution(args.resolution)||args.resolution;
+      }
       if (args.action==='prepare' && typeof args.subjectType==='string') {
         const subject=args.subjectType.trim().toLowerCase();
         args={...args,subjectType:subjectAliases.get(subject)??subject};
@@ -424,9 +429,10 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
         if (missingFields.length) throw Object.assign(new Error(`review需完整specification，缺少或无效：${missingFields.join('、')}。请沿用已确认的制作参数。${missingFields.includes('duration')?(name==='video_extend'?'请在 specification.duration 填写已确认的续拍时长（秒）。':'请在 specification.duration 填写已确认的总时长（秒），不要用单段时长代替。'):''}`), { code: 'REVIEW_SPEC_REQUIRED', missingFields });
         if (spec.projectId !== undefined || spec.approvedPlan !== undefined) throw Object.assign(new Error('review的specification不能包含projectId或approvedPlan。'), { code: 'REVIEW_SPEC_FIELDS_INVALID', diagnosticField: 'projectId' });
         if (!data.choice) throw Object.assign(new Error('角色图选择未完成，请先prepare。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'choice' });
-        if (data.subjectType === 'product' && !hasProjectImages(spec)) throw Object.assign(new Error('商品项目必须先提供或生成商品参考图，并将已确认图片作为referenceImages提交审核。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'referenceImages' });
+        const hasImages = hasProjectImages(spec);
+        if (data.subjectType === 'product' && !hasImages) throw Object.assign(new Error('商品项目必须先提供或生成商品参考图，并将已确认图片作为referenceImages提交审核。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'referenceImages' });
         if (data.subjectType === 'product' && Array.isArray(spec.characterReferenceImages) && spec.characterReferenceImages.length > 0) throw Object.assign(new Error('商品图片请放入referenceImages，不得作为人物角色参考图提交。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'characterReferenceImages' });
-        if (['generate_first', 'provided_images'].includes(data.choice) && !hasProjectImages(spec)) throw Object.assign(new Error('先提供并审核参考图，再提交带图specification。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'referenceImages' });
+        if (['generate_first', 'provided_images'].includes(data.choice) && !hasImages) throw Object.assign(new Error('先提供并审核参考图，再提交带图specification。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'referenceImages' });
         if (data.duration == null) throw Object.assign(new Error('视频总时长尚未确认，请先prepare询问用户，不得默认15秒。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'duration' });
         if (name === 'video_extend') validateExtensionDuration(config, spec);
         const requestedTotal = name === 'video_extend' ? Number(spec.duration) * Number(spec.segments || 1) : Number(spec.duration);

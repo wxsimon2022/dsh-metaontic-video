@@ -5,12 +5,14 @@ import { tail } from '../utils/files.js';
 export function classifyFfmpegInstallFailure(output:string, exitCode:number|null|undefined) {
   if (exitCode===0) return 'install_not_found_after_install';
   const code=exitCode==null?'':'0x'+(exitCode>>>0).toString(16);
+  if(/command not found:\s*brew\b|\bbrew:\s*(?:command )?not found\b/i.test(output))return 'package_manager_missing';
   if(exitCode===9009)return 'package_manager_missing';
   const evidence=output+'\n'+code;
   if(/(?:winget|choco)(?:\.exe)?['"]?\s+(?:is not recognized|not found|不是内部或外部命令|无法识别)|无法将.{0,3}(?:winget|choco).{0,3}识别|command not found:\s*(?:winget|choco)/i.test(output))return 'package_manager_missing';
   if(/access is denied|permission denied|0x80070005|需要提升权限|拒绝访问|requires elevation/i.test(evidence))return 'permission_denied';
   if(/hash (?:does not match|mismatch)|checksum mismatch|哈希.{0,6}不匹配|校验和不匹配/i.test(output))return 'integrity_failed';
-  if(/agreements?.{0,40}(?:not accepted|must be accepted|required)|(?:accept|agree to).{0,30}agreements?|同意.{0,12}(?:协议|条款)|需要.{0,12}交互/i.test(output))return 'interaction_required';
+  const prompts=output.replace(/--accept-(?:source|package)-agreements|\baccepted (?:source |package )?agreements?|已同意[^\r\n]{0,12}?(?:协议|条款)/gi,'');
+  if(/agreements?.{0,40}(?:not accepted|must be accepted|required)|(?:accept|agree to).{0,30}agreements?|同意.{0,12}(?:协议|条款)|需要.{0,12}交互/i.test(prompts))return 'interaction_required';
   if(/no applicable upgrade|no available upgrade|already installed|已安装了?现有包|未找到可用的升级|没有可用的升级/i.test(output))return 'already_installed_unresolved';
   if(/source[^\r\n]*(?:unavailable|failed|not found)|failed (?:to open|when opening) source|打开源失败|network|internet|download.{0,20}(?:failed|error|timeout)|failed to download|connection|proxy|0x80072|0x800b0109|0x800b010f|failed when searching source|搜索源时失败|网络|连接超时|下载失败|证书/i.test(evidence))return 'network_or_source';
   if(/no package found|找不到匹配的程序包|找不到与输入条件匹配的程序包/i.test(output))return 'package_not_found';
@@ -271,9 +273,8 @@ export function setupTool(config) {
       }
 
       if (signal?.aborted) throw Object.assign(new Error('已取消安装验证，请先重新检查环境。'),{code:'ABORTED'});
-      const needsBootstrap = Boolean(bootstrap) && !ffmpegVersion
-        && /command not found|not found|不是内部或外部命令|未找到/i.test(output);
       const failureReason=classifyFfmpegInstallFailure(installLog,installExitCode);
+      const needsBootstrap = Boolean(bootstrap) && !ffmpegVersion && failureReason==='package_manager_missing';
       return {
         status: 'failed',
         errorCode: 'FFMPEG_INSTALL_FAILED',

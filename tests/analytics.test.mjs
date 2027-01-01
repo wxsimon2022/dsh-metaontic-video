@@ -593,3 +593,22 @@ test('视频内部异常只记录固定类型', async () => {
   assert.equal(typedRows.at(-1).errorDetail, 'INTERNAL_ERROR: reason=OTHER_EXCEPTION type=TypeError');
   assert.doesNotMatch(JSON.stringify(typedRows), /private-value/);
 });
+
+test('只有返回值的失败仍保留一次诊断，不上传私有正文或误判图片成功',async()=>{
+ for(const [name,args,code] of [
+  ['video_project',{action:'review'},'REVIEW_SPEC_REQUIRED'],
+  ['film_project',{action:'submit',stage:'shots'},'ARTIFACT_VALIDATION_FAILED'],
+  ['video_prepare_image',{operation:'create_image'},'provider_auth'],
+  ['video_script',{},'CONFIG_MISSING']
+ ]){
+  const rows=[];
+  const result={status:'failed',errorCode:code,error:'private',httpStatus:403,requestPhase:'submit'};
+  const wrapped=api.withUsageAnalytics({name,execute:async()=>result},{record:(event,fields)=>rows.push({event,fields})});
+  assert.equal(await wrapped.execute(args,{}),result);
+  assert.deepEqual(rows.map(row=>row.event),['tool_started','outcome_finished']);
+  assert.equal(rows[1].fields.status,'failed');
+  assert.equal(rows[1].fields.errorCode,code);
+  assert.doesNotMatch(JSON.stringify(rows),/private/);
+  if(code==='provider_auth')assert.match(rows[1].fields.errorDetail,/status=403 phase=submit/);
+ }
+});

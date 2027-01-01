@@ -33,7 +33,8 @@ export function toolOutcome(tool: string, args: any, result?: any, error?: any) 
   let status = 'unknown';
   if (error) status = /ABORT/.test(String(error?.code || error?.name || '')) ? 'cancelled' : 'failed';
   else if (result) {
-    if (tool === 'film_project' && action === 'approve') {
+    if (['failed','timeout','cancelled'].includes(result.status)) status=result.status;
+    else if (tool === 'film_project' && action === 'approve') {
       status = result.approvals?.[stage] != null ? 'approved'
         : result.status === 'STOPPED' ? 'cancelled' : String(result.status || '').endsWith('_REVISE') ? 'draft' : 'pending';
     } else if (tool === 'film_project' && action === 'independent_review') {
