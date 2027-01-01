@@ -46,6 +46,9 @@ test('progress renders only for active video generation and disappears on comple
   assert.match(runningJson, /参考进度 20%/);
   assert.match(runningJson, /"width":"20%"/);
   assert.match(runningJson, /mov-task-turtle/);
+  assert.match(runningJson, /🐢/);
+  assert.ok(runningJson.includes('clamp(12px, 20%, calc(100% - 12px))'));
+  assert.ok(runningJson.includes('scaleX(-1)'));
   assert.match(runningJson, /下载与合并将在生成成功后进行/);
   assert.match(runningJson, /"className":"mov-task mov-task-running"/, '执行中给卡片加上呼吸灯类');
   assert.match(runningJson, /@keyframes mov-task-breath/, '外边框呼吸灯动画');

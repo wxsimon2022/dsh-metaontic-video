@@ -1,3 +1,4 @@
+import { visibleResultMedia } from './media-preview.js';
 /** 把已完成视频提升为对话里的独立结果行，避免只藏在可折叠的工具卡里。 */
 export const VIDEO_RESULT_NODE_KIND = 'dsh-metaontic-video-result';
 export const VIDEO_DELIVERY_NODE_KIND = 'dsh-metaontic-video-delivery';
@@ -15,7 +16,7 @@ export function videoMediaFromMeta(meta: any) {
   const projected = meta?.metaonticMedia;
   if (projected?.version !== 1 || !Array.isArray(projected.media)) return [];
   const media = [], seen = new Set();
-  for (const item of projected.media) {
+  for (const item of visibleResultMedia(meta)) {
     if (item?.kind !== 'video' || (!item.localPath && !item.url)) continue;
     const key = item.localPath || item.url;
     if (seen.has(key)) continue;

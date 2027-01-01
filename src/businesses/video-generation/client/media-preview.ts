@@ -10,7 +10,7 @@ export function remoteMediaUrl(value) {
 export function previewMediaFromBlock(block, toolName) {
   if (!block || !('kind' in block) || block.isError) return [];
   const projected = block.meta?.metaonticMedia;
-  if (projected?.version === 1 && Array.isArray(projected.media)) return projected.media.filter(item => item && ['video', 'image'].includes(item.kind)).slice(0, 40);
+  if (projected?.version === 1 && Array.isArray(projected.media)) return visibleResultMedia(block.meta).filter(item => item && ['video', 'image'].includes(item.kind)).slice(0, 40);
   // 旧会话没有结构化展示元信息时，只解析已有结果里的真实Markdown媒体链接。
   const text = (Array.isArray(block.content) ? block.content : []).filter(p => p.type === 'text').map(p => p.text || '').join('\n');
   const media = [], seen = new Set();
@@ -152,4 +152,14 @@ export function createMediaPreview({ React, h }: any) {
     ]);
   }
   return { MediaPreview };
+}
+
+// 旧会话曾同时保存单段成片与中间文件，只在明确完成一段时折叠。
+export function visibleResultMedia(meta: any) {
+  const items = meta.metaonticMedia.media;
+  const state = meta.metaonticWorkbench;
+  if (state?.phase !== 'complete' || state.completed !== 1 || state.remaining > 0) return items;
+  const videos = items.filter(item => item?.kind === 'video');
+  if (videos.length !== 2 || !videos.some(item => item.label === '完整视频' && (item.localPath || item.url))) return items;
+  return items.filter(item => item?.kind !== 'video' || item.label !== '第1段');
 }

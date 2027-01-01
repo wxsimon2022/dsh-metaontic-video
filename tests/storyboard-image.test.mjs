@@ -91,3 +91,18 @@ test('已有脚本的景别代码只在分镜图展示时转为中文', () => {
   assert.match(svg,/中近景/);
   assert.doesNotMatch(svg,/MCU/);
 });
+
+test('合并拍法列与旧三列均可渲染，镜别、视角和运镜只显示一次',()=>{
+  const script='| 镜号 | 镜别 / 视角 / 运镜 | 画面 | 时长 | 台词 |\n| --- | --- | --- | --- | --- |\n| 1 | 近景 / 平视 / 缓慢推近 | 蜜瓜 | 5秒 | — |';
+  assert.equal(api.scriptStoryboardShots(script)[0].camera,'近景 / 平视 / 缓慢推近');
+  assert.equal(api.renderStoryboardSvg(script).split('缓慢推近').length,2);
+});
+
+test('模型沿用三列时整理新稿，保留转义符、时长与台词',()=>{
+  const original=SCRIPT.replace('欢迎回来','欢迎\\|回来');
+  const compact=api.compactCameraColumns(original);
+  assert.match(compact,/远景 \/ 高角度俯拍 \/ 缓慢推近/);
+  assert.equal(api.compactCameraColumns(compact),compact);
+  const content=script=>api.inspectStoryboardTable(script).rows.map(({duration,dialogue,visual})=>({duration,dialogue,visual}));
+  assert.deepEqual(content(compact),content(original));
+});

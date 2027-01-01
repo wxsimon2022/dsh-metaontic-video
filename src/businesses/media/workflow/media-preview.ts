@@ -24,10 +24,16 @@ export function mediaPreviewMeta(value, toolName) {
   }
   if (toolName === 'video_prepare_image') add('image', '角色参考图', value?.localPath, value?.imageUrl);
   else {
-    if (value?.videoPath && value?.merged) add('video', videoResultState(value).isFinal ? '完整视频' : '已完成部分合并视频', value.videoPath, '', '');
+    const state = videoResultState(value);
     const segments = (value?.segments || []).filter(s => s.status === 'succeeded');
-    for (const segment of segments) add('video', `第${segment.index}段`, segment.localPath, segment.videoUrl, segment.taskId);
-    if (!segments.length && value?.status === 'succeeded') add('video', value.paused ? '本段视频' : '视频', value.previewPath || value.videoPath, value.videoUrl, value.taskId);
+    if (state.isFinal && value?.segments?.length === 1 && !(value.completedSegments > 1)) {
+      const segment = segments[0];
+      add('video', '完整视频', value.videoPath || segment?.localPath, segment?.videoUrl || value.videoUrl, segment?.taskId);
+    } else {
+      if (value?.videoPath && value?.merged) add('video', state.isFinal ? '完整视频' : '已完成部分合并视频', value.videoPath, '', '');
+      for (const segment of segments) add('video', `第${segment.index}段`, segment.localPath, segment.videoUrl, segment.taskId);
+      if (!segments.length && value?.status === 'succeeded') add('video', value.paused ? '本段视频' : '视频', value.previewPath || value.videoPath, value.videoUrl, value.taskId);
+    }
     for (const [i, item] of (value?.convertedReferences || []).entries()) add('image', `转换参考图${i + 1}`, item.localPath, item.imageUrl);
   }
   return { version: 1, media };

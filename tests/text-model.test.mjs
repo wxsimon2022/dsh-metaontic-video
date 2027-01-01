@@ -23,8 +23,8 @@ test('文本模型写脚本：请求走同一中转站的 chat 接口，提示�
   assert.equal(calls[0].body.model, api.resolveTextModel(config));
   const prompt = calls[0].body.messages[1].content;
   assert.ok(prompt.includes('青旅天台的清晨') && prompt.includes('9:16'), prompt.slice(0, 80));
-  assert.ok(prompt.includes('| 镜号 | 镜别 | 视角 | 运镜 | 画面 | 时长 | 台词 |'), '把分镜表表头写死，分段解析才有依据');
-  assert.ok(prompt.includes('景别列记录本段首镜的景别'), '景别字段使用明确选项');
+  assert.ok(prompt.includes('| 镜号 | 镜别 / 视角 / 运镜 | 画面 | 时长 | 台词 |'), '把分镜表表头写死，分段解析才有依据');
+  assert.ok(prompt.includes('近景 / 平视 / 缓慢推近'), '景别字段使用明确选项');
   assert.ok(prompt.includes('视角只选平视、俯视、仰视') && prompt.includes('根据主体运动和表达意图选择视角及机位，用户要求固定时保持固定'), '按场景选择机位并保留用户锁定约束');
   assert.ok(prompt.includes('不组合互斥视角或添加不存在的机位条件'), '避免互斥或无法执行的机位要求');
   assert.ok(prompt.includes('动作起点→过程→环境或道具反馈→结束状态'), '画面细节遵循可观察动作顺序');
@@ -343,4 +343,11 @@ test('完整对话地址只请求一次，模型不存在时不回显渠道原�
     return true;
   });
   assert.deepEqual(calls, [baseUrl.slice(0, -1)]);
+});
+
+test('无视觉模型的文字提示保留规格并移除中英文路径',()=>{
+  const prompt=api.scriptPrompt({idea:'民勤蜜瓜 16:9 / 480p 参考图：/Users/private/test 1.jpg 和 C:\\private\\蜜瓜 2.png。保留晨光。',totalSeconds:15,segments:1,ratio:'16:9'});
+  assert.doesNotMatch(prompt,/private/);
+  assert.match(prompt,/16:9 \/ 480p 参考图/);
+  assert.match(prompt,/沿用参考图/);
 });

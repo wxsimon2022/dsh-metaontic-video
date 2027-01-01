@@ -1,3 +1,5 @@
+import { checkReferencePaths } from '../workflow/reference-check.js';
+import { referenceText } from '../prompts/reference-text.js';
 import { findImageVersion } from '../../image-generation/history.js';
 import { resolveBinary, runProcess } from '../media/ffmpeg.js';
 import { segmentInputs, characterSources } from '../workflow/execution-plan.js';
@@ -127,11 +129,11 @@ async function compiledStoryboardScript(project:any, model:string) {
   const prompts=new Map(source.artifacts.prompts.data.prompts.map(row=>[row.shot_id,row.prompt]));
   const rows=source.artifacts.shots.data.shots.map(shot=>[
     shot.shot_id,`${(shot.end_ms-shot.start_ms)/1000}秒`,shot.subject_action || shot.action || shot.description || prompts.get(shot.shot_id),
-    shot.shot_size==null?'':readable(shot.shot_size,0,'shot_size'),shot.camera_movement,
+    [shot.shot_size==null?'':readable(shot.shot_size,0,'shot_size'),shot.camera_angle,shot.camera_movement].filter(Boolean).join(' / '),
   ].map(cell).join(' | '));
   const body=[`# ${source.title}`,`画幅：${spec.ratio} · 清晰度：${spec.resolution} · 时长：${spec.duration} 秒`,
     scriptContent(source.artifacts.script.data),
-    ['## 分镜表','','| 镜号 | 时长 | 画面 | 景别 | 运镜 |','| --- | --- | --- | --- | --- |',...rows.map(row=>`| ${row} |`)].join('\n'),
+    ['## 分镜表','','| 镜号 | 时长 | 画面 | 镜别 / 视角 / 运镜 |','| --- | --- | --- | --- |',...rows.map(row=>`| ${row} |`)].join('\n'),
   ].join('\n\n');
   validateStoryboardTimeline(body,project.duration);
   const identity=createHash('sha256').update(body).digest('hex').slice(0,20);
@@ -156,6 +158,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
     description: 'preview_prompt 用与 review 相同的首次生成参数只读预览执行词，不代表审批。inspect_film 本地抽检已交付成片。compose_retake 传独立补拍项目 projectId，审片确认后只在本地导出新版。plan_retake 只读提取已审生成段和修改意见，不提交任务。先在完善创意的同一轮合并询问时长、画幅和清晰度，用户回答后prepare创建独立projectId并传已确认duration；主体类型必须区分人物、商品、空镜和已有参考图。人物选person；fixed_subject仅兼容旧项目。商品已有图片选provided_images；无图但用户明确希望补图时选product，商品图只能用create_image，不能进入人物角色图或真人风格流程。普通项目脚本只在正文生成一次：从video_script结果复制完整Markdown脚本路径scriptPath，这是待保存路径，无需检查目录或文件是否存在，贴出完整脚本后调storyboard并传captureScript:true，插件据此落script.md并就地渲染本版分镜示意图；若脚本已保存且路径确实存在才用captureScript:false。把示意图正文发出，再调review（复用scriptPath，不再传captureScript、不再重贴同版脚本）；普通项目review必须带上当前video_script返回的完整生成参数，尤其prompt、duration、ratio、resolution，不得省略。专业项目编译后直接用已绑定projectId调storyboard，省略scriptPath与captureScript；必须将工具返回的reviewArguments原样作为下一次调用参数，不重建、不翻译、不附加完整specification。使用presentation和reviewArguments。不要自己写绘图代码/SVG，也不要用写文件工具再把脚本写一遍。原始需求未写时长但已在完善创意中回答，也必须传确认的duration，禁止省略造成重复询问；只有从未确认时长才由工具兜底询问，未答不继续，禁止自行默认15秒。无出镜人物或角色的纯风景、空镜、物件展示、仅旁白视频选scenery，不询问角色图。主体素材路线绑定项目不随提示词改变。脚本、分镜、逐段生成提示词及完整制作参数准备后，正文完整展示，再review弹本版脚本审核（同版已通过不重复，改稿需重审）；通过后直接调用对应生成工具，工具付费审批即开始制作确认，不另弹开始制作问题。改稿或参数改变须review，status只读取真实状态。每段完成后先展示视频，再调用review_segment并传resume弹结果确认窗；这不属于重复制作确认，禁止跳过。不会生成或扣费。',
     parameters: { type: 'object', properties: {
       openingTaskId:{type:'string',maxLength:180,description:'仅普通首次制作 review / preview_prompt。用户已看图并选定为开场首帧的本会话图片任务，和其他图片输入互斥。'},
+      referencePaths:{type:'array',items:{type:'string'},maxItems:30,description:'普通 prepare 专用。用户明确提供的本地参考图绝对路径，按顺序传入。仅本地检查文件，不识别内容，不上传。更换时传新列表，清除用空数组。'},
       referencePath:{type:'string',description:'inspect_reference 专用。用户明确提供的本地视频附件绝对路径，仅本地抽帧与节奏分析，不上传。'},
       idea:{type:'string',minLength:1,maxLength:4000,description:'prepare 保存用户确认的创意原文，续做只传变化。'},
       stagedReview:{type:'boolean',description:'仅新项目明确要求分阶段批准或独立终审时传 true。默认一次审核完整方案，不询问审核方式。'},
@@ -187,6 +190,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
       if (typeof args.action === 'string') args = { ...args, action: args.action.trim().toLowerCase() };
       if (args.action==='prepare') {
         args={...args};
+        if (typeof args.idea==='string') args.idea=referenceText(args.idea);
         if (typeof args.ratio==='string') args.ratio=normalizeProjectRatio(args.ratio)||args.ratio;
         if (typeof args.resolution==='string') args.resolution=normalizeResolution(args.resolution)||args.resolution;
       }
@@ -307,6 +311,7 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
               segmentPromptHint:'在 specification.segmentPrompts 中按生成段顺序逐段填写非空提示词，数量等于 segmentPromptCount，不按镜头数拆分。'} : {}),
             ...(needsImages ? {referenceHint:'请在 specification 中带上本项目已确认的参考图或首尾帧。商品参考图使用 referenceImages，不用 characterReferenceImages。'} : {}),
             ...(!project.filmSource && args.toolName!=='video_extend' ? {
+              ...(project.referencePaths?.length ? {referencePaths:project.referencePaths} : {}),
               specificationDefaults:planDefaults(planning),
               specificationHint:'将 specificationDefaults 复制到 specification 后补齐 prompt 和已确认的素材。duration 为全片总秒数，不使用单段秒数。',
               cameraPlan:inspectStoryboardTable(script).rows.map((row,i)=>({
@@ -334,6 +339,8 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
           ratio:args.ratio,resolution:args.resolution,
           nextAction:'沿用已答需求，确认片名后用 film_project create 分阶段制作，原项目保持不变。'};
       }
+      const checks=args.action==='prepare' && args.referencePaths!==undefined && !data?.filmSource
+        ? await checkReferencePaths(args.referencePaths,config,exec.signal) : undefined;
       if(data && (args.sourcePlan||args.sourceProjectId))throw Error('补拍应新建独立项目，不得传入旧 projectId。');
       const binding=args.action==='prepare' && !data && (args.sourceProjectId||args.sourcePlan)
         ? await bindRetake(config,exec,args):null;
@@ -364,6 +371,11 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
             if (!compiled) throw Object.assign(new Error('专业项目缺少可读取的编译制作计划，请回到film_project重新编译并审核。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'planning' });
             data.planning = compiled;
           } else {
+            if (checks && JSON.stringify(data.referencePaths||[])!==JSON.stringify(args.referencePaths)) {
+              data.referencePaths=[...args.referencePaths];
+              data.approved=null;
+              delete data.storyboard;
+            }
             const collected=await collectBrief(ctx,exec,data,args);
             if(collected.pending)return collected.pending;
             data=collected.draft;
@@ -371,6 +383,8 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
           }
           if (args.resetCharacterChoice) { data.choice = ''; data.approved = null; }
           const details=data.filmSource?{}:{brief:data.brief,direction:dialogueMode(data.brief.idea||'',data.duration,data.brief.creationMode)};
+          if (checks?.length) Object.assign(details,{referenceChecks:checks,
+            referenceNote:'只校验了文件，没有读取画面语义。按用户描述写作，未知外观沿用原图。审核时按原顺序提供参考图。'});
           const planning = data.planning;
           if (planning && !data.filmSource) Object.assign(details,{
             planSummary:planSummary(planning), estimateArguments:{...planDefaults(planning),segmentSeconds:planning.segmentSeconds},
@@ -385,7 +399,9 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
             data.choice = data.subjectType === 'scenery' ? 'not_needed' : data.subjectType === 'product' ? 'product_reference' : 'provided_images'; await writeProject(data);
             const route = data.subjectType === 'product'
               ? '商品项目：使用用户提供的商品图，或在用户明确要求并确认图片费用后调用video_prepare_image(operation:"create_image",subjectKind:"product")生成商品参考图；展示图片并取得用户确认后，把它作为referenceImages传入审核。禁止调用create_character、convert_reference或真人写实选项。'
-              : '沿用已有素材路线，不询问人物角色图。';
+              : data.choice==='provided_images'
+                ? '沿用用户参考图，审核时在 specification.referenceImages 中按原顺序传入，不把路径写入脚本。'
+                : '沿用已有素材路线，不询问人物角色图。';
             return { ...details, projectId: data.id, status: 'prepared', duration: data.duration, ratio: planning.ratio, resolution: planning.resolution, planning: planningSummary(planning), choice: data.choice, nextAction: data.filmSource ? compiledNextAction : `${route}调用video_script(projectId, idea)准备完整脚本；脚本严格使用本项目的固定分段、画幅和清晰度。补齐估价后在正文展示一次；storyboard返回绑定图片后展示，再review一次。无需另建film_project或单独批准创意、剧本；审核通过后由视频工具确认费用。` };
           }
           await writeProject(data);

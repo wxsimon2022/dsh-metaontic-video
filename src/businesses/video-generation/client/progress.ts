@@ -228,9 +228,9 @@ export function createVideoProgress({ React, h, TOKENS }: any) {
           .mov-task-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:13px; }
           .mov-task-spinner { width:14px; height:14px; border:2px solid ${TOKENS.border}; border-top-color:${TOKENS.primaryFill}; border-radius:50%; animation:mov-task-spin .9s linear infinite; }
           .mov-task-note { font-size:12px; color:${TOKENS.muted}; margin-top:8px; }
-          .mov-task-rail { position:relative; margin-top:12px; }
+          .mov-task-rail { position:relative; margin-top:22px; }
           .mov-task-track { height:7px; border-radius:999px; overflow:hidden; background:${TOKENS.border}; }
-          .mov-task-turtle { position:absolute; top:50%; transform:translate(-50%,-50%); background:${TOKENS.primaryFill}; width:10px; height:10px; border-radius:50%; transition:left 1s ease; }
+          .mov-task-turtle { position:absolute; top:-14px; transform:translateX(-50%) scaleX(-1); font-size:12px; line-height:1; transition:left 1s ease; }
           .mov-task-fill { height:100%; border-radius:999px; background:${TOKENS.primaryFill}; transition:width 1s ease; position:relative; overflow:hidden; }
           .mov-task-active .mov-task-fill { background-image:repeating-linear-gradient(110deg,transparent 0px,transparent 12px,rgba(255,255,255,.22) 12px,rgba(255,255,255,.22) 22px,transparent 22px,transparent 32px); background-size:32px 100%; animation:mov-task-flow 1s linear infinite; }
           .mov-task-active .mov-task-fill::after { content:''; position:absolute; inset:0; width:30%; background:linear-gradient(90deg,transparent,rgba(255,255,255,.6),transparent); animation:mov-task-shimmer 2s linear infinite; }
@@ -246,7 +246,7 @@ export function createVideoProgress({ React, h, TOKENS }: any) {
             ]),
             h('div', { key: 'progress', className: 'mov-task-rail' }, [
                 h('div', { key: 'track', className: 'mov-task-track mov-task-active', role: 'progressbar', 'aria-label': '生成参考进度', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': progress, 'aria-valuetext': `参考进度 ${progress}%，实际以上游生成为准` }, h('div', { className: 'mov-task-fill', style: { width: `${progress}%` } })),
-                h('span', { key: 'turtle', className: 'mov-task-turtle', style: { left: `clamp(5px, ${progress}%, calc(100% - 5px))` }, 'aria-hidden': true }),
+                h('span', { key: 'turtle', className: 'mov-task-turtle', style: { left: `clamp(12px, ${progress}%, calc(100% - 12px))` }, 'aria-hidden': true }, '🐢'),
             ]),
             h('div', { key: 'note', className: 'mov-task-note' }, [
                 h('span', { key: 'live', className: 'mov-task-live', 'aria-hidden': true }),

@@ -186,3 +186,23 @@ export function validateStoryboardTimeline(script: string, totalSeconds: number)
   });
   return { rows: table.rows, totalSeconds: actualTotal };
 }
+
+/** 仅整理新生成的草稿。模型沿用旧表头时合并拍法，不改已审核的历史脚本。 */
+export function compactCameraColumns(script: string) {
+  const table = inspectStoryboardTable(script);
+  if (!table.rows.length || table.errors.length) return script;
+  const columns = [/^(镜别|景别)$/, /^视角$/, /^运镜$/].map(pattern => table.header.findIndex(name => pattern.test(name)));
+  if (columns.includes(-1)) return script;
+  const lines = script.split('\n');
+  const start = table.rows[0].rowNumber - 3;
+  const first = Math.min(...columns);
+  for (let i = start; i < start + table.rows.length + 2; i++) {
+    const row = cells(lines[i]);
+    const camera = i === start ? '镜别 / 视角 / 运镜' : i === start + 1 ? '---'
+      : columns.map(index => row[index] || '—').join(' / ');
+    row[first] = camera;
+    lines[i] = '| ' + row.filter((_, index) => index === first || !columns.includes(index))
+      .map(value => value.replace(/\|/g, '\\|')).join(' | ') + ' |';
+  }
+  return lines.join('\n');
+}

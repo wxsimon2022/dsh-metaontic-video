@@ -1,3 +1,4 @@
+import { referenceText } from '../prompts/reference-text.js';
 import { commission, levels, readProposals } from '../director/studio.js';
 import { concepts } from '../director/creative.js';
 import { dialogueMode, qualityCheck } from '../workflow/dialogue.js';
@@ -14,7 +15,7 @@ import { appendRequestLog } from '../../../shared/utils/logging.js';
 import { diagnosticError } from '../../../shared/utils/timing.js';
 import { normalizeProjectId, readProject } from '../workflow/project.js';
 import { normalizeScriptContract } from '../workflow/script-capture.js';
-import { validateStoryboardPlan } from '../workflow/storyboard-shots.js';
+import { compactCameraColumns, validateStoryboardPlan } from '../workflow/storyboard-shots.js';
 import { buildProjectPlanning, normalizeProjectRatio } from '../workflow/project-spec.js';
 import { ensureCommercialEvidenceSection, isCommercialRequest, preserveProductInfoText } from '../../../agents/skills/commercial-product.js';
 import { jsonParseDiagnostic, parseJsonContent } from '../../film-production/contracts/json-content.js';
@@ -53,7 +54,7 @@ export function scriptTool(config: any) {
       chosenIdea:{type:'string',maxLength:600,description:'仅用户明确改选时，传所选方案原文，不传字母。'},
       referenceNotes:{type:'string',maxLength:800,description:'用户提供或经看图核实的参考片摄影、色彩、节奏观察。'},
       conceptId: {type:'string',enum:[...concepts],description:'可选。仅兼容用户此前明确选定的旧版方向。'},
-      idea: { type: 'string', minLength: 1, maxLength: 4000, description: '用户确认后的创意与约束' },
+      idea: { type: 'string', minLength: 1, maxLength: 4000, description: '用户确认后的创意与约束，优先复用 prepare 已存创意。不要传图片路径或猜测图片内容。' },
       productInfo: { type: 'string', maxLength: 6000, description: '可选商品资料原文，只传用户明确提供的信息；未知信息留空，图片是否可读由当前真实模型能力决定。' },
       lockedDialogue: { type: 'array', maxItems: 100, description: '用户明确要求逐字保留的对白，按原顺序逐句传说话人和原话；未提供时不猜。', items: { type: 'object', properties: { speaker: { type: 'string' }, text: { type: 'string' } }, required: ['speaker', 'text'] } },
       totalSeconds: { type: 'integer', minimum: MIN_SECONDS, description: '可选，必须与项目已确认时长一致；以项目保存值为准。' },
@@ -96,7 +97,7 @@ export function scriptTool(config: any) {
       if (project.filmSource) throw Object.assign(new Error('专业项目不使用video_script；请按film_project当前角色任务创作并submit。'), {
         code: 'TOOL_INPUT_INVALID', diagnosticField: 'projectId',
       });
-      const idea=args.idea?.trim()||project.brief?.idea;
+      const idea=referenceText(args.idea?.trim()||project.brief?.idea||'');
       if(!idea)throw Object.assign(Error('请先确认创意并提供 idea。'),{code:'TOOL_INPUT_INVALID',diagnosticField:'idea'});
       const direction=dialogueMode(idea,project.duration,project.brief?.creationMode);
       let planning = project.planning;
@@ -139,6 +140,7 @@ export function scriptTool(config: any) {
             design.level==='free'?'free':direction.mode==='quick'?'standard':direction.mode,
           work_type: workType,
           subjectType: project.subjectType,
+          referenceCount:project.referencePaths?.length,
           choice: project.choice,
           revisionFeedback: project.reviewFeedback?.text,
           characterFeedback: project.choice==='no_characters' || project.subjectType==='scenery'
@@ -173,7 +175,7 @@ export function scriptTool(config: any) {
         const normalized = normalizeScriptContract(result.script, { ensurePendingSection: true });
         const disclosure=ensureCommercialEvidenceSection(normalized,commercial);
         const preservedInfo=preserveProductInfoText(disclosure.script,args.productInfo,commercial);
-        const script=preservedInfo.script;
+        const script=compactCameraColumns(preservedInfo.script);
         const { rows } = validateStoryboardPlan(script, planning.steps, totalSeconds);
         assertLockedDialogue(lockedDialogue, rows.flatMap(row => row.dialogue.map(entry => entry.line)));
         // 这里只提供项目独立的目标路径，待可见正文和分镜计划校验通过后再写入。

@@ -120,3 +120,17 @@ test('final result metadata is lossless and the delivered film gets one player',
   assert.equal(node.data.media[0].label, '完整成片 · 30秒完整成片');
   assert.equal(node.visibility, 'visible');
 });
+
+test('单段最终结果和旧会话只展示完整视频，暂停和多段仍显示分段', () => {
+  const one = {index:1,status:'succeeded',localPath:'/segments/1.mp4',taskId:'one'};
+  const result = {status:'succeeded',merged:true,videoPath:'/film.mp4',segments:[one]};
+  const preview = value => c.mediaPreviewMeta(value,'video_generate').media;
+  assert.equal(preview(result).length,1);
+  assert.equal(preview(result)[0].localPath,'/film.mp4');
+  assert.equal(preview({...result,merged:false,videoPath:null})[0].label,'完整视频');
+  assert.equal(preview({...result,paused:true,remainingSeconds:5,merged:false})[0].label,'第1段');
+  assert.equal(preview({...result,segments:[one,{...one,index:2,localPath:'/segments/2.mp4'}]}).map(v=>v.label).join(','),'完整视频,第1段,第2段');
+  const meta={metaonticWorkbench:{phase:'complete',completed:1},metaonticMedia:{version:1,media:[...preview(result),{kind:'video',label:'第1段',localPath:one.localPath}]}};
+  assert.equal(c.videoMediaFromMeta(meta).length,1);
+  assert.equal(c.previewMediaFromBlock({kind:'tool-result',meta},'video_generate').length,1);
+});

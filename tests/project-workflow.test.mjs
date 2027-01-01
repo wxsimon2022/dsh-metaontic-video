@@ -772,3 +772,20 @@ test('主体冲突保留原项目，缺稿时按原路径继续且不自动写�
   assert.equal(h.posts,0);
   assert.equal(h.asks,0);
 }));
+
+test('附图准备仅本地验证，剧本不带路径，审核保留原图',()=>fixture(async h=>{
+  const file=path.join(h.dir,'蜜瓜 1.png');
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==','base64');
+  await writeFile(file,png);
+  const prepare=file=>h.project.execute({action:'prepare',subjectType:'provided_images',duration:5,ratio:'16:9',resolution:'480p',referencePaths:[file],idea:'民勤蜜瓜，参考图：'+file+'。保留晨光。'},h.exec);
+  const p=await prepare(file);
+  assert.equal(p.referenceChecks[0].bytes,png.length);
+  assert.equal(p.referenceChecks[0].format,'image/png');
+  assert.equal(p.brief.idea,'民勤蜜瓜，参考图：[参考图]。保留晨光。');
+  assert.ok(!JSON.stringify(p).includes('base64'));
+  const board=await h.project.execute({action:'storyboard',projectId:p.projectId,scriptPath:h.script},h.exec);
+  assert.deepEqual(board.reviewPreparation.referencePaths,[file]);
+  await assert.rejects(prepare(h.script));
+  await assert.rejects(prepare('relative.png'));
+  assert.equal(h.posts+h.asks,0);
+}));

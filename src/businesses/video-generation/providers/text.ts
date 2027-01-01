@@ -1,3 +1,4 @@
+import { referenceText } from '../prompts/reference-text.js';
 import { dictionGuide, dictionReview } from '../director/diction.js';
 import { commission, studioNotes } from '../director/studio.js';
 import { direction } from '../director/direction.js';
@@ -49,7 +50,7 @@ export function scriptPrompt(brief: any) {
   const segments = planned.length;
   const total = Number(brief?.totalSeconds) || planned.reduce((sum, step) => sum + step.seconds, 0);
   const ratio = String(brief?.ratio || '16:9');
-  const idea = String(brief?.idea ?? '').trim();
+  const idea = referenceText(String(brief?.idea ?? '').trim());
   if (idea.length > MAX_BRIEF_CHARS) throw Object.assign(new Error('创意超过 4000 字符，请缩小范围或分章，并逐字保留用户指定对白及硬约束。本次未请求文本模型。'), {
     code: 'TOOL_INPUT_INVALID', diagnosticField: 'idea',
   });
@@ -77,8 +78,10 @@ export function scriptPrompt(brief: any) {
   const commercialInput=`${idea}\n${brief.productInfo||''}`;
   const productCategory=resolveProductCategory(commercialInput);
   const commercialStrategy=resolveCommercialStrategy(commercialInput,productCategory);
-  return [
+  return referenceText([
     SCRIPT_GENERATION_GUIDANCE,
+    ...(brief.subjectType==='provided_images' || brief.referenceCount || idea.includes('[参考图]') ?
+      ['参考图仅供后续视频制作，本次文字写作未看到画面。只采用用户明确描述的特征，未说明的外观写“沿用参考图”，不猜测颜色、品种、包装、文字或商标，不把推测写成可观察事实。'] : []),
     creative.selected.cinematography?.includes('fixed') ? '固定机位和移动运镜分配到不同镜头，逐镜标明，固定镜头内不得移动。' : '',
     brief.creationMode==='free' ? '' : '选定创意后以该方案的核心意象起镜，中段用具体动作或声画变化形成转折，结尾回扣开场。逐项核对首镜、转折、尾镜与所选方案，优先服从原稿和用户硬约束。',
     regionalDirection(idea, seconds, brief),
@@ -113,8 +116,8 @@ export function scriptPrompt(brief: any) {
     '',
     '【分段用途】'+planned.map((step,index)=>'第'+(index+1)+'段'+(step.kind==='extend'?'续拍':'新生成')).join('；'),
     '输出契约：正文第一行必须是唯一的一级标题「# 片名」，不得用 front matter、粗体片名、开场寒暄或“以下是脚本”代替。先简要列出核心表达、内容主线、结尾变化和整体基调，不展示内部推演。随后输出「## 故事与场景剧本」，按场次写地点/时间、人物行动、反馈、反应、结果、对白和必要停顿。观察或知识内容须注明事实依据或待核实项。',
-    `随后输出固定表头的 Markdown 分镜表：| 镜号 | 镜别 | 视角 | 运镜 | 画面 | 时长 | 台词 |。分隔行为 | --- | --- | --- | --- | --- | --- | --- |。必须恰好 ${segments} 行，每行对应一个生成段，按上面的固定计划从上到下对应；镜号从1递增，每行时长必须依次为 ${planned.map(step => `${step.seconds}秒`).join('、')}，合计 ${planned.reduce((sum, step) => sum + step.seconds, 0)} 秒。镜号用于定位生成段；段内可有多个叙事镜头，不因切镜增加生成段。`,
-    `景别列记录本段首镜的景别，可用远景、全景、中全景、中景、中近景、近景、特写或大特写；视角只选平视、俯视、仰视、主观、过肩、窥视、低角度、高角度、荷兰角、纵深、跟随、环绕、穿越、镜像、微观或广角贴近之一。根据主体运动和表达意图选择视角及机位，用户要求固定时保持固定；不组合互斥视角或添加不存在的机位条件。`,
+    `随后输出固定表头的 Markdown 分镜表：| 镜号 | 镜别 / 视角 / 运镜 | 画面 | 时长 | 台词 |。分隔行为 | --- | --- | --- | --- | --- |。必须恰好 ${segments} 行，每行对应一个生成段，按上面的固定计划从上到下对应；镜号从1递增，每行时长必须依次为 ${planned.map(step => `${step.seconds}秒`).join('、')}，合计 ${planned.reduce((sum, step) => sum + step.seconds, 0)} 秒。镜号用于定位生成段；段内可有多个叙事镜头，不因切镜增加生成段。`,
+    `第二列将本段首镜的镜别、视角、运镜写在同一格，例如“近景 / 平视 / 缓慢推近”。镜别即景别，可用远景、全景、中全景、中景、中近景、近景、特写或大特写；视角只选平视、俯视、仰视、主观、过肩、窥视、低角度、高角度、荷兰角、纵深、跟随、环绕、穿越、镜像、微观或广角贴近之一。根据主体运动和表达意图选择视角及机位，用户要求固定时保持固定；不组合互斥视角或添加不存在的机位条件。`,
     '单镜画面栏写主体，用三个箭头写出动作起点→过程→环境或道具反馈→结束状态，过程要写清触发原因。把光向、焦点和记忆点落实在画面内。不写“同上”，不堆形容词，不重复展示同一信息。多镜段在同一格按“镜头1（段内0至N秒）；镜头2（N秒至段尾）”逐镜描述景别、机位、主要动作与接点。段内区间须连续且合计等于本段时长。首镜之后的景别或机位写在各镜描述内；单镜段按动作顺序写，不强制切镜。',
     '按本段各场景把合适的帧率质感、快门动感和曝光重点写在现有画面栏中，供审核后将对应描述写入逐段生成提示词。保留分镜表原列。',
     '台词列逐句写成 人名：“原话”，多句用中文分号隔开，台词中竖线按 Markdown 转义。表格每段占一个物理行，表格内不另起段落。无对白写“—”。对白自然、完整，不解释画面。预算包括发声、停顿、动作与反应；音画并行不重复计时。环境声、动作声和音乐按需安排，不默认铺满配乐。',
@@ -123,7 +126,7 @@ export function scriptPrompt(brief: any) {
     '再写「## 待确认事项」。没有待确认内容时只写“无”。只列影响拍摄且用户尚未回答的问题，已确认规格、已答复事项、可由导演决定的选项和一般性风险不要重复提问。',
     '交稿前检查主题是否能从事件看出、每段是否有新内容、动作和对白是否放得进时长、剧本与分镜是否一致、总时长是否闭合。若长度超出本次输出能力，保持故事完整并提示分章续写，不用重复内容填充。',
     '只输出 Markdown，不解释过程、不寒暄、不用代码块包裹。',
-  ].join('\n');
+  ].join('\n'));
 }
 
 export function textEndpoint(config: any) {
