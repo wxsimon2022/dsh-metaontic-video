@@ -39,3 +39,5 @@
 Windows 与 macOS 共用 dshHome() 下的 state/metaontic-video/canvas-images/originals 目录。以任务编号定位文件，使用 node:path、同目录临时文件和 publishFile 发布，Windows 遇文件占用沿用有限重试。读取本地原图无需渠道在线。缺图时只读取当前图片渠道同源 HTTPS 文件，必要时用相同接入查询原任务，禁止重提。保留原引用用于历史记录和防重。单张原图下载上限 32 MiB，内联改图沿用 8 MiB 限制。
 
 macOS 已通过构建和 1487 项自动测试，覆盖本地预览、历史补存、角色引用、失效拦截和视频参考图顺序。实查 14 条已完成记录，补存并回读 1 张 PNG，其余 13 条未取回。未验证 Windows 实机、真实 Harness 窗口与付费生成。
+
+聊天生图在 Windows 与 macOS 共用 HTTPS 取件与本地保存流程。单次读取限 90 秒，两次读取及原任务链接刷新合计限 150 秒。临时文件与目标在同一目录，Windows 文件占用沿用 publishFile 的有限重试，不删除已有图片。macOS 模拟覆盖超时恢复、失效链接刷新、取消和原任务防重，未实测 Windows 桌面与付费生成。

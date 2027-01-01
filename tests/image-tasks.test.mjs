@@ -828,3 +828,69 @@ test('reconciliation rejects conflicting explicit IDs while allowing separate re
  globalThis.fetch=async()=>Response.json({id:'trace',data:{task_id:'paid',status:'running'}});
  assert.equal((await link()).status,'linked');
 }));
+
+test('图片下载超时只重试取件，连续超时保留原编号并停止，用户可用原任务恢复',()=>fixture(async h=>{
+ const relay=globalThis.fetch;
+ let downloads=0;
+ const png=Buffer.from('89504e470d0a1a0a00000000','hex');
+ globalThis.fetch=async(url,opts)=>{
+  if(!String(url).startsWith('https://example.com/cartoon-'))return relay(url,opts);
+  downloads++;
+  if(downloads<=2)throw new DOMException('private error','TimeoutError');
+  return new Response(png);
+ };
+ const tool=api.prepareImageTool(h.config,{},async()=>h.dir);
+ const args={operation:'create_image',prompt:'民勤羊肉海报',ratio:'16:9',quality:'preview'};
+ const result=await tool.execute(args,h.exec);
+ assert.equal(downloads,2);
+ assert.equal(h.images,1);
+ assert.equal(result.localPath,undefined);
+ const message=tool.output.render(args,result)[0].text;
+ assert.match(message,/下载图片超时/);
+ assert.ok(message.includes(JSON.stringify({taskId:result.taskId})));
+ assert.doesNotMatch(message,/private error|https:|请在正文展示|\[下载图片\]/);
+ const query={taskId:result.taskId};
+ const restored=await tool.execute(query,h.exec);
+ assert.deepEqual(await readFile(restored.localPath),png);
+ assert.equal(h.images,1);
+ const links=tool.output.render(query,restored)[0].text;
+ assert.match(links,/!\[图片预览\]/);
+ assert.match(links,/\[下载图片\]/);
+ assert.doesNotMatch(links,/https:/);
+}));
+
+test('旧图片地址失效只刷新原任务附件，下载成功后复用本地文件',()=>fixture(async h=>{
+ const relay=globalThis.fetch;
+ let reads=0;
+ globalThis.fetch=async(url,opts)=>{
+  if(String(url).endsWith('/artifacts') && ++reads===2) {
+   assert.equal(opts.method,'GET');
+   return Response.json({artifacts:[{type:'image',content_url:'https://example.com/fresh.png'}]});
+  }
+  if(String(url).includes('/cartoon-'))return new Response(null,{status:404});
+  if(String(url).endsWith('/fresh.png'))return new Response(Buffer.from('89504e470d0a1a0a','hex'));
+  return relay(url,opts);
+ };
+ const tool=api.prepareImageTool(h.config,{},async()=>h.dir);
+ const result=await tool.execute({operation:'create_image',prompt:'羊肉海报',ratio:'16:9'},h.exec);
+ assert.ok(result.localPath,result.localSaveError);
+ assert.equal(reads,2);
+ assert.equal(h.images,1);
+}));
+
+test('取消图片下载不重试、不重复生成、不暴露上游错误',()=>fixture(async h=>{
+ const relay=globalThis.fetch;
+ const controller=new AbortController();
+ let downloads=0;
+ globalThis.fetch=async(url,opts)=>{
+  if(!String(url).includes('/cartoon-'))return relay(url,opts);
+  downloads++;
+  controller.abort();
+  throw new TypeError('private');
+ };
+ const tool=api.prepareImageTool(h.config,{},async()=>h.dir);
+ const result=await tool.execute({operation:'create_image',prompt:'羊肉海报',ratio:'16:9'},{...h.exec,signal:controller.signal});
+ assert.match(result.localSaveError,/取消/);
+ assert.equal(downloads,1);
+ assert.equal(h.images,1);
+}));

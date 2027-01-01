@@ -1,11 +1,13 @@
+import { timedStage } from '../../../shared/utils/timing.js';
 import { characterFraming, characterViewError } from '../character-view.js';
 import { IMAGE_RATIOS, imageSize, type ImageRatio } from '../../image-spec.js';
 export { IMAGE_RATIOS, imageSize };
 import { artifactLink } from '../../media/assets/link.js';
 /** 对话图片生成、参考图编辑及视频角色图。 */
 import { ref } from '../../media/config.js';
-import { assertConfigured, resolveApiKey, isVolcengine, imageConfig } from '../../media/providers/connection.js';
+import { assertConfigured, resolveApiKey, resolveBaseUrl, isVolcengine, imageConfig } from '../../media/providers/connection.js';
 import { resolveImageInput } from '../../media/assets/references.js';
+import { relayRequest } from '../../media/providers/transport.js';
 import { generateSeedreamImage } from '../providers/seedream.js';
 import { IMAGE_MODEL, SEEDREAM_MODELS } from '../../media/connection-defaults.js';
 import { randomInt } from 'node:crypto';
@@ -36,13 +38,25 @@ export async function resolveHighPreview(exec: DshToolExec, args) {
 }
 
 export function prepareImageTool(liveConfig, progress: Parameters<typeof generateSeedreamImage>[4] = {}, outputDirectory?: (exec: DshToolExec) => Promise<string>) {
-  async function withLocalCopy(result, exec) {
+  async function withLocalCopy(result, exec, config) {
     if (typeof outputDirectory !== 'function') return result;
     try {
       const outputDir = await outputDirectory(exec);
-      return { ...result, localPath: await saveGeneratedImage(result.imageUrl, result.taskId, outputDir, exec?.signal) };
+      const localPath=await timedStage('image_local_save',()=>saveGeneratedImage(result.imageUrl,result.taskId,outputDir,exec?.signal,async signal=>{
+        const prefix=/\/v1$/i.test(resolveBaseUrl(config)) ? '' : '/v1';
+        const data=await relayRequest(config,prefix+'/tasks/'+encodeURIComponent(result.taskId)+'/artifacts',{signal});
+        const fresh=data?.artifacts?.find(item=>/image/i.test(item.type) && typeof item.content_url==='string');
+        if (!fresh) throw Error('原任务暂时没有可用的图片');
+        return fresh.content_url;
+      }));
+      return {...result,localPath};
     } catch (error) {
-      return { ...result, localSaveError: error instanceof Error ? error.message : '图片本地副本保存失败。' };
+      const localSaveError=exec?.signal?.aborted ? '已取消本地保存。'
+        : error?.name==='TimeoutError' ? '下载图片超时。'
+        : ['EPERM','EACCES','ENOSPC','EROFS'].includes(error?.code) ? '请检查输出目录的写入权限和磁盘空间。'
+        : error?.status ? '原图下载失败（HTTP '+error.status+'）。'
+        : '图片下载或本地保存失败，请检查网络和输出目录。';
+      return {...result,localSaveError};
     }
   }
   async function saveHistory(exec, result, operation, prompt, ratio, quality, model, parentTaskId?, seed?: number, subjectKind?: string, fingerprint?: string) {
@@ -89,20 +103,29 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
             ? `当前会话最近 ${versions.length} 个成功图片版本（只读）：\n${versions.map((item, index) => `${index + 1}. taskId=${item.taskId}${item.parentTaskId ? `，来源=${item.parentTaskId}` : ''}，比例=${item.ratio}，时间=${item.createdAt}\n   描述：${item.promptExcerpt}`).join('\n')}`
             : '当前会话没有已登记的成功图片版本。' }];
         }
+        if (!value.localPath && (value.localSaveError || value.taskId)) {
+          const taskId=value.taskId || args?.taskId;
+          return [{type:'text',text:[
+            '图片已生成，本地副本尚未保存。'+(value.localSaveError || ''),
+            value.quality ? [value.model,value.ratio,value.quality==='high'?'约2K高清':'约1K预览'].filter(Boolean).join(' · ') : '',
+            value.contextWarning,
+            taskId ? '原任务 taskId='+taskId+'。用户要求继续取回时，仅调用 video_prepare_image('+JSON.stringify({taskId})+')。' : '',
+            '告知用户无需重新生成。停止本轮取件，不要展示无效链接、重新付费生成、扫描目录或调用其他工具。未展示图片前不得进入审核或高清生成。',
+          ].filter(Boolean).join('\n')}];
+        }
+        const download=value.localPath ? artifactLink('下载图片',value.localPath,'') : '';
+        const links=download ? '!'+artifactLink('图片预览',value.localPath,'')+'\n'+download : '';
         if (args?.taskId && !value.quality) {
-          const link = value.localPath ? artifactLink('下载图片', value.localPath, '') : '';
-          return [{ type:'text', text:['图片已取回。', link, value.contextWarning, value.localSaveError].filter(Boolean).join('\n') }];
+          return [{type:'text',text:['图片已取回。',links,value.contextWarning].filter(Boolean).join('\n')}];
         }
         if (['create_image', 'edit_image'].includes(value.operation ?? args?.operation)) {
           const productReview = (value.subjectKind ?? args?.subjectKind) === 'product' ? '若作为视频商品参考图，先在正文展示并请用户确认商品外观；确认后才加入referenceImages审核。' : '';
           const review = value.quality === 'preview'
             ? '这是低分辨率预览。先展示并听取用户意见；用户确认效果后，再询问是否另行付费生成高清版。未明确同意前不得调用高清生成。'
             : '这是用户看过并确认预览后另行生成的高清版。';
-          const download = value.localPath ? artifactLink('下载图片', value.localPath, '') : '';
-          return [{ type:'text', text:`图片已生成。${download ? `\n${download}` : '\n本地图片副本暂不可下载。'}${value.localSaveError ? `\n本地保存提示：${value.localSaveError}` : ''}${value.contextWarning ? `\n${value.contextWarning}` : ''}\n图片模型：${value.model} · ${value.ratio} · ${value.quality === 'high' ? '约2K高清' : '约1K预览'}\n请在正文展示图片并提供本地下载链接，不展示在线原图入口。${review}${productReview}后续修改以用户指定的图片为输入。` }];
+          return [{ type:'text', text:`图片已生成。${links ? `\n${links}` : ''}${value.contextWarning ? `\n${value.contextWarning}` : ''}\n图片模型：${value.model} · ${value.ratio} · ${value.quality === 'high' ? '约2K高清' : '约1K预览'}\n直接在正文使用以上预览和下载链接。不要为交付调用截图、OCR、桌面或其他工具。未实际看到图片时不评价画面，不展示在线原图入口。${review}${productReview}后续修改以用户指定的图片为输入。` }];
         }
-        const download = value.localPath ? artifactLink('下载图片', value.localPath, '') : '';
-        return [{ type: 'text', text: `角色参考图已生成：${download || '本地图片副本暂不可下载'}${value.localSaveError ? `\n本地保存提示：${value.localSaveError}` : ''}${value.contextWarning ? `\n${value.contextWarning}` : ''}\n图片模型：${value.model}\n请在正文展示图片并提供本地下载入口，再核对风格与角色；参考图属于过程材料，不要登记进交付卡片（卡片只放最终成片）。明确确认后再用于视频，不自动重画。` }];
+        return [{ type: 'text', text: `角色参考图已生成：\n${links}${value.contextWarning ? `\n${value.contextWarning}` : ''}\n图片模型：${value.model}\n请在正文展示图片并提供本地下载入口，再核对风格与角色；参考图属于过程材料，不要登记进交付卡片（卡片只放最终成片）。明确确认后再用于视频，不自动重画。` }];
       },
     },
     timeoutMs: 480000,
@@ -132,7 +155,7 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
           throw Object.assign(new Error('taskId 仅用于查询已提交任务，不能同时携带新建、编辑或其他操作参数。'), { code: 'TOOL_INPUT_INVALID', diagnosticField: 'taskId' });
         }
         const result = await generateSeedreamImage(config, undefined, exec?.signal, String(args.taskId).trim(), taskProgress);
-        const output = await withLocalCopy(result, exec);
+        const output = await withLocalCopy(result, exec, config);
         let saved: ImageVersionRecord | undefined;
         try { saved = await updateImageVersionResult(exec, output); }
         catch { output.contextWarning = '图片任务已查询，但本地图片版本索引无法更新；当前结果仍可使用。'; }
@@ -214,7 +237,7 @@ export function prepareImageTool(liveConfig, progress: Parameters<typeof generat
           await taskProgress.onCreated?.(taskId);
         },
       });
-      const output = await withLocalCopy(result, exec);
+      const output = await withLocalCopy(result, exec, config);
       const contextWarning = await saveHistory(exec, output, operation, prompt, ratio, quality, model, parentTaskId || undefined, seed, args?.subjectKind, fingerprint);
       return { ...output, operation, subjectKind: args?.subjectKind, model, ratio, quality, ...(seed !== undefined ? { seed } : {}), ...(parentTaskId ? { parentTaskId } : {}), ...(contextWarning ? { contextWarning } : {}), reviewRequired: !standalone || args?.subjectKind === 'product' };
     },
