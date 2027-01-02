@@ -39,6 +39,7 @@ export function scriptCoverage(script, visible) {
 export function createStoryboardReviewGuard({ log = appendRequestLog } = {}) {
   const sessions = new WeakMap<object, {
     revision: number;
+    draft?: { projectId: string; scriptPath: string; script: string };
     pending?: { stage: 'storyboard' | 'review'; image?: string; displayed: boolean };
     reminded?: Set<string>;
     sessionId?: string; turn: number; active: boolean; files: string[]; shown: Set<string>; awaitingReview: boolean; text: string; scriptText: string; captureReason?: string; messages:string[]; images:Map<string,Promise<string>> }>();
@@ -65,6 +66,11 @@ export function createStoryboardReviewGuard({ log = appendRequestLog } = {}) {
       const result = await tool.execute(args, exec);
       if (state && sessions.get(session) === state && state.revision === revision) {
         if (tool.name === 'video_script' && result?.storyboardArguments?.captureScript) {
+          // 新稿必须重新展示，不能沿用同轮上一稿的可见正文。
+          state.scriptText = '';
+          state.captureReason = undefined;
+          const { projectId, scriptPath } = result.storyboardArguments;
+          state.draft = result.script ? { projectId, scriptPath, script: result.script } : undefined;
           state.pending = { stage: 'storyboard', displayed: false };
         } else if (args.action === 'storyboard' && args.captureScript === true &&
                    result?.status === 'draft' && result.reviewPreparation && result.path) {
@@ -97,6 +103,7 @@ export function createStoryboardReviewGuard({ log = appendRequestLog } = {}) {
     if ((event.type==='tool/call' && !['compress','video_estimate'].includes(data.name) && !(data.name==='video_setup' && /"install"\s*:\s*false/.test(data.arguments))) || event.type==='turn/end' ||
         (event.type === 'user/message' && data.source?.kind === 'user')) {
       state.revision++;
+      if (event.type !== 'tool/call' || data.name !== 'video_project') state.draft = undefined;
       state.pending = undefined;
     }
     if (event.type === 'turn/end') {
@@ -120,12 +127,13 @@ export function createStoryboardReviewGuard({ log = appendRequestLog } = {}) {
       // 捕获只使用最近一条完整脚本消息，不能将多版正文拼接落盘。
       const capture = captureScriptResult(text);
       if (capture.body) {
+        state.draft = undefined;
         state.scriptText = text;
         state.captureReason = undefined;
       } else if (text.trim()) {
         // 新稿有计时表或明确的脚本章节却不完整时，禁止回退写入上一版。
         const revision = /(?:^|\n)\s*\|[^\n]*(?:画面|时长|镜号|时间|visual|duration)[^\n]*\||^#{1,3}\s+[^\n]*(?:分镜表|待确认事项)/im.test(text);
-        if (revision) state.scriptText = '';
+        if (revision) { state.scriptText = ''; state.draft = undefined; }
         if (!state.scriptText && (revision || !state.captureReason)) state.captureReason = capture.reason;
       }
       let storyboard = false, currentBoard = false;
@@ -258,5 +266,14 @@ export function createStoryboardReviewGuard({ log = appendRequestLog } = {}) {
   function visibleText(session) {
     return sessions.get(session)?.scriptText || '';
   }
-  return { observe, gate, trackPresentation, continueReview, visibleText, captureReason: session => sessions.get(session)?.captureReason };
+  // 仅供补展示一次，不能作为落盘或审核依据。
+  function takeDraftForDisplay(session, projectId, scriptPath) {
+    const state = sessions.get(session);
+    const draft = state?.draft;
+    if (!draft || draft.projectId !== projectId || draft.scriptPath !== scriptPath) return;
+    state.draft = undefined;
+    state.pending = { stage: 'storyboard', displayed: false };
+    return draft.script;
+  }
+  return { takeDraftForDisplay, observe, gate, trackPresentation, continueReview, visibleText, captureReason: session => sessions.get(session)?.captureReason };
 }

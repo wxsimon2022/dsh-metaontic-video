@@ -684,6 +684,33 @@ test('read-only preview respects generation boundaries and the continuation prom
   assert.equal(h.posts,0);
 }));
 
+for (const [text,reason] of [['','NO_SCRIPT_TEXT'],['以下是摘要','NO_SCRIPT_TITLE']])
+test(`分镜 ${reason} 只补发一次同项目稿件，展示前不写入、不重复请求`,()=>fixture(async h=>{
+  h.exec.agent.session.header.agentPreset='standard';
+  const call=name=>h.observe('tool/call',{name});
+  const spec={...h.spec,duration:30,prompt:'民勤沙丘与绿洲',segmentPrompts:['民勤沙丘','绿洲']};
+  const project=await h.project.execute({action:'prepare',subjectType:'scenery',duration:30,ratio:spec.ratio,resolution:spec.resolution},h.exec);
+  const script=h.storyboard('| 1 | 0–15秒 | 民勤沙丘 |\n| 2 | 0–15秒 | 绿洲 |')+'\n\n## 待确认事项\n无';
+  let requests=0;
+  globalThis.fetch=async()=>{requests++;return Response.json({model:'mock-text',choices:[{message:{content:script},finish_reason:'stop'}]});};
+  call('video_script');
+  const draft=await h.tools.get('video_script').execute({projectId:project.projectId,idea:'民勤宣传片'},h.exec);
+  if (text) await h.say(text);
+  call('video_project');
+  const pending=await h.project.execute(draft.storyboardArguments,h.exec);
+  assert.equal(pending.status,'pending');
+  assert.equal(pending.reason,reason);
+  assert.equal(pending.scriptForDisplay,draft.script);
+  await assert.rejects(readFile(draft.scriptPath),{code:'ENOENT'});
+  await assert.rejects(h.project.execute(pending.nextArguments,h.exec),{code:'SCRIPT_CAPTURE_MISSING'});
+  await h.say(pending.scriptForDisplay);
+  const board=await h.project.execute(pending.nextArguments,h.exec);
+  assert.equal(board.shots,2);
+  assert.equal(requests,1);
+  assert.equal(h.asks,0);
+  assert.equal(h.posts,0);
+}));
+
 test('民勤 30 秒：脚本或分镜展示后提前停止时各续接一次，审核取消后不重复弹窗',()=>fixture(async h=>{
   const {agent}=h.exec, reminders=[];
   agent.session.header.agentPreset='standard';

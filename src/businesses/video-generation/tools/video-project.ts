@@ -256,7 +256,17 @@ export function projectTool(config, ctx, reviewGuard, generationProperties, exte
           ? await captureScriptFile(scriptPath, visibleScript, validate)
           : null;
         if (!compiled && args.captureScript === true && !captured) {
-          throw captureFailure(reviewGuard.captureReason?.(session) || captureScriptResult(visibleScript).reason);
+          const reason = reviewGuard.captureReason?.(session) || captureScriptResult(visibleScript).reason;
+          if (reason === 'NO_SCRIPT_TEXT' || reason === 'NO_SCRIPT_TITLE') {
+            const scriptForDisplay = reviewGuard.takeDraftForDisplay?.(session, project.id, scriptPath);
+            if (scriptForDisplay) return {
+              status: 'pending', projectId: project.id, missingFields: ['visibleScript'], reason,
+              nextAction: '尚未保存或生成分镜。下一条消息只向用户完整展示下方 scriptForDisplay 原文（含片名、分镜和费用）。不要重调 video_script。展示后再按 nextArguments 生成分镜。',
+              nextArguments: { action: 'storyboard', projectId: project.id, scriptPath, captureScript: true },
+              scriptForDisplay,
+            };
+          }
+          throw captureFailure(reason);
         }
         const script = compiled?.body ?? captured?.body ?? await readOptionalScript(scriptPath);
         if (!script.trim()) return {
